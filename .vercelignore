@@ -1,0 +1,13 @@
+# Only the Next.js app goes to Vercel: no secrets, models, datasets or Python voice stacks
+.env
+.env.*
+!.env.example
+data/
+models/
+finetune/
+moshi/
+stt/
+tts/
+dbms-review1/
+reports/
+tsconfig.tsbuildinfo
