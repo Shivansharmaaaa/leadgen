@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { TIME_PICK } from "@/server/core/extract";
 import {
-  db, agentRuns, messages as messagesTable, conversations, contacts, locations, tenants,
+  db, agentRuns, messages as messagesTable, conversations, contacts, locations, tenants, leads,
   type ToolCallRecord,
 } from "@/server/db";
 import { loadKnowledge } from "@/server/core/knowledge";
@@ -136,6 +136,54 @@ export type VoiceEvent =
   | { type: "declined"; reason: string }
   | { type: "done"; fullText: string; latencyMs: number; firstWordMs: number | null; provider: string; model: string }
   | { type: "error"; message: string };
+
+/**
+ * The agent telling the caller a time is booked: "you're booked for 9:30",
+ * "we have a booking for Tuesday at 9:30 AM", "it's set for 8:30". Questions
+ * ("shall I book 9:30?") are not claims.
+ */
+const SLOT_CLAIM = /\b(?:you're (?:all )?booked|you are booked|all set|you're down for|that's booked|booked (?:you|it) in|i've booked|i have booked|booking for|(?:it's|you're|that's) (?:set|confirmed) for|confirmed for)\b/i;
+/** The caller asking outright to book: "yes book it", "go ahead and book that". */
+const BOOK_REQUEST = /\b(?:book (?:it|me|that|this|the)|go ahead and book|please book|yes,? book)\b/i;
+
+export function claimsBooking(text: string): boolean {
+  return text
+    .split(/(?<=[.!?])\s+/)
+    .some((s) => !s.trim().endsWith("?") && (SLOT_CLAIM.test(s) || BOOKING_CLAIM.test(s)) && SPOKEN_TIME.test(s));
+}
+
+type Slot = { label: string; starts_at: string };
+const WEEKDAY = /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
+
+/** "9:30 AM", "9 am", "9:30a.m." -> "9:30 am"; word times are left to the model. */
+function clockOf(time: string): string | null {
+  const m = time.match(/(\d{1,2})(?::(\d{2}))?\s?(a\.?m\.?|p\.?m\.?)/i);
+  if (!m) return null;
+  return `${Number(m[1])}:${m[2] ?? "00"} ${m[3].replace(/\./g, "").toLowerCase()}`;
+}
+
+/**
+ * The offered slot a conversation settled on: the first time, in the given
+ * texts (newest first), that matches an open slot's label. "The first one" /
+ * "the second one" in the caller's own words picks by position.
+ */
+export function agreedSlot(slots: Slot[], callerText: string, texts: string[]): Slot | null {
+  if (/\bfirst\b/i.test(callerText) && slots[0]) return slots[0];
+  if (/\b(?:second|other|later)\b/i.test(callerText) && slots[1]) return slots[1];
+  for (const text of texts) {
+    for (const t of spokenTimes(text)) {
+      const clock = clockOf(t);
+      if (!clock) continue;
+      const day = t.match(WEEKDAY)?.[1]?.toLowerCase();
+      const hit = slots.find((s) => {
+        const label = s.label.toLowerCase();
+        return label.includes(clock) && (!day || label.includes(day));
+      });
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
 
 /** A pick from offered times; shared with name capture, which trusts a name said alongside one. */
 const CHOICE = TIME_PICK;
@@ -390,7 +438,8 @@ export async function* runVoiceTurn(opts: {
 
   if (callbackPending && latestInbound) {
     const answer = readAgreement(latestInbound.body);
-    if (answer === "yes") {
+    // "Yes book it" after a callback offer asks for the booking, not the callback.
+    if (answer === "yes" && !BOOK_REQUEST.test(latestInbound.body)) {
       await executeTool(ctx, "escalate_to_human", {
         reason: "caller accepted a callback", urgency: "soon",
       });
@@ -685,7 +734,10 @@ export async function* runVoiceTurn(opts: {
   // What the caller actually heard, after screenSentence. Gate 2 judges this,
   // not the raw model text: a dropped word was never said.
   const said: string[] = [];
+  // Everything the model wrote, including claims screenSentence kept from the caller.
+  const generated: string[] = [];
   const speak = (sentence: string): string | null => {
+    generated.push(sentence);
     const booked = toolRecords.some(
       (t) => t.name === "book_appointment" && (t.output as { ok?: boolean } | null)?.ok !== false,
     );
@@ -793,6 +845,42 @@ export async function* runVoiceTurn(opts: {
   }
 
   fullText = said.join(" ");
+
+  /**
+   * A booking the agent announces must exist. The 3B model says "we have a
+   * booking for Tuesday at 9:30 AM" without ever calling book_appointment, and
+   * the caller hangs up thinking they are booked while nothing is in the
+   * calendar. So when the agent claims a booking, or the caller asks for one
+   * outright, and the time agreed on is one of the open slots, book it here.
+   */
+  const bookedThisTurn = toolRecords.some(
+    (t) => t.name === "book_appointment" && (t.output as { ok?: boolean } | null)?.ok !== false,
+  );
+  if (!bookedThisTurn && !opts.speculative && contact.displayName && contact.primaryPhone &&
+      (claimsBooking(generated.join(" ")) || BOOK_REQUEST.test(latestText))) {
+    const availability = [...toolRecords].reverse().find((t) => t.name === "check_availability");
+    const slots = ((availability?.output as { slots?: Slot[] } | null)?.slots) ?? [];
+    const recentOutbound = [...ordered].reverse().filter((m) => m.direction === "outbound").slice(0, 4).map((m) => m.body);
+    const slot = slots.length ? agreedSlot(slots, latestText, [generated.join(" "), latestText, ...recentOutbound]) : null;
+    if (slot) {
+      const lead = await db.query.leads.findFirst({
+        where: eq(leads.conversationId, conversation.id), orderBy: desc(leads.createdAt),
+      });
+      const input = { service: lead?.service ?? "service visit", starts_at: slot.starts_at };
+      const t0 = Date.now();
+      const result = await executeTool(ctx, "book_appointment", input).catch((e) => ({ ok: false, error: String(e) }));
+      const ms = Date.now() - t0;
+      toolRecords.push({ name: "book_appointment", input, output: result, ms });
+      const ok = (result as { ok?: boolean }).ok !== false;
+      yield { type: "tool", name: "book_appointment", ok, ms };
+      if (ok && !claimsBooking(fullText)) {
+        const line = `You're booked for ${slot.label}.`;
+        said.push(line);
+        fullText = said.join(" ");
+        yield { type: "sentence", text: line, msSinceStart: Date.now() - started };
+      }
+    }
+  }
 
   /**
    * Silence is the worst possible outcome on a phone call.

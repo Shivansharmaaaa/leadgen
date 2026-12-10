@@ -94,6 +94,8 @@ export default function VoicePage() {
   const currentSpec = useRef<SpecState | null>(null);
   const speculationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fillerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Bumped by stopSpeaking; speech queued under an older value is dropped. */
+  const speechEpoch = useRef(0);
   const lastFiller = useRef<string | null>(null);
 
   /**
@@ -296,6 +298,9 @@ export default function VoicePage() {
    * the network returns them.
    */
   const enqueueSpeech = useCallback((text: string, plan?: SpeechPlan, opener = false) => {
+    // Audio still being synthesised when the caller cut in belongs to a reply
+    // that was stopped; it must not play over the next one when it arrives.
+    const epoch = speechEpoch.current;
     spokenLog.current = [...spokenLog.current.slice(-12), { text, at: Date.now() }];
     const queuedAt = performance.now();
     // The planned pace (voice/delivery.ts). Not on a fast-path opener: those
@@ -311,10 +316,12 @@ export default function VoicePage() {
     void pending.then(() => { synthMs = Math.round(performance.now() - queuedAt); });
     chain.current = chain.current.then(async () => {
       const bytes = await pending;
+      if (epoch !== speechEpoch.current) return;
       if (!bytes) { fallbackSpeak(text); return; }
       try {
         const ac = ctx();
         const buffer = await ac.decodeAudioData(bytes);
+        if (epoch !== speechEpoch.current) return;
         const src = ac.createBufferSource();
         src.buffer = buffer;
         src.connect(ac.destination);
@@ -347,6 +354,7 @@ export default function VoicePage() {
 
   /** Stop whatever the agent is saying — the caller has started talking. */
   const stopSpeaking = useCallback(() => {
+    speechEpoch.current += 1;
     window.speechSynthesis?.cancel();
     for (const src of scheduled.current) { try { src.stop(); } catch { /* already ended */ } }
     scheduled.current = [];
@@ -397,7 +405,7 @@ export default function VoicePage() {
      */
     if (fillerTimer.current) clearTimeout(fillerTimer.current);
     let spokeFiller = false;
-    if (!opts.speculative) {
+    if (!opts.speculative && !opts.outbound) {
       fillerTimer.current = setTimeout(() => {
         spokeFiller = true;
         const choices = FILLERS.filter((x) => x !== lastFiller.current);
