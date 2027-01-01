@@ -357,7 +357,7 @@ async function main() {
     const refused = await saveOutcome(form).then(() => false, () => true) && await saveSignal(undefined, form).then(() => false, () => true);
     rows = await mine();
     check("the actions refuse without the owner", refused && free().state.status === "new" && !free().why.some((w) => w.kind === "running_ads"));
-    const reached = importsFrom([...files("src/server/marketing"), ...files("src/app/prospects"), resolve("scripts/prospects-import.ts")]);
+    const reached = importsFrom([...files("src/server/marketing"), ...files("src/app/prospects"), resolve("scripts/prospects-import.ts"), resolve("scripts/prospects-research.ts")]);
     const senders = [...reached].filter((f) => /twilio|nodemailer|@anthropic|channels\/|core\/deliver|server\/agent\/|campaigns|reminders|jobs\//.test(f));
     check("nothing that can send is imported, directly or through another file", reached.size > 12 && senders.length === 0, senders.join(", ") || `${reached.size} modules checked`);
   } finally {
@@ -369,7 +369,7 @@ async function main() {
   process.exit(failures ? 1 : 0);
 }
 
-const files = (dir: string) => readdirSync(dir).map((f) => resolve(dir, f));
+const files = (dir: string) => readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f)).map((f) => resolve(dir, f));
 
 /** Every module reachable through imports. Packages are listed by name. */
 function importsFrom(entries: string[]): Set<string> {

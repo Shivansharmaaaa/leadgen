@@ -24,6 +24,7 @@ import {
 } from "@/server/features/demo-kit";
 import { sendDigest } from "@/server/features/digest";
 import { resetRateLimits } from "@/server/features/webchat";
+import { ensureRecurringJobs } from "@/server/jobs/schedule";
 import { getTenant } from "@/server/settings";
 import { testSlug } from "./test-tenant";
 
@@ -133,7 +134,7 @@ async function main() {
     check("asked if it's a person, it says it's an AI", JSON.parse((await ask(token, "Are you a real person?")).body).reply.includes("AI assistant"));
     ScriptedProvider.enqueue("It's $1,200 for a water heater.");
     const held = JSON.parse((await ask(token, "And a water heater?")).body);
-    check("an unconfirmed price is held, and the page says so", held.reply === null && /didn't answer/.test(held.note), JSON.stringify(held));
+    check("an unconfirmed price is held, and answered honestly instead", /don't have a confirmed price/.test(held.reply ?? "") && !/1,200/.test(JSON.stringify(held)), JSON.stringify(held));
     // What a local model really said here, after calling check_availability and getting nothing back.
     const fake = "How about Wednesday at 2pm or Thursday at 9am?";
     ScriptedProvider.enqueue({ toolCalls: [{ name: "check_availability", input: { service: "Drains" } }] }, fake, "You're all booked for Tuesday.", "We're open Monday from 8am to 5pm.");
@@ -142,6 +143,52 @@ async function main() {
     check("and aren't kept in the chat either", !(await db.query.messages.findFirst({ where: and(eq(messages.tenantId, id), eq(messages.body, fake)) })));
     check("so is a claim to have booked", /can't offer or book/.test(JSON.parse((await ask(token, "Yes please")).body).reply));
     check("published opening hours still go through", JSON.parse((await ask(token, "And Mondays?")).body).reply === "We're open Monday from 8am to 5pm.");
+
+    console.log("\nOnly published facts are stated");
+    // [question, what the model said, what the visitor sees: null = the same words]
+    const TIME = /can't offer or book times/, HOURS = /The opening hours I have .* are: Monday 08:00-17:00, Tuesday 08:00-17:00/;
+    const PRICE = /don't have a confirmed price/, PHONE = /don't have a confirmed phone number/;
+    const said: [string, string, RegExp | null][] = [
+      ["How much is a water heater?", "It's $149.", PRICE],
+      ["How much is it?", "Our water heater service is $149.", PRICE],
+      ["What does a drain cost?", "About a hundred and forty-nine dollars.", PRICE],
+      ["Do you charge to look?", "We offer free estimates.", PRICE],
+      ["What does a drain cost?", "Drain cleaning is $149.00. For a water heater, the team will confirm.", null],
+      ["Can I ask something?", "Of course, feel free to ask.", null],
+      ["Are you open Tuesday? Could I come at 9?", "Yes, Tuesday at 9am works.", HOURS],
+      ["When are you open?", "We're open 8am to 9pm.", HOURS],
+      ["When are you open?", "We're open on Saturdays too.", HOURS],
+      ["When are you open?", "We're here 24/7.", HOURS],
+      ["When are you open?", "Monday and Tuesday, 8am to 5pm.", null],
+      ["When are you open?", "We open at 08:00 and close at 17:00. We're closed on Sunday.", null],
+      ["Can someone come?", "We open at 8am, so I can get you in at 8am.", TIME],
+      ["Can someone come?", "Someone can be with you on Tuesday.", TIME],
+      ["Can someone come?", "Your appointment is confirmed.", TIME],
+      ["Can someone come?", "I can't book visits in this demo. In real use I'd offer times from the calendar.", null],
+      ["What's your number?", "Call us on (512) 555-0188.", PHONE],
+      ["My number is 512 555 0101", "Thanks, 512-555-0101. What do you need help with?", null],
+    ];
+    for (const [i, [question, reply, expected]] of said.entries()) {
+      ScriptedProvider.reset();
+      ScriptedProvider.enqueue(reply);
+      const r = await ask(token, question, visit(100 + i), `192.0.2.${i}`);
+      const got = r.status === 200 ? JSON.parse(r.body).reply : r.body;
+      check(`${expected ? "replaced" : "kept"}: ${reply}`, expected ? expected.test(got) : got === reply, got === reply ? "" : got);
+    }
+    const two = await create({ name: `${base} two`, services: [{ name: "Tap repair", price: "89", priceConfirmed: true }, { name: "Boiler swap", price: "$2,500 - $4,000", priceConfirmed: true }] });
+    const between = "A camera check is $300.";
+    check("the price range alone would pass a made-up price between two real ones", screenOutbound(between, two.tenant.settings).allow);
+    ScriptedProvider.enqueue(between, "A boiler swap is $2,500 - $4,000 and a tap repair is $89.");
+    check("here it's replaced", PRICE.test(JSON.parse((await ask(two.token, "How much is a camera check?", visit(140))).body).reply));
+    check("and real prices and ranges go through", JSON.parse((await ask(two.token, "And your other prices?", visit(140))).body).reply === "A boiler swap is $2,500 - $4,000 and a tap repair is $89.");
+    ScriptedProvider.enqueue("It's $149 for a visit, whatever the day.");
+    const unpriced = JSON.parse((await ask(bare.token, "How much are gutters?", visit(130))).body);
+    check("with no price published, no figure reaches the visitor", !String(unpriced.reply).includes("149"), JSON.stringify(unpriced.reply));
+    ScriptedProvider.enqueue("We're open 9am to 5pm.");
+    check("with no hours published, none are given", /don't have confirmed opening hours/.test(JSON.parse((await ask(bare.token, "What are your hours?", visit(131))).body).reply));
+    ScriptedProvider.enqueue("I've passed that on and someone will call you back.");
+    const promised = JSON.parse((await ask(token, "Can someone ring me?", visit(132))).body);
+    check("a promise of contact is corrected beside it", /nobody will contact you/.test(promised.note ?? ""), promised.note);
 
     console.log("\nNobody is contacted, with Twilio and email set up");
     const texts: unknown[] = [];
@@ -153,7 +200,11 @@ async function main() {
     // Every Twilio call goes through here, so a send is caught before the network.
     Object.assign(twilioClient()!, { request: async (o: unknown) => { texts.push(o); throw new Error("blocked by the test"); } });
     const gas = JSON.parse((await ask(token, "I can smell gas in my kitchen, call me on 512 555 0101 or a@example.com", visit(2))).body);
-    check("a gas smell gets the safety line", gas.reply === safetyReply(tenant.settings.businessName!, "US"), gas.reply?.slice(0, 60));
+    const real = safetyReply(tenant.settings.businessName!, "US");
+    check("a gas smell gets the safety instruction word for word", gas.reply?.length > 100 && real.startsWith(gas.reply) && gas.reply.endsWith("call 911 or your gas company."), gas.reply);
+    check("without the promise that someone is coming", real.includes("call you straight back") && !/alerting|call you/.test(gas.reply));
+    const manager = JSON.parse((await ask(token, "Let me speak to a manager", visit(21))).body);
+    check("asking for a person doesn't promise one", /^In real use I'd pass this/.test(manager.reply) && /nobody has been alerted/.test(manager.note), manager.reply);
     check("and the page says nobody was alerted", /nobody has been alerted/.test(gas.note ?? ""), gas.note);
     ScriptedProvider.enqueue({ toolCalls: [{ name: "qualify_lead", input: { service: "Burst pipe", intent: "flooding", urgency: "emergency", score: 90 } }] }, "That sounds urgent.");
     const next = JSON.parse((await ask(token, "My pipe burst", visit(2))).body);
@@ -177,6 +228,11 @@ async function main() {
       !(await db.query.appointments.findFirst({ where: eq(appointments.tenantId, id) })));
     const sent = await db.query.messages.findMany({ where: and(eq(messages.tenantId, id), eq(messages.direction, "outbound")) });
     check("every reply stayed in the web chat", sent.length > 0 && sent.every((m) => m.channel === "webchat"));
+    await ensureRecurringJobs();
+    check("the worker schedules nothing for a demo", !(await db.query.jobs.findFirst({ where: eq(jobs.tenantId, id) })) &&
+      Boolean(await db.query.jobs.findFirst({ where: and(eq(jobs.tenantId, owner.id), eq(jobs.type, "daily_digest")) })));
+    check("its leads can't train the models real businesses share", tenant.vertical === "demo" &&
+      !(await db.query.jobs.findFirst({ where: like(jobs.idempotencyKey, "train_models:demo:%") })));
     for (const k of Object.keys(env)) if (k.startsWith("TWILIO_")) delete env[k];
     delete env.SMTP_HOST;
 
@@ -222,12 +278,28 @@ async function main() {
     const misses = await Promise.all(["A".repeat(43), expired.token, off.token, "x"].map(miss));
     check("wrong, expired, off and malformed links all give the same not-found page", new Set(misses).size === 1 && /404|NOT_FOUND/.test(misses[0]), misses[0]);
 
+    const { default: NotFound } = await import("@/app/try/[token]/not-found");
+    const gone = renderToStaticMarkup(NotFound());
+    check("which explains what to do and names no business", gone.includes("Ask the person who sent it") && !gone.includes(base));
+
     console.log("\nLimits");
     resetRateLimits();
     const last: number[] = [];
     for (let i = 0; i <= TURNS_PER_VISIT; i++) last.push((await ask(token, `q${i}`, visit(4))).status);
     check(`${TURNS_PER_VISIT} questions a visit, then 429`, last.slice(0, -1).every((s) => s === 200) && last.at(-1) === 429, last.join());
     check("too long, empty and bad sessions are refused", (await ask(token, "x".repeat(1001))).status === 400 && (await ask(token, " ")).status === 400 && (await ask(token, "hi", "short")).status === 400);
+    check("a huge body is refused before it is read in full", (await ask(token, "x".repeat(200_000), visit(20))).status === 413);
+    check("the longest allowed question, in emoji, still fits", (await ask(token, "\u{1F6BF}".repeat(500), visit(20))).status === 200);
+    const raw = async (body: string) => (await POST(new Request("http://localhost/api/try", { method: "POST", body }))).status;
+    check("a body that isn't the right JSON is refused", (await raw("{")) === 400 && (await raw("null")) === 400 && (await raw('"text"')) === 400 && (await raw("")) === 400);
+    check("a NUL character doesn't break it", (await ask(token, "hi\0there", visit(20))).status === 200);
+    const find = db.query.tenants.findFirst, log = console.error;
+    Object.assign(db.query.tenants, { findFirst: () => { throw new Error("password=secret at 10.0.0.5"); } });
+    console.error = () => {};
+    const broken = await ask(token, "hi", visit(20));
+    Object.assign(db.query.tenants, { findFirst: find });
+    console.error = log;
+    check("a server fault gives a plain sentence and no details", broken.status === 500 && /went wrong on our side/.test(broken.body) && !/secret|10\.0/.test(broken.body), broken.body);
     await db.update(tenants).set({ settings: sql`jsonb_set(${tenants.settings}, '{demo,turns}', ${String(TURNS_PER_DEMO - 2)}::text::jsonb)` }).where(eq(tenants.id, id));
     const burst = await Promise.all([5, 6, 7, 8, 9].map((n) => ask(token, "hi", visit(n))));
     check("the demo's own limit holds when five arrive at once", burst.filter((r) => r.status === 200).length === 2 && burst.filter((r) => r.status === 429).length === 3, burst.map((r) => r.status).join());

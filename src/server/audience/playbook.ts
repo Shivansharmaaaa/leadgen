@@ -5,7 +5,7 @@
  * Segments describe a situation someone buys in, never a trait of a person.
  * They are guesses for the owner to test, and the page says so.
  */
-export const PLAYBOOK_VERSION = "2027-01";
+export const PLAYBOOK_VERSION = "2027-01b";
 
 export const KINDS = {
   online_store: "Online shop (ships products)",
@@ -21,31 +21,35 @@ export type Channel = {
   method: string;
   why: string;
   signal: string;
+  /** Google writes the advert and picks the searches, so there is nothing to vary: one test at most. */
+  noCopy?: boolean;
+  /** People watch or see it, so it needs a picture, a clip or a creator. */
+  visual?: boolean;
   source: string;
 };
 
 export const CHANNELS = {
   google_search: {
     name: "Google Search", paid: true, source: "R2",
-    method: "One Search campaign on words people type when ready to buy. Keep it combined, not split into many small campaigns.",
+    method: "One Search campaign per test, on words people type when ready to buy, shown only to people in your area. Don't split a test into smaller campaigns.",
     why: "These people are already looking, so a small budget is not spent on creating the need.",
-    signal: "Send back the sale, or the booked and completed job with its value, not the form fill. New set-ups use Google's Data Manager.",
+    signal: "Count calls, orders and booked jobs as the goal, not clicks. Add the value of each sale or completed job when you can.",
   },
   google_local: {
-    name: "Google local lead ads", paid: true, source: "R2",
-    method: "Local Services Ads, now moving into Performance Max with pay-per-lead goals. Check your trade and area are eligible and finish verification.",
+    name: "Google local lead ads", paid: true, noCopy: true, source: "R2",
+    method: "Local Services Ads. Use Google's own eligibility check for your trade and area, have a verified Business Profile, and finish verification before you plan around it. In the US, Google is moving existing accounts into Performance Max by itself: save your old reports first.",
     why: "You pay for a call or message rather than a click, at the top of a local search.",
-    signal: "Mark which leads became completed jobs, and their value.",
+    signal: "Rate each lead in Google so bad ones can be credited, and count here which leads became completed jobs.",
   },
   meta_broad: {
-    name: "Instagram and Facebook", paid: true, source: "R4",
+    name: "Instagram and Facebook", paid: true, visual: true, source: "R4",
     method: "An Advantage+ campaign with a broad audience. Each advert speaks to one buying situation; the platform finds who responds.",
     why: "The advert does the sorting, so different ideas matter more than detailed audience settings.",
-    signal: "Send purchases or completed jobs, with their value, through the Conversions API.",
+    signal: "Choose purchases or booked jobs as the goal. If nothing sends Meta your sales yet, count them here; send customer details only for people who agreed.",
   },
   tiktok_creator: {
-    name: "TikTok creators, then Spark Ads", paid: true, source: "R3",
-    method: "Send the product to a few small creators or pay for a post, disclosed as such. Boost only the posts that bring sales, as Spark Ads.",
+    name: "TikTok creators, then Spark Ads", paid: true, visual: true, source: "R3",
+    method: "Send the product to a few small creators or pay for a post, disclosed as such. Boost only the posts that bring sales, as Spark Ads. TikTok asks for at least about $20 a day per ad group and $50 a day per campaign, so run a small test over fewer days.",
     why: "People see it used by someone they chose to follow, and you pay to spread only what has worked.",
     signal: "Send completed payments with their value through the Events API, and give each creator their own code.",
   },
@@ -56,7 +60,7 @@ export const CHANNELS = {
     signal: "Send completed payments with their value through the Events API.",
   },
   youtube_shorts: {
-    name: "YouTube Shorts (Demand Gen)", paid: true, source: "R9",
+    name: "YouTube Shorts (Demand Gen)", paid: true, visual: true, source: "R9",
     method: "A Demand Gen campaign using short videos, including a creator's video with their permission.",
     why: "It suits things people want to watch being done before they decide.",
     signal: "Send sales or completed jobs with their value to Google Ads.",
@@ -76,7 +80,7 @@ export const CHANNELS = {
 } satisfies Record<string, Channel>;
 export type ChannelId = keyof typeof CHANNELS;
 
-export type Angle = { id: string; hook: string; show: string };
+export type Angle = { id: string; hook: string; show: string; /** Has to be watched, so it is no use as a text advert. */ film?: boolean };
 export type SegmentRule = {
   id: string;
   name: string;
@@ -111,7 +115,7 @@ export const SEGMENTS: Record<Kind, SegmentRule[]> = {
       channels: ["meta_broad", "google_search"],
       angles: [
         { id: "proof", hook: "What usually goes wrong, and how this is made differently", show: "The weak point of an ordinary one beside yours, filmed close up." },
-        { id: "test", hook: "We used it hard for a month", show: "An honest before and after, faults included." },
+        { id: "test", film: true, hook: "We used it hard for a month", show: "An honest before and after, faults included." },
       ],
       creator: "Someone who reviews products in detail and also says what they dislike.",
     },
@@ -123,8 +127,8 @@ export const SEGMENTS: Record<Kind, SegmentRule[]> = {
       words: ["where is that from", "need this", "link please"],
       channels: ["tiktok_creator", "meta_broad"],
       angles: [
-        { id: "day", hook: "A normal day with it", show: "A creator using it in their own way, not reading a script." },
-        { id: "maker", hook: "Why I started making this", show: "The owner, the workshop and one decision that cost more." },
+        { id: "day", film: true, hook: "A normal day with it", show: "A creator using it in their own way, not reading a script." },
+        { id: "maker", film: true, hook: "Why I started making this", show: "The owner, the workshop and one decision that cost more." },
       ],
       creator: "Small creators whose comments ask where things are from. Look at the comments before the follower count.",
     },
@@ -186,9 +190,9 @@ export const SEGMENTS: Record<Kind, SegmentRule[]> = {
       trigger: "An old unit, a renovation or a rising bill.",
       objections: ["Is the quote fair?", "How much mess?", "Will they finish?"],
       words: ["cost to replace", "how long does it take", "quotes"],
-      channels: ["meta_broad", "google_search", "youtube_shorts"],
+      channels: ["google_search", "meta_broad", "youtube_shorts"],
       angles: [
-        { id: "job", hook: "One job from start to finish", show: "Before, during and after a real local job, with the owner's permission." },
+        { id: "job", film: true, hook: "One job from start to finish", show: "Before, during and after a real local job, with the owner's permission." },
         { id: "cost", hook: "What changes the price", show: "Three things that make a quote go up or down." },
       ],
       creator: "A local home-improvement or renovation account.",
@@ -212,7 +216,7 @@ export const SEGMENTS: Record<Kind, SegmentRule[]> = {
       trigger: "The first fault in a new home.",
       objections: ["Who is reliable here?"],
       words: ["recommend a local", "who do you use"],
-      channels: ["google_local", "ai_answers"],
+      channels: ["google_search", "ai_answers"],
       angles: [{ id: "local", hook: "Your first call in a new home", show: "The streets you cover and recent local reviews." }],
       creator: "A local area or community account.",
     },
@@ -273,8 +277,65 @@ export const SEGMENTS: Record<Kind, SegmentRule[]> = {
 export const WORN = /\b(?:cloth(?:es|ing)|apparel|fashion|t-?shirts?|tees?|hoodies?|dress(?:es)?|jeans|trousers|jackets?|knitwear|shoes|trainers|sneakers|activewear|swimwear|streetwear)\b/i;
 export const WORN_EXTRA = {
   objections: ["Will it fit me?"],
-  words: ["true to size", "how does it fit", "heavyweight cotton"],
+  words: ["true to size", "how does it fit"],
   show: "Show it on several body shapes, with each person's height and size on screen.",
+};
+
+/**
+ * The words people type for a trade, by situation. Generic phrases such as
+ * "near me" buy clicks from every trade at once, so a plan for a known trade
+ * uses these instead. They are starting points: the owner's own calls are better.
+ */
+export type Trade = { id: string; name: string; re: RegExp; words: Partial<Record<string, string[]>>; exclude: string[] };
+export const TRADES: Trade[] = [
+  {
+    id: "plumbing", name: "plumbing", re: /\b(?:plumb\w*|drains?|sewers?|toilets?|water heaters?|burst pipes?|septic)\b/i,
+    words: {
+      urgent: ["emergency plumber near me", "burst pipe repair", "blocked toilet plumber", "no hot water plumber", "24 hour plumber"],
+      planned: ["water heater replacement cost", "bathroom plumbing quote", "repipe house cost"],
+      putting_off: ["dripping tap repair", "slow drain keeps coming back", "low water pressure in house"],
+      moved: ["local plumber reviews", "recommended plumber near me"],
+    },
+    exclude: ["plumbing supplies", "pipe fittings", "how to unblock"],
+  },
+  {
+    id: "heating_cooling", name: "heating and cooling", re: /\b(?:hvac|heating|furnaces?|boilers?|heat pumps?|air con\w*|ac|a\/c|cooling|mini[- ]?splits?|radiators?)\b/i,
+    words: {
+      urgent: ["no heat emergency", "furnace not working", "boiler repair today", "ac repair same day"],
+      planned: ["furnace replacement cost", "heat pump installation quote", "new boiler quote", "repair or replace old furnace"],
+      putting_off: ["furnace making noise", "boiler losing pressure", "ac not cooling well"],
+      moved: ["local heating company reviews", "furnace check near me"],
+    },
+    exclude: ["parts", "filters", "manual", "portable"],
+  },
+  {
+    id: "electrical", name: "electrical", re: /\b(?:electric(?:al|ians?)|rewir\w*|fuse ?box\w*|ev chargers?|lighting installation)\b/i,
+    words: {
+      urgent: ["emergency electrician near me", "power out in part of house", "breaker keeps tripping", "burning smell from outlet"],
+      planned: ["electrical panel upgrade cost", "ev charger installation quote", "rewire house cost"],
+      putting_off: ["lights flickering in house", "outlet not working"],
+      moved: ["local electrician reviews", "electrical check for new home"],
+    },
+    exclude: ["electrical supplies", "wiring diagram"],
+  },
+];
+/** Searches that cost money and rarely buy, for any local trade. */
+export const EXCLUDE_LOCAL = ["jobs", "salary", "course", "training", "apprenticeship", "DIY", "free"];
+
+/** Which situation a local firm's work mostly is, read from how the owner describes it or what a job was called. */
+export const URGENT = /\b(?:emergenc\w*|burst\w*|leak\w*|blocked|clogged|flood\w*|no (?:heat|hot water|power)|broken|breakdowns?|broke down|24[ /-]?(?:7|hours?)|same[- ]day|call[- ]?outs?)\b/i;
+export const PLANNED = /\b(?:replac\w*|install\w*|new (?:boiler|furnace|system|unit|roof|kitchen|bathroom)|upgrad\w*|renovat\w*|remodel\w*|refurb\w*|rewir\w*|conversions?|quotes?|estimates?)\b/i;
+
+/** For shops and places: words in the owner's own description of their buyers that point at a buying situation. */
+export const CUES: Record<string, RegExp> = {
+  occasion: /\b(?:trips?|holidays?|vacations?|weddings?|part(?:y|ies)|events?|festivals?|season|summer|winter)\b/i,
+  date: /\b(?:trips?|holidays?|vacations?|weddings?|part(?:y|ies)|events?|prom)\b/i,
+  gift: /\b(?:gifts?|presents?|birthdays?|christmas|for (?:a friend|someone|their (?:wife|husband|partner|mum|mom|dad)))\b/i,
+  replacing: /\b(?:replac\w*|worn out|wore out|broke|fell apart|lost (?:its|their) shape|fed up|tired of)\b/i,
+  follows: /\b(?:influencers?|creators?|instagram|tiktok|saw (?:it|us|them) on)\b/i,
+  starting: /\b(?:beginners?|starting|new to|first time|moved)\b/i,
+  nervous: /\b(?:nervous|unsure|shy|intimidat\w*)\b/i,
+  switching: /\b(?:switch\w*|unhappy|leaving|let down)\b/i,
 };
 
 /** Where to read customers' own words, by hand, before writing any advert. */

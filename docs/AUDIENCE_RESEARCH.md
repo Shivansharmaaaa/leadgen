@@ -1,6 +1,6 @@
 # How businesses find their buyers now
 
-Checked 2027-01-01. Playbook version 2027-01 in `src/server/audience/playbook.ts` cites the R and S numbers below.
+Checked 2027-01-01. Playbook version 2027-01b in `src/server/audience/playbook.ts` cites the R and S numbers below.
 
 How to read the marks:
 
@@ -24,18 +24,31 @@ The ranking is our judgement from the sources, not a measured result.
 - Meta can aim for purchase value rather than purchase count. It needs purchase events with at least
   two different values in the last seven days
   ([Meta, undated](https://www.facebook.com/business/help/1113453135474912)) [extract].
-- Google moved new offline-sale and "enhanced conversions for leads" uploads to its Data Manager API
-  on 2026-06-15 ([Google Ads API docs, 2026](https://developers.google.com/google-ads/api/docs/conversions/upload-offline)) [extract].
+- Since 2026-06-15 new *software* that uploads offline sales or "enhanced conversions for leads" must use Google's Data
+  Manager API ([Google Ads API docs](https://developers.google.com/google-ads/api/docs/conversions/upload-offline)) [read in part].
+  The page is for developers and mentions no change for owners using the Google Ads website, so plans no longer mention it.
 - For a trade or clinic, the sale is the booked and completed job, not the form.
 
 ### R2 Be there when someone is already looking
 
-- Google is moving Local Services Ads into Performance Max with pay-per-lead goals. Payment stays per
-  valid lead, and a completed verification carries over
-  ([Google Ads Help, 2026](https://support.google.com/google-ads/answer/17213585)) [extract]. Trade sources
-  disagree on the timetable: August 2026 onwards, or through 2027.
+- Google is moving existing Local Services Ads accounts into Performance Max with pay-per-lead goals, by itself. Payment stays
+  per valid lead and a completed verification carries over. First select US home-service trades (August 2026), then
+  service-area businesses without a shopfront (late 2026), then other countries (2027). Old reports don't carry over, and
+  owners can't yet create such a campaign themselves ([Google Ads Help, undated](https://support.google.com/google-ads/answer/17213585?hl=en)) [read].
+  The page gives the timetable, not whether each step has happened.
+- It needs a verified Business Profile. Google uses service area and job types, not keywords
+  ([Google Ads Help, undated](https://support.google.com/google-ads/answer/17325249?hl=en)) [read]. So there is no wording
+  to compare, and a plan holds one such test at most.
+- Bad leads are credited automatically; rating a lead starts a review, and disputes by hand have ended
+  ([Google Ads Help, undated](https://support.google.com/google-ads/answer/17326057)) [read].
 - With a small budget, Google advises fewer, combined campaigns so it learns faster
-  ([Google Ads Help, undated](https://support.google.com/google-ads/answer/18856084?hl=en-GB)) [extract].
+  ([Google Ads Help, undated](https://support.google.com/google-ads/answer/18856084?hl=en-GB)) [read]. Each test still needs
+  its own campaign, because Search budgets are set per campaign. So plans run few tests and never split one.
+- A search headline holds 30 characters and a description 90
+  ([Google Ads Help, undated](https://support.google.com/google-ads/answer/7684791?hl=en)) [extract]. Words to leave out
+  ("negative keywords") stop an advert showing on those searches
+  ([Google Ads Help, undated](https://support.google.com/google-ads/answer/105671?hl=en)) [extract]. Our lists of words for each
+  trade, to use and to leave out, are our own starting points, not research.
 
 ### R3 Creator posts first, then pay to boost the ones that sell
 
@@ -50,7 +63,10 @@ The ranking is our judgement from the sources, not a measured result.
   We found no independent figures for small clothing brands.
 - Paid or gifted posts must say so, and the brand can be liable for false testimonials
   ([FTC Q&A](https://www.ftc.gov/business-guidance/resources/consumer-reviews-testimonials-rule-questions-answers),
-  [FTC endorsement guide](https://www.ftc.gov/business-guidance/resources/ftcs-endorsement-guides-what-people-are-asking)) [extract].
+  [FTC endorsement guide](https://www.ftc.gov/business-guidance/resources/ftcs-endorsement-guides-what-people-are-asking)) [read].
+  A free product alone can be enough to need a disclosure. These are US rules.
+- TikTok asks for at least USD 50 a day per campaign and USD 20 a day per ad group
+  ([TikTok help, undated](https://ads.tiktok.com/help/article/budget)) [extract; page refused our fetch].
 
 ### R4 Broad campaign, several different adverts
 
@@ -61,7 +77,7 @@ The ranking is our judgement from the sources, not a measured result.
   ([Triple Whale](https://www.triplewhale.com/blog/creative-targeting-ai-driven-delivery)) [opinion, extract].
   The useful part: make adverts that differ in idea, not in button colour.
 - Meta marks an ad set "learning limited" when it is unlikely to get about 50 results in a week
-  ([Meta, undated](https://en-gb.facebook.com/business/help/269269737396981)) [extract]. Small tests will often see this label.
+  ([Meta, undated](https://en-gb.facebook.com/business/help/269269737396981)) [extract; checked again in search, page text not readable]. Small tests will often see this label.
 - TikTok's equivalent is Smart+, where each automated part can be switched on or off
   ([TikTok, 2025-10-07](https://newsroom.tiktok.com/tiktok-announces-new-automation-updates-for-advertisers)) [extract].
 
@@ -117,10 +133,10 @@ File formats used by the export (all SHA-256, lowercase hex):
 
 ### R9 YouTube and Demand Gen
 
-- Creator videos can run in Demand Gen, including Shorts
-  ([Google Ads Help, undated](https://support.google.com/google-ads/answer/15223349?hl=en)) [extract].
+- Creator videos can run in Demand Gen once linked and with the creator's permission. Google confirms Shorts for its co-branded
+  partnership format ([Google Ads Help, undated](https://support.google.com/google-ads/answer/15223349?hl=en)) [read].
 - Google's API guidance for Performance Max suggests a daily budget of at least three times the cost of one sale
-  ([Google](https://developers.google.com/google-ads/api/performance-max/create-budget)) [extract]. We treat it as a hint that
+  ([Google](https://developers.google.com/google-ads/api/performance-max/create-budget)) [read]. We treat it as a hint that
   automated campaigns suit larger budgets.
 
 ### R10 Selling inside TikTok
@@ -146,6 +162,37 @@ File formats used by the export (all SHA-256, lowercase hex):
 
 The stop rule is our arithmetic, not a platform's. If an advert really broke even, spending three times what a sale is worth
 and seeing no sale would happen about 1 time in 20 (e^-3).
+
+## How the budget advice works
+
+- Each test's sales are weighed against its spend. Spend is discounted while late sales are still to come, by at most half.
+- A test that has spent its test money with no sale gets nothing more until late sales have had time. Then it stops.
+- Once every running test has had its test money and none is a clear winner, the next idea in the queue gets a turn.
+- The full monthly budget is released only when the best test is more likely than not to pay for itself.
+- Results count only towards the product they were entered for.
+
+`npm run audience:test` simulates a year with late sales and known true returns: average expected profit over 25 runs, monthly
+budget 900 (300 for one test at a time), against an even split over the first tests.
+
+| Case | This advice | Even split |
+|---|---|---|
+| Best test is among the first three | 7,348 | 1,800 |
+| Best test is sixth in the queue | 5,938 | -1,800 |
+| One test at a time | 2,505 | 720 |
+| Nothing pays | -3,168 | -6,480 |
+| All tests equal | 3,236 | 3,240 |
+
+Two honest limits. When the best test is already among the first few, trying new ideas costs something: the earlier version,
+which never tried them, earned about 10% more there (and about 80% less when the best idea was further down). And these are
+simulations with steady returns. Real adverts tire and seasons change.
+
+## The business's own jobs
+
+For local businesses the page also reads the business's own enquiries and completed jobs from the past year: why people bought,
+which services, which sources, when they asked, and how many enquiries became jobs. If the brief doesn't say which kind of job
+it is for, the kind that earned most goes first. A source whose cost per job is known moves up or down. Rules: this business only, counts
+only, groups of at least five different customers, no service list for clinics and similar, no names. Job values are
+Leadgen's estimates, and older months are costed at today's monthly spend.
 
 ## S1 Sensitive traits and special categories
 

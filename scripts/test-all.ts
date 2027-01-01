@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
  */
 const SUITES = [
   "intake", "reminders", "alerts", "scoring", "webchat", "webhooks", "auth", "settings",
-  "email", "erasure", "campaigns", "outcomes", "digest", "calendar", "imports", "extract", "routing", "delivery", "site", "onboarding", "results", "turn-taking", "discard", "phone", "audience", "plays", "prospects", "browser",
+  "email", "erasure", "campaigns", "outcomes", "digest", "calendar", "imports", "extract", "routing", "delivery", "site", "onboarding", "results", "turn-taking", "discard", "phone", "audience", "plays", "prospects", "research", "browser", "demo-kit",
 ];
 
 type Row = { name: string; ok: boolean; passed: number; seconds: number; tail: string };

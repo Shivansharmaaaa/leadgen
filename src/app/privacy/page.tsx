@@ -37,7 +37,7 @@ export default function Privacy() {
           <li>facts from the conversation that help with the job, such as the equipment you have or how to get in;</li>
           <li>your contact permissions, including any request to stop.</li>
         </ul>
-        <p>Leadgen doesn&rsquo;t save audio recordings of phone calls today. Some businesses&rsquo; greetings may still say the call is recorded.</p>
+        <p>Leadgen doesn&rsquo;t save audio recordings of phone calls today.</p>
 
         <h2>Who else handles it</h2>
         <p>Depending on how a business is set up, details pass through:</p>
