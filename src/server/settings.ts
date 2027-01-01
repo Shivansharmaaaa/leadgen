@@ -22,10 +22,24 @@ export async function getTenant(slug = currentTenantSlug()) {
   return db.query.tenants.findFirst({ where: eq(tenants.slug, slug) });
 }
 
-async function patchSettings(tenantId: string, patch: Partial<TenantSettings>) {
-  const t = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
-  if (!t) throw new Error("tenant not found");
-  await db.update(tenants).set({ settings: { ...(t.settings ?? {}), ...patch } }).where(eq(tenants.id, tenantId));
+type Patch = Partial<TenantSettings>;
+
+/**
+ * All settings share one column, so a save reads and writes it under a row
+ * lock: otherwise two saves at once keep only the later one. Pass a function
+ * when the change depends on what is saved now; it may refuse with an error.
+ */
+async function patchSettings(tenantId: string, change: Patch | ((now: TenantSettings) => Patch | { error: string })): Promise<Result> {
+  return db.transaction(async (tx) => {
+    // Not "update", which would also hold up incoming messages.
+    const [t] = await tx.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, tenantId)).for("no key update");
+    if (!t) throw new Error("tenant not found");
+    const now = t.settings ?? {};
+    const patch = typeof change === "function" ? change(now) : change;
+    if ("error" in patch) return { ok: false, error: patch.error };
+    await tx.update(tenants).set({ settings: { ...now, ...patch } }).where(eq(tenants.id, tenantId));
+    return { ok: true };
+  });
 }
 
 export async function updateBusiness(tenantId: string, input: {
@@ -126,19 +140,17 @@ export async function addWebhook(tenantId: string, url: string, events: string[]
   }
   const unknown = events.filter((e) => !(WEBHOOK_EVENTS as readonly string[]).includes(e));
   if (unknown.length) return { ok: false, error: `Unknown event(s): ${unknown.join(", ")}` };
-  const t = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
-  const existing = t?.settings?.webhooks ?? [];
-  if (existing.some((w) => w.url === trimmed)) return { ok: false, error: "That URL is already registered." };
-  if (existing.length >= 5) return { ok: false, error: "Five endpoints at most; remove one first." };
   const secret = `whsec_${randomBytes(24).toString("base64url")}`;
-  await patchSettings(tenantId, { webhooks: [...existing, { url: trimmed, secret, events: events.length ? events : undefined }] });
-  return { ok: true, value: secret };
+  const saved = await patchSettings(tenantId, ({ webhooks = [] }) => {
+    if (webhooks.some((w) => w.url === trimmed)) return { error: "That URL is already registered." };
+    if (webhooks.length >= 5) return { error: "Five endpoints at most; remove one first." };
+    return { webhooks: [...webhooks, { url: trimmed, secret, events: events.length ? events : undefined }] };
+  });
+  return saved.ok ? { ok: true, value: secret } : saved;
 }
 
 export async function removeWebhook(tenantId: string, url: string): Promise<Result> {
-  const t = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
-  await patchSettings(tenantId, { webhooks: (t?.settings?.webhooks ?? []).filter((w) => w.url !== url) });
-  return { ok: true };
+  return patchSettings(tenantId, ({ webhooks = [] }) => ({ webhooks: webhooks.filter((w) => w.url !== url) }));
 }
 
 /** Monthly spend per lead source. Blank removes it; nothing negative or absurd. */
