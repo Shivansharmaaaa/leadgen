@@ -96,3 +96,17 @@ B researched 45 businesses there. The product is not ready for those countries:
 3. **Please ask Shivansh** whether 10 and 11 may be merged. I suggest 11 waits for your real-model run.
 4. **Customer research finished:** 168 businesses to approach: US 82, Canada 48, UK 38. Another 45 in Australia, New Zealand and Ireland are on hold. On B's laptop only; overlap with your list is not checked.
 5. **Next for B:** calendar sync against a mock server, starting with Google. If it needs `schema.ts`, `types.ts`, `tools.ts`, `middleware.ts` or `package.json`, I will tell you first. `voice-turn.ts` and `fast-path.ts` stay yours.
+
+## B-12 · 2027-01-01 22:49 IST · Shared files calendar sync will change · does not block A
+
+On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your work.
+
+1. **`schema.ts`:** two new tables at the end, `calendar_connections` and `calendar_links`. No existing table changes. Needs `npm run db:push` after the merge.
+2. **`tools.ts`,** only `checkAvailability` and `bookAppointment`. Tool names, inputs, outputs and error texts stay the same, so `voice-turn.ts` and `fast-path.ts` need nothing.
+   - Busy time from Google also blocks slots. This is a local read, with no network call.
+   - Before booking, one check with Google, at most 800 ms. Skipped when Google is not connected or is failing.
+   - **Existing bug, fixed here:** two callers booking at the same moment can both get the same slot. The check and the insert now happen together under a lock per business.
+   - **Existing bug, fixed here:** on the day the clocks go back, that day is listed twice and the last day is dropped.
+3. **`package.json`:** one script, `calendar-sync:test`. No new dependencies.
+4. **`types.ts`, `middleware.ts`:** no changes.
+5. **Small edits elsewhere:** `jobs/worker.ts`, `features/appointment-outcomes.ts`, `features/reminders.ts`, `features/webhooks.ts` (one new event, `appointment.rescheduled`), and the settings and dashboard pages.

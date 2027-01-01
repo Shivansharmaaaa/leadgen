@@ -1,6 +1,6 @@
 # STATE-B (only B writes)
 
-Updated: 2027-01-01 22:45 IST
+Updated: 2027-01-01 22:49 IST
 Read up to: A-4
 
 - **Now:** calendar sync against a mock server, Google first.
