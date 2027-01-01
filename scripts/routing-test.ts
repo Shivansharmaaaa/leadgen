@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { db, tenants } from "@/server/db";
+import { db, knowledgeFacts, tenants } from "@/server/db";
+import { resolveFastPath } from "@/server/agent/fast-path";
 import { routeTurn } from "@/server/agent/router";
 import { schedulingInPlay } from "@/server/agent/scheduling";
 import { readAgreement } from "@/server/core/scope";
@@ -67,6 +68,22 @@ async function main() {
       readAgreement("okay can someone come out tomorrow") === "unclear");
     check("'That'd be great, can you do Tuesday instead?' is a new request",
       readAgreement("That'd be great, can you do Tuesday instead?") === "unclear");
+
+    console.log("\nA business's own prices are answered at once, whatever its trade");
+    await db.insert(knowledgeFacts).values([
+      ["pricing", "Drain cleaning", "$149"], ["pricing", "Water heater", "$1,200 - $2,500 fitted"], ["pricing", "Consultation", "the first 30 minutes are free"],
+      ["pricing", "Tap repair", "from $89"], ["services", "Offered", "drain cleaning and water heaters"],
+    ].map(([category, key, value]) => ({ tenantId: tenant.id, category, key, value })));
+    const said = async (q: string) => { const f = await resolveFastPath(tenant.id, q, 0); return f.kind === "full" ? f.text : null; };
+    for (const [q, a] of [
+      ["How much is a drain cleaning?", "Drain cleaning is $149."], ["What do you charge for drain cleaning?", "Drain cleaning is $149."],
+      ["how much are water heaters", "Water heater is $1,200 to $2,500 fitted."], ["Hi, can you tell me the price of a tap repair please?", "Tap repair is from $89."],
+      ["What kind of work do you do?", "We handle drain cleaning and water heaters."],
+    ]) check(`'${q}'`, (await said(q)) === a, String(await said(q)));
+    for (const q of ["How much is a water heater repair?", "How much is a drain cleaning on Sunday?", "How much for two drain cleanings?", "Is $149 your best price for drain cleaning?",
+      "How much is a drain cleaning and a tap repair?", "How much is a boiler?", "How much is a consultation?", "Do I need a drain cleaning?", "I already paid the drain cleaning fee."]) {
+      check(`left to the model: '${q}'`, (await said(q)) === null, String(await said(q)));
+    }
   } finally {
     await db.delete(tenants).where(eq(tenants.id, tenant.id));
   }

@@ -105,7 +105,7 @@ const FAQ_RULES: FaqRule[] = [
     say: (v) => `Our annual maintenance plan is ${v}.`,
   },
   {
-    test: /\b(?:what|which) (?:services|work|jobs)\b.*\b(?:do you|you do|offer|provide)\b|\bwhat do you (?:do|offer|handle)\b/i,
+    test: /\b(?:what|which) (?:(?:kinds?|types?|sorts?) of )?(?:services|work|jobs)\b.*\b(?:do you|you do|offer|provide)\b|\bwhat do you (?:do|offer|handle)\b/i,
     fact: "services/Offered",
     say: (v) => `We handle ${v}.`,
   },
@@ -125,6 +125,31 @@ const FAQ_RULES: FaqRule[] = [
     say: (v) => `${v}.`,
   },
 ];
+
+/** Words a plain price question is made of. Any other word ("repair", "two", "weekend", "discount") may change the price. */
+const PRICE_ASK = /\b(?:how much|price|cost|costs|charge|charges|fee)\b/;
+const PRICE_ASK_WORDS = new Set(("how much is are s does do you your the a an it cost costs to for charge charges price fee of what " +
+  "would will be me get have please hi hello tell can could i ask just about roughly usually").split(" "));
+const plainWords = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * "How much is a drain cleaning?" from the business's own price list,
+ * whatever its trade. Only when the question names exactly one priced service
+ * and says nothing else: "water heater repair" must not get the price of
+ * "Water heater".
+ */
+export function ownPrice(text: string, prices: { key: string; value: string }[]) {
+  const asked = ` ${plainWords(text)} `;
+  if (!PRICE_ASK.test(asked)) return null;
+  const hits = prices.filter((p) => {
+    const name = plainWords(p.key);
+    // Read after "… is", so it has to start with the amount.
+    if (!name || !/^(?:from |typically |usually |about )?[$£€]\s?\d/i.test(p.value)) return false;
+    const found = [`${name}s`, name].find((n) => asked.includes(` ${n} `));
+    return found && asked.replace(` ${found} `, " ").trim().split(" ").every((w) => PRICE_ASK_WORDS.has(w));
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
 
 /* ── 2. Prefixes, spoken while the model works ──────────────────────────── */
 
@@ -356,6 +381,13 @@ export async function resolveFastPath(
       if (values.length === keys.length) {
         return { kind: "full", text: rule.say(...values), factKey: keys.join("+") };
       }
+    }
+    if (PRICE_ASK.test(t.toLowerCase())) {
+      const own = ownPrice(t, await db.query.knowledgeFacts.findMany({
+        where: and(eq(knowledgeFacts.tenantId, tenantId), eq(knowledgeFacts.category, "pricing")),
+      }));
+      // "$1,200 - $2,500" is read aloud as a minus.
+      if (own) return { kind: "full", text: asSentence(`${own.key} is ${own.value.replace(/\s+[-–]\s+(?=[$£€]?\d)/g, " to ")}`), factKey: `pricing/${own.key}` };
     }
   }
 
