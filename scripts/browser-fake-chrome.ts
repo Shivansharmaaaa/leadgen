@@ -7,6 +7,8 @@ import { errorOf, type Bridge, type Reply } from "@/server/browser/bridge";
  * against made-up websites. It answers the DevTools commands the extension uses, as
  * far as the extension relies on them. It shows that the extension's own logic is
  * right, NOT that Chrome behaves as assumed: that is for browser-chrome-test.ts.
+ * What it returns was compared with Chrome for Testing on 1 January 2027: roles,
+ * dropdowns, date fields, frame origins, new tabs and downloads.
  */
 type Handler = (el: El, page: FakePage) => void;
 type Props = Record<string, string | number | boolean | Handler | [number, number, number, number]>;
@@ -64,8 +66,11 @@ export class El {
   get role(): string {
     if (this.text) return "StaticText";
     if (this.props.role) return String(this.props.role);
-    if (this.localName === "input") return { checkbox: "checkbox", submit: "button", file: "button" }[this.type] ?? "textbox";
-    return { a: "link", button: "button", textarea: "textbox", select: "combobox", option: "option", h1: "heading", main: "main", iframe: "Iframe", label: "LabelText" }[this.localName] ?? "generic";
+    if (this.localName === "input") return {
+      checkbox: "checkbox", submit: "button", file: "button", range: "slider", number: "spinbutton",
+      date: "Date", time: "InputTime", "datetime-local": "DateTime", month: "DateTime", week: "DateTime", color: "ColorWell",
+    }[this.type] ?? "textbox";
+    return { a: "link", button: "button", textarea: "textbox", select: this.multiple ? "listbox" : "combobox", option: "option", h1: "heading", main: "main", iframe: "Iframe", label: "LabelText" }[this.localName] ?? "generic";
   }
   get name(): string {
     const own = this.getAttribute("aria-label") ?? this.labels[0]?.textContent;
@@ -79,6 +84,7 @@ export class FakePage {
   root!: El;
   url = "about:blank";
   loaderId = "blank";
+  origin = "null";
   frames: FakePage[] = [];
   owner: El | null = null;
   parent: FakePage | null = null;
@@ -95,8 +101,11 @@ export class FakePage {
         frame.owner = e;
         frame.parent = this;
         this.frames.push(frame);
-        frame.load(String(e.props.src));
-        if (new URL(frame.url).host !== new URL(this.url).host && !e.props.sameProcess) {
+        // A frame written by the page shares its origin; a sandboxed one has none, and gets its own process.
+        if (e.props.srcdoc) frame.show("about:srcdoc", h("body", {}, h("button", { box: [5, 5, 50, 20], type: "button", onclick: (_, p) => p.root.append(h("p", {}, "pressed")) }, String(e.props.srcdoc))));
+        else frame.load(String(e.props.src));
+        frame.origin = e.props.sandbox ? "null" : e.props.srcdoc ? this.origin : new URL(frame.url).origin;
+        if (e.props.sandbox || (!e.props.srcdoc && new URL(frame.url).host !== new URL(this.url).host && !e.props.sameProcess)) {
           frame.session = `S${frame.id}`;
           setTimeout(() => this.tab.emit("Target.attachedToTarget", { sessionId: frame.session, targetInfo: { type: "iframe", targetId: frame.id } }, this.session), 0);
         } else frame.session = this.session;
@@ -105,6 +114,7 @@ export class FakePage {
   }
   show(url: string, root: El) {
     this.url = url;
+    this.origin = new URL(url).origin;
     this.loaderId = `L${++this.tab.chrome.nextId}`;
     this.frames = [];
     this.active = null;
@@ -147,6 +157,8 @@ class FakeTab {
   groupId = -1;
   constructor(readonly chrome: FakeChrome, readonly id: number, readonly openerTabId?: number) { this.page = new FakePage(this, `T${id}`); }
   get url() { return this.page.url; }
+  /** Empty when the tab is created, as in Chrome, even when it is already on its way somewhere. */
+  pendingUrl = "";
   get windowId() { return 1; }
   emit(method: string, params: unknown, session = "") {
     this.chrome.onEvent({ tabId: this.id, ...(session && { sessionId: session }) }, method, params);
@@ -159,6 +171,10 @@ export class FakeChrome {
   tabs = new Map<number, FakeTab>();
   onEvent: (...a: any[]) => void = () => {};
   onCreated: (t: FakeTab) => void = () => {};
+  onUpdated: (id: number, change: object, t: FakeTab) => void = () => {};
+  onDownload: (d: object) => void = () => {};
+  /** Files on the disk. */
+  saved = new Map<number, string>();
   onDetach: (s: object, reason: string) => void = () => {};
   /** DevTools commands sent, for checking what was done. */
   sent: { method: string; params: any }[] = [];
@@ -191,12 +207,18 @@ export class FakeChrome {
         storage: { session: { get: async () => ({ ...store }), set: async (v: object) => void Object.assign(store, v) } },
         tabGroups: { update: async () => {} },
         tabs: {
-          onCreated: on((f) => { self.onCreated = f; }),
+          onCreated: on((f) => { self.onCreated = f; }), onUpdated: on((f) => { self.onUpdated = f; }),
           get: async (id: number) => tabOf(id),
           create: async () => self.newTab(),
           update: async (id: number) => tabOf(id),
           remove: async (id: number) => self.closeTab(id),
           group: async ({ tabIds }: { tabIds: number }) => (tabOf(tabIds).groupId = 1),
+        },
+        downloads: {
+          onCreated: on((f) => { self.onDownload = f; }),
+          cancel: async () => { throw new Error("Download must be in progress"); }, // small files are complete at once
+          search: async ({ id }: { id: number }) => (self.saved.has(id) ? [{ id, state: "complete" }] : []),
+          removeFile: async (id: number) => void self.saved.delete(id),
         },
         windows: { create: async () => ({ tabs: [self.newTab()] }) },
         debugger: {
@@ -221,6 +243,20 @@ export class FakeChrome {
     this.tabs.set(tab.id, tab);
     this.onCreated(tab);
     return tab;
+  }
+  /** A file arrives, for one of the tabs that say so or for someone else. */
+  download(url: string, tab?: FakeTab) {
+    tab?.emit("Page.downloadWillBegin", { url, suggestedFilename: "file.pdf", guid: "g" });
+    this.saved.set(++this.nextId, url);
+    this.onDownload({ id: this.nextId, url, finalUrl: url });
+  }
+  /** A new tab that turns out to be a file: it closes itself, and never says what it was. */
+  fileTab(opener: FakePage, url: string) {
+    const tab = this.newTab(opener.tab.id);
+    tab.pendingUrl = url;
+    this.download(url);
+    this.onUpdated(tab.id, { groupId: -1 }, tab);
+    this.closeTab(tab.id);
   }
   closeTab(id: number) { this.tabs.delete(id); this.onDetach({ tabId: id }, "target_closed"); }
   /** What the user does with Cancel on Chrome's debugging bar. */
@@ -247,8 +283,8 @@ export class FakeChrome {
     // The prototype method the extension uses to get past a form's own fields.
     const Element = { prototype: { getAttribute(this: El, n: string) { return El.prototype.getAttribute.call(this, n); } } };
     const quick = (f: () => void, ms: number) => setTimeout(f, ms / SPEED);
-    return new Function("document", "MutationObserver", "Event", "Element", "setTimeout", "innerWidth", "innerHeight", `return (${code})`)(
-      page.document, MutationObserver, Event, Element, quick, 800, 600);
+    return new Function("document", "MutationObserver", "Event", "Element", "setTimeout", "innerWidth", "innerHeight", "self", `return (${code})`)(
+      page.document, MutationObserver, Event, Element, quick, 800, 600, { origin: page.origin });
   }
 
   private async command(tab: FakeTab, session: string, method: string, p: any): Promise<unknown> {
@@ -268,7 +304,8 @@ export class FakeChrome {
     switch (method) {
       case "Page.getFrameTree": {
         const tree = (f: FakePage): object => ({
-          frame: { id: f.id, loaderId: f.loaderId, url: f.url, parentId: f.parent?.id, securityOrigin: new URL(f.url).origin },
+          frame: { id: f.id, loaderId: f.loaderId, url: f.url, parentId: f.parent?.id,
+            securityOrigin: f.url.startsWith("http") ? new URL(f.url).origin : "://" }, // made from the address, not the document
           childFrames: f.frames.filter((c) => c.session === session).map(tree),
         });
         if (!mine.length) throw new Error("Session gone");
@@ -276,9 +313,10 @@ export class FakeChrome {
       }
       case "Page.navigate":
         if (p.url.includes("unreachable")) return { errorText: "net::ERR_NAME_NOT_RESOLVED" };
-        if (p.url.endsWith(".pdf")) return { errorText: "net::ERR_ABORTED" };
+        if (p.url.endsWith(".pdf")) { this.download(p.url, tab); return { errorText: "net::ERR_ABORTED", isDownload: true }; }
         tab.page.load(p.url);
         return {};
+      case "Page.setDownloadBehavior": throw new Error('{"code":-32000,"message":"Cannot not access browser-level commands"}');
       case "Page.createIsolatedWorld": pageOf(p.frameId); return { executionContextId: p.frameId };
       case "Runtime.evaluate": return { result: { value: await this.evaluate(pageOf(p.contextId), p.expression) } };
       case "DOM.resolveNode": elOf(p.backendNodeId); return { object: { objectId: p.backendNodeId } };
@@ -300,7 +338,9 @@ export class FakeChrome {
         const nodes: object[] = [];
         const add = (e: El, parentId?: string) => {
           nodes.push(this.ax(e, parentId));
-          if (e.localName !== "select") for (const c of e.children) add(c, String(e.node));
+          if (["Date", "DateTime", "InputTime"].includes(e.role)) {
+            nodes.push({ nodeId: `${e.node}d`, parentId: String(e.node), backendDOMNodeId: 1e6 + e.node, role: { value: "spinbutton" }, name: { value: "Day Day" }, value: { value: "0" } });
+          } else if (e.localName !== "select" || e.multiple) for (const c of e.children) add(c, String(e.node));
           else {
             nodes.push({ nodeId: `${e.node}p`, parentId: String(e.node), role: { value: "MenuListPopup" }, childIds: e.options.map((o) => String(o.node)) });
             for (const o of e.options) nodes.push({ ...this.ax(o, `${e.node}p`), childIds: [] });
@@ -341,10 +381,11 @@ export class FakeChrome {
   private ax(e: El, parentId?: string) {
     const on = (name: string, value: unknown) => ({ name, value: { value } });
     return {
-      nodeId: String(e.node), parentId, backendDOMNodeId: e.node, childIds: e.localName === "select" ? [`${e.node}p`] : e.children.map((c) => String(c.node)),
+      nodeId: String(e.node), parentId, backendDOMNodeId: e.node, childIds: e.role === "combobox" ? [`${e.node}p`] : ["Date", "DateTime", "InputTime"].includes(e.role) ? [`${e.node}d`] : e.children.map((c) => String(c.node)),
       role: { value: e.role }, name: { value: e.name },
-      value: { value: e.localName === "select" ? e.options.find((o) => o.selected)?.textContent ?? "" : e.type === "password" ? "•".repeat(e.value.length) : e.value },
-      properties: [...(e.type === "checkbox" ? [on("checked", String(e.checked))] : []), ...(e.matches() ? [on("disabled", true)] : [])],
+      value: { value: e.type === "file" ? "No file chosen" : e.role === "listbox" ? "" : e.localName === "select" ? e.options.find((o) => o.selected)?.textContent ?? "" : e.type === "password" ? "•".repeat(e.value.length) : e.value },
+      properties: [...(e.type === "checkbox" ? [on("checked", String(e.checked))] : []), ...(e.matches() ? [on("disabled", true)] : []),
+        ...(e.role === "combobox" ? [on("expanded", false)] : []), ...(e.role === "option" ? [on("selected", e.selected)] : [])],
     };
   }
 

@@ -89,7 +89,7 @@ export async function extensionRules(check: Check) {
       h("select", { "aria-label": "Expiry month" }, h("option", {}, "01")),
     ));
     const { text } = await t.read();
-    check("a dropdown is one line with its options", /combobox "Country" value="Land 0" options: Land 0 \| .* and 18 more \[\d+\]/.test(text) && !text.includes('option "'), text);
+    check("a dropdown is one line with its options", /combobox "Country" value="Land 0" options: Land 0 \| .*Land 3 \(disabled\) .* and 18 more \[\d+\]/.test(text) && !/option "|collapsed/.test(text), text);
     await t.act("select", "Country", { index: 2, label: "Land 2" });
     check("choosing tells the page", (await t.read()).text.includes("chose Land 2"));
     check("an option that is not the approved one is refused", Boolean(await caught(t.act("select", "Country", { index: 5, label: "Land 4" }))));
@@ -123,6 +123,7 @@ export async function extensionRules(check: Check) {
       h("button", { type: "button", disabled: true }, "Book"), h("input", { type: "file", "aria-label": "Photo" }),
     ));
     check("a card number already on the page is not read out", !(await t.read()).text.includes("4242"));
+    check("a date field is one line with a number", /Date "Visit date" \[\d+\]/.test((await t.read()).text) && !(await t.read()).text.includes("Day Day"));
     await t.act("type", "Visit date", { text: "2027-02-03" });
     check("a date picker takes a date", (await t.read()).text.includes('value="2027-02-03"') && !t.chrome.sent.some((s) => s.method === "Input.insertText"));
     check("a reformatted value is reported", (await t.act("type", "Phone", { text: "4155550100" })).fieldNow === "(415) 5550100");
@@ -164,6 +165,18 @@ export async function extensionRules(check: Check) {
     check("a frame that moved on is refused", /Read the page again/.test((await caught(t.on("click", { ref, expect, ...ok })))?.message ?? ""));
   }
   {
+    const t = await visit(() => body(h("iframe", { box: [300, 100, 100, 100], srcdoc: "Ours" }), h("iframe", { box: [300, 300, 100, 100], srcdoc: "Boxed in", sandbox: true })));
+    const { frames } = await t.read();
+    check("a frame the page wrote has the page's site; a sandboxed one is left out", frames.length === 1 && frames[0].site === "a.com", JSON.stringify(frames));
+    await t.act("click", "Ours", {}, { frame: frames[0]?.frame });
+    check("and it can be used", (await t.read({ frame: frames[0]?.frame })).text.includes("pressed"));
+  }
+  {
+    const t = await visit(() => body(h("select", { multiple: true, "aria-label": "Extras" }, h("option", { selected: true }, "Gutters"), h("option", {}, "Drains"))));
+    await t.act("select", "Extras", { index: 1, label: "Drains" });
+    check("a list that is always open can be added to", /listbox "Extras" \[\d+\]\n\s*option "Gutters" selected \[\d+\]\n\s*option "Drains" selected/.test((await t.read()).text), (await t.read()).text);
+  }
+  {
     const t = await visit((url) => (url.endsWith("/away") ? "https://evil.com/x" : body(h("h1", {}, `At ${url}`), h("button", { type: "button", onclick: (_, p) => { p.tab.chrome.popup(p, "https://evil.com/pop"); p.tab.chrome.popup(p, "https://a.com/pop"); } }, "Pop"))));
     for (const url of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "chrome://settings", "about:blank", "blob:https://a.com/1", "view-source:https://a.com/"]) {
       check(`the extension itself refuses ${url}`, Boolean(await caught(t.on("navigate", { url }))) && !t.chrome.sent.some((s) => s.params?.url === url));
@@ -176,7 +189,12 @@ export async function extensionRules(check: Check) {
     const stranger = t.chrome.newTab();
     check("the user's own tab is out of reach", (await caught(t.on("read", { tabId: stranger.id }))) instanceof TabGone);
     check("an address that fails to open is an error, with no tab left", Boolean(await caught(t.bridge.send("open", { url: "https://a.com/unreachable", sites }))) && (await t.bridge.send<unknown[]>("tabs")).length === 3);
+    t.chrome.fileTab(t.page, "https://a.com/new-tab.pdf");
+    await new Promise((r) => setTimeout(r, 50));
+    check("a new tab that is a file leaves no file", t.chrome.saved.size === 0);
+    t.chrome.download("https://a.com/theirs.pdf");
     check("a file is an error, not a page", /file to download/.test((await caught(t.on("navigate", { url: "https://a.com/x.pdf" })))?.message ?? ""));
+    check("and is removed, while the user's own downloads stay", [...t.chrome.saved.values()].join() === "https://a.com/theirs.pdf");
     check("the loaded extension's version is checked", (await caught(checkVersion(t.bridge))) === null
       && /Reload it/.test((await caught(checkVersion({ send: async () => { throw new Error("Unknown action version"); }, close() {} })))?.message ?? ""));
     t.chrome.cancel();

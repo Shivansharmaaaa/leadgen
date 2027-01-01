@@ -59,6 +59,10 @@ can read and use one like a page, under stricter rules:
 - macOS and Google Chrome only, on the computer the agent runs on. A cloud deployment cannot use it.
 - One agent and one Chrome profile at a time.
 - It reads page structure, not pictures. It cannot upload or download files, or drag.
+- Files that its tabs start to download are removed. Chrome does not let an extension forbid them, so a small
+  file can be in your downloads folder for a moment. They are matched by address within a few seconds, so your
+  own download of the very same address at that moment would be removed too. This is what the extension's
+  "downloads" permission is for.
 - A yes/no dialog from the page (`confirm`) is always answered no, so a step that needs a yes is yours to do.
 - The word lists that spot risky links cover English, Spanish, French, German, Portuguese, Italian and Dutch.
   Links in other alphabets always ask; other languages in Latin letters are not covered. A site that changes
@@ -76,6 +80,14 @@ can read and use one like a page, under stricter rules:
 `npm run browser:test` needs no Chrome. Besides the rules, it runs the real extension code in a stand-in for
 Chrome (`scripts/browser-fake-chrome.ts`) and whole tasks of many steps with a scripted model.
 
-`npm run browser:test:chrome` opens the installed Chrome with a throwaway profile for about a minute.
-Version 0.2.0 of the extension has **not** been run in a real Chrome yet, and no task has been run with a real
-model. Cases marked `[never run]` are new; the others passed with version 0.1.0 only.
+`npm run browser:test:chrome` runs the extension, the native host and two whole tasks (with a scripted model) in
+a real Chrome with a throwaway profile, in about a minute and a half. No window is shown; set `SHOW_BROWSER=1`
+to watch. It uses the installed Google Chrome. For another build, such as Chrome for Testing, give its program:
+
+```
+CHROME_PATH="/path/to/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" npm run browser:test:chrome
+```
+
+All of it passed in Chrome for Testing on 1 January 2027, without a window. It has **not** been run in the
+installed Google Chrome with version 0.2 of the extension, and no task has been run with a real model. Pressing
+**Cancel** on Chrome's debugging bar is not covered: only what happens after it is.

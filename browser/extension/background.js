@@ -11,8 +11,10 @@
 const HOST = "com.leadgen.browser";
 const INTERACTIVE = new Set([
   "button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch", "tab",
-  "menuitem", "menuitemcheckbox", "menuitemradio", "option", "slider", "spinbutton", "treeitem",
+  "menuitem", "menuitemcheckbox", "menuitemradio", "listbox", "option", "slider", "spinbutton", "treeitem",
 ]);
+/** Chrome's own names for date, time and colour fields. Inside each is a spinbutton per part, which typing cannot fill. */
+const PICKERS = new Set(["Date", "DateTime", "InputTime", "ColorWell"]);
 const PAGE_CHARS = 8000;
 /** Words that mark a field only the user may fill. Tested on spaced-out, accent-free lower case. */
 const SECRET = new RegExp([
@@ -83,6 +85,7 @@ async function release() {
   stoppedByUser = false;
   const ids = [...attached.keys()];
   attached.clear();
+  born.clear();
   await Promise.allSettled(ids.map((tabId) => chrome.debugger.detach({ tabId })));
 }
 
@@ -115,6 +118,7 @@ chrome.tabs.onCreated.addListener((tab) => {
   const opener = tab.openerTabId && attached.get(tab.openerTabId);
   if (!opener) return;
   opener.opened.push(tab.id);
+  born.add(tab.id);
   return own(tab);
 });
 
@@ -137,8 +141,7 @@ async function attach(tabId) {
     await start(tabId);
     // Lets focus work while the user is busy in another window.
     await cdp(tabId, "Emulation.setFocusEmulationEnabled", { enabled: true });
-    // A page must not be able to save files or hang on a file picker. Older Chromes lack these.
-    await cdp(tabId, "Page.setDownloadBehavior", { behavior: "deny" }).catch(() => {});
+    // A page must not be able to hang on a file picker. Older Chromes lack this.
     await cdp(tabId, "Page.setInterceptFileChooserDialog", { enabled: true }).catch(() => {});
   } catch (err) {
     attached.delete(tabId);
@@ -174,7 +177,10 @@ chrome.debugger.onEvent.addListener(({ tabId, sessionId = "" }, method, params) 
       cdp(tabId, "Page.handleJavaScriptDialog", { accept: params.type === "alert" }, sessionId).catch(() => {});
       break;
     case "Page.fileChooserOpened": state.dialogs.push("file picker: not opened"); break;
-    case "Page.downloadWillBegin": state.dialogs.push(`download: ${params.suggestedFilename}`.slice(0, 300)); break;
+    case "Page.downloadWillBegin":
+      state.dialogs.push(`download: ${params.suggestedFilename}`.slice(0, 300));
+      expectDownload(params.url);
+      break;
     case "Page.frameNavigated": if (!sessionId && !params.frame.parentId) state.requests.clear(); break;
     case "Network.requestWillBeSent":
       if (params.type === "XHR" || params.type === "Fetch") state.requests.set(params.requestId, Date.now());
@@ -189,6 +195,53 @@ chrome.debugger.onEvent.addListener(({ tabId, sessionId = "" }, method, params) 
     case "Target.detachedFromTarget": state.sessions.delete(params.sessionId); break;
   }
 });
+
+// ─── Downloads ──────────────────────────────────────────────────────────────
+
+// Chrome does not let an extension forbid a tab's downloads, and does not say which
+// tab a download is from. So: match it by address with what the agent's tabs reported,
+// whichever comes first, and remove it. The user's own downloads are left alone.
+const DOWNLOAD_MATCH_MS = 5000;
+/** Addresses the agent's tabs began to download, and downloads Chrome began, of the last seconds. */
+let expected = [];
+let begun = [];
+/** Tabs opened by the agent's tabs in this run. */
+const born = new Set();
+
+function expectDownload(url) {
+  expected.push({ url, at: Date.now() });
+  matchDownloads();
+}
+chrome.downloads.onCreated.addListener(async ({ id, url, finalUrl }) => {
+  begun.push({ id, urls: [url, finalUrl], at: Date.now() });
+  matchDownloads();
+  // A new tab that turns out to be a file is not attached, so it reports nothing itself. Chrome
+  // closes it at once: ask now, and listen too, because it shows its address in its last update.
+  for (const tabId of born) void chrome.tabs.get(tabId).then((t) => t.pendingUrl && expectDownload(t.pendingUrl), () => {});
+});
+chrome.tabs.onUpdated.addListener((tabId, _, { pendingUrl }) => {
+  if (pendingUrl && born.has(tabId)) expectDownload(pendingUrl);
+});
+
+function matchDownloads() {
+  const recent = (e) => Date.now() - e.at < DOWNLOAD_MATCH_MS;
+  expected = expected.filter(recent);
+  begun = begun.filter((d) => {
+    if (!recent(d)) return false;
+    if (!expected.some((e) => d.urls.includes(e.url))) return true;
+    void discard(d.id);
+    return false;
+  });
+}
+
+let lastDiscard = 0;
+async function discard(id) {
+  lastDiscard = Date.now();
+  await chrome.downloads.cancel(id).catch(() => {});
+  // A small file is complete before it can be cancelled.
+  const [item] = await chrome.downloads.search({ id });
+  if (item?.state === "complete") await chrome.downloads.removeFile(id).catch(() => {});
+}
 
 // ─── Sites and frames ───────────────────────────────────────────────────────
 
@@ -220,12 +273,16 @@ async function framesOf(tabId) {
       const main = !session && frame === tree.frame;
       frames.set(frame.id, {
         id: frame.id, loaderId: frame.loaderId, url: frame.url + (frame.urlFragment ?? ""), session, root: tree.frame.id, main, parentId: frame.parentId,
-        // A frame written by its page (about:blank, srcdoc) has that page's origin, unless it is sandboxed.
-        site: siteOf(frame.url) ?? (main ? null : siteOf(frame.securityOrigin ?? "")),
+        site: siteOf(frame.url),
       });
       for (const child of childFrames) walk(child);
     };
     walk(tree);
+  }
+  for (const f of frames.values()) {
+    // A frame written by its page (about:blank, srcdoc) has that page's origin, unless it is sandboxed.
+    // Only the document knows: the frame tree's own securityOrigin is made from the address.
+    if (!f.site && !f.main) f.site = siteOf(await inFrame(tabId, f, () => self.origin).catch(() => "") ?? "");
   }
   return frames;
 }
@@ -302,7 +359,11 @@ async function settle(tabId, was) {
   }
   await owning.catch(() => {});
   const seen = { dialogs: state?.dialogs.splice(0) ?? [], opened: state?.opened.splice(0) ?? [] };
-  if (!await chrome.tabs.get(tabId).catch(() => null)) return { tabId, url: "", closed: true, changed: true, ...seen };
+  // A new tab that was only a file has closed again.
+  const live = (await owned()).map((t) => t.id);
+  seen.opened = seen.opened.filter((id) => live.includes(id));
+  if (lastDiscard >= was.at && !seen.dialogs.some((d) => d.startsWith("download"))) seen.dialogs.push("download: a file in a new tab");
+  if (!live.includes(tabId)) return { tabId, url: "", closed: true, changed: true, ...seen };
   const now = mainOf(await framesOf(tabId));
   return {
     tabId, url: now.url, changed: now.loaderId !== was.loaderId || now.url !== was.url,
@@ -334,9 +395,10 @@ function render(nodes, number) {
   const lines = [];
   const text = (v) => String(v?.value ?? "").replace(/\s+/g, " ").trim();
   const main = nodes.find((n) => !n.ignored && text(n.role) === "main");
+  const propOf = (node, key) => node.properties?.find((p) => p.name === key)?.value?.value;
   const optionsIn = (node) => (node.childIds ?? []).flatMap((id) => {
     const child = byId.get(id);
-    return !child ? [] : text(child.role) === "option" ? [text(child.name)] : optionsIn(child);
+    return !child ? [] : text(child.role) === "option" ? [`${text(child.name)}${propOf(child, "disabled") ? " (disabled)" : ""}`] : optionsIn(child);
   });
   const walk = (node, depth, said) => {
     const role = text(node.role);
@@ -349,27 +411,27 @@ function render(nodes, number) {
       return;
     }
     if (!node.ignored) {
-      const usable = INTERACTIVE.has(role) && node.backendDOMNodeId;
+      const usable = (INTERACTIVE.has(role) || PICKERS.has(role)) && node.backendDOMNodeId;
       const value = text(node.value);
       if (usable || (name && role !== "generic")) {
-        const prop = (key) => node.properties?.find((p) => p.name === key)?.value?.value;
+        const prop = (key) => propOf(node, key);
+        // A native dropdown: one line, not one for every country in the world.
+        const list = role === "combobox" && (node.childIds ?? []).some((id) => text(byId.get(id)?.role) === "MenuListPopup");
         let line = `${role}${name ? ` "${name.slice(0, 300)}"` : ""}`;
         if (value) line += isSecret(name) ? " value=(hidden)" : ` value="${value.slice(0, 300)}"`;
         if (prop("checked") === "true") line += " checked";
-        if (prop("selected") === true && role !== "option") line += " selected";
-        if (prop("expanded") !== undefined) line += prop("expanded") ? " expanded" : " collapsed";
+        if (prop("selected") === true) line += " selected";
+        if (prop("expanded") !== undefined && !list) line += prop("expanded") ? " expanded" : " collapsed";
         if (prop("required")) line += " required";
         if (prop("invalid") && prop("invalid") !== "false") line += " invalid";
         if (prop("disabled")) line += " disabled";
-        // A native dropdown: one line, not one for every country in the world.
-        const list = role === "combobox" && (node.childIds ?? []).some((id) => text(byId.get(id)?.role) === "MenuListPopup");
         if (list) {
           const options = optionsIn(node);
           line += ` options: ${options.slice(0, 12).join(" | ").slice(0, 600)}${options.length > 12 ? ` | and ${options.length - 12} more` : ""}`;
         }
         if (usable) line += ` [${number(node.backendDOMNodeId)}]`;
         lines.push("  ".repeat(depth) + line);
-        if (list) return;
+        if (list || PICKERS.has(role)) return;
         next = depth + 1;
         said = `${name} ${value}`;
       }
