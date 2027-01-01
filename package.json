@@ -56,6 +56,8 @@
     "plays:test": "tsx scripts/plays-test.ts",
     "prospects:test": "tsx --env-file=.env scripts/prospects-test.ts",
     "prospects:import": "tsx --env-file=.env scripts/prospects-import.ts",
+    "prospects:research": "tsx --env-file=.env scripts/prospects-research.ts",
+    "research:test": "tsx --env-file=.env scripts/research-test.ts",
     "site:test": "tsx --env-file=.env scripts/site-test.ts",
     "routing:test": "tsx --env-file=.env scripts/routing-test.ts",
     "delivery:test": "tsx scripts/delivery-test.ts",
