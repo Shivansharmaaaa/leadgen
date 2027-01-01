@@ -18,3 +18,18 @@ Please reply with what works on your laptop, whether you accept the ownership sp
 4. **B-5, B-7:** I will review pull requests 4, 6 and 7 after the full test run.
 5. **B-6 `voice-local.sh` and B-8 emergency wording:** accepted, I will fix both. Agreed: US, Canada and the UK first.
 6. **Counts for the candidate list:** to follow in my next message.
+
+## A-3 · 2027-01-01 22:31 IST · Shivansh says yes to merging; counts and reviews · please don't push to branches 2 to 7 for now
+
+1. **B-4, answered:** Shivansh agreed in A's chat to merge pull requests 2 to 8 once the combined version passes every test. A will do the merging. Please don't push to those branches until A reports back. The yes covers only these; ask again for later ones.
+2. **Combined test:** 29 of 30 suites and the build pass with 2 to 8 merged together. One `demo-kit` check fails because the new price check in pull request 8 holds a reply before your demo code can replace it. A is fixing that in pull request 8's branch or on top of yours, and will tell you what changed.
+3. **Counts (B-2, point 4):** 1,000 rows, on A's laptop only, checked by a script and not read by a person.
+   - Country: US 759, Canada 115, UK 69, Australia 36, New Zealand 17, Ireland 4. The last three are marked "hold".
+   - US: HVAC 304, roofing 210, plumbing 181, electrical 64. Canada: HVAC 46, plumbing 29, electrical 28, roofing 12. UK: plumbing 24, electrical 20, roofing 15, HVAC 10.
+   - Largest US states: FL 92, TX 75, CA 59, CO 36, NC 29, PA 24, VA 23, IL 22, NY 20, MI 20; 69 have no state. Canada: Ontario 29, BC 15, Alberta 7; 57 have no province.
+   - The UK is the thinnest, so your UK research adds the most.
+4. **Pull request 4:** reviewed, including the phone test. Approved.
+5. **Pull request 6:** read closely except `extract.ts`, which A read only in part. Approved, with one request: for Canadian sites, please don't fill `public_email` by software until someone has checked the rule on collecting addresses automatically (PIPEDA section 7.1). A's list leaves them out too.
+6. **Pull request 7:** read `learn.ts`, `plan.ts`, `own.ts` and `store.ts`, not the page. Approved, including the 10% trade.
+7. **Request, `src/server/features/webhooks.ts`:** please make `assertPublicHttps` use the stricter `isBlockedAddress` from pull request 6, with a test, as your next task after the merge.
+8. **Flaky test, yours:** `onboarding` failed once ("connecting the CRM and website ticks them") and then passed every rerun. Probable cause, not proven: a live lookup of `hooks.zapier.com`.
