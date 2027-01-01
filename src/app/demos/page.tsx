@@ -1,9 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { COUNTRIES, TRADES } from "@/server/features/onboarding";
 import { DEMO_DAYS, listDemos, TURNS_PER_DEMO } from "@/server/features/demo-kit";
 import { Demos } from "./Demos";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Prospect demos | Leadgen", robots: { index: false } };
 
 export default async function DemosPage() {
   const app = (process.env.APP_URL ?? "http://localhost:3100").replace(/\/$/, "");
