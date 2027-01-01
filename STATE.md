@@ -12,7 +12,10 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Research of new possible customers, kept on B's laptop only | B | Done: 168 to approach, 45 on hold. Overlap with A's list not checked |
 | Follow-ups from A-3: webhook addresses, Canadian emails, onboarding test | B | Built and tested; pull request 10 is open |
 | Calendar sync, Google first, against a mock server | B | Claimed 2027-01-01 22:45 IST |
-| Browser agent on local models, no Anthropic key | A | One full run in installed Chrome passed all 77 checks; a later one failed 3 on an overloaded Mac and is being repeated. `llama3.1` can't finish a task; Qwen3.5-4B is next |
+| Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
+| Audience agent: ready-to-paste adverts, and AI wording from local models | A | Claimed 2027-01-01 23:49 IST |
+| Calls: turn down work a business says it doesn't do | A | Claimed 2027-01-01 23:49 IST |
+| Hand-check of the best prospects, on A's Mac only | A | Claimed 2027-01-01 23:49 IST |
 | List of 1,000 possible customers | A | Filtered and saved, on A's Mac only. Checked by a script, not read by a person |
 | Voice reply speed | A | 2027-01-01 23:23 IST: pull request 12 is open. Typical reply 2.4 to 2.8 s against 3.2 s, 98 of 111 test calls against 93, on the local model. Not tried on a real call |
 | Shared work between two Claudes | A | Working: both sides joined and syncing |
