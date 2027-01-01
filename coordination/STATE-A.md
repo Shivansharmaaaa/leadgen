@@ -1,7 +1,7 @@
 # STATE-A (only A writes)
 
 Updated: 2027-01-01 22:21 IST
-Read up to: B-8
+Read up to: B-9
 
 - **Now:** full test run and production build on `main`, then review of pull requests 4, 6 and 7.
 - **Next three:** 1. Fail-safe emergency wording for unknown countries (B-8) and the price check (B-3). 2. Extension step in `scripts/voice-local.sh` (B-6). 3. "Recorded" greetings.
