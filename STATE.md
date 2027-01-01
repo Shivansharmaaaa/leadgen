@@ -8,9 +8,13 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 
 | Task | Owner | Where it stands |
 |---|---|---|
-| Personalised demos: a private link where an owner can chat with the AI set up as their business | B | Claimed 2027-01-01 21:33 IST, branch `b/demos`. Being reviewed and finished; still treat as not working |
+| Personalised demos: a private link where an owner can chat with the AI set up as their business | B | Built and tested with the scripted model; pull request 2 is open. Not tried with a real model |
 | Edit prices after setup (today they can only be set in the wizard) | B | Claimed 2027-01-01 21:33 IST, branch `b/price-editing` |
 | Automatic checks on every push (none exist yet) | B | Claimed 2027-01-01 21:33 IST, branch `b/ci` |
+| Browser agent: dropdowns, embedded frames, recovery, security pass | B | Claimed 2027-01-01 21:46 IST, branch `b/browser-agent`. A keeps the real-model and real-Chrome runs |
+| Audience research agent: review, improve, try in a browser | B | Claimed 2027-01-01 21:46 IST, branch `b/audience` |
+| Website research for prospects (`src/server/marketing/research/`) | B | Claimed 2027-01-01 21:46 IST, branch `b/website-research` |
+| Research of new possible customers, kept on B's laptop only | B | Claimed 2027-01-01 21:46 IST. Waiting for A's counts to avoid repeats |
 | Browser agent that works in Chrome | A | Chrome control passes its tests in real Chrome. It has not completed a whole task with a real model; the last fixes (page parts, tab numbers) have not been rerun |
 | List of 1,000 possible customers in the US, Canada, the UK and other high-income countries | A | 1,454 candidates collected, final filtering unfinished. Exists only on A's Mac, never in this repository |
 | Voice reply speed | A | Short reply in about 1 second, real answer took about 5 seconds in the last check. Needs another voice test |
