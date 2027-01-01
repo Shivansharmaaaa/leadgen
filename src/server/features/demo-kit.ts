@@ -222,8 +222,8 @@ function timesPublished(s: string, known: Published): boolean {
 
 /**
  * What the reply states that the business never published, if anything. By
- * rule, not by prompt: Gate 2 passes any price between the lowest and the
- * highest, and any time once check_availability has been called, even though
+ * rule, not by prompt: Gate 2 passes a real price quoted for the wrong
+ * service, and any time once check_availability has been called, even though
  * here it always fails, and a local model offered two times after that.
  */
 function invented(reply: string, question: string, known: Published): "time" | "hours" | "price" | "phone" | null {
@@ -297,6 +297,20 @@ export async function demoTurn(args: { token?: unknown; sessionId?: unknown; tex
       turn.reply.body = body;
       // Stored too, or the next answer would build on what was made up.
       await db.update(messages).set({ body }).where(eq(messages.id, turn.reply.id));
+    }
+  }
+  if (!turn.reply) {
+    // Gate 2 held it for a person, and here there is none. A made-up price still gets its honest answer.
+    const [last] = await db.select({ id: messages.id, body: messages.body, direction: messages.direction, status: messages.status, createdAt: messages.createdAt })
+      .from(messages).innerJoin(conversations, eq(messages.conversationId, conversations.id))
+      .where(thisVisit).orderBy(desc(messages.createdAt)).limit(1);
+    if (last?.direction === "outbound" && last.status === "held_for_review") {
+      const known = await published(demo.id);
+      if (invented(last.body, text, known) === "price") {
+        const body = honestReply("price", demo.settings.businessName!, known);
+        await db.update(messages).set({ body, status: "sent" }).where(eq(messages.id, last.id));
+        turn.reply = { id: last.id, body, from: "assistant", at: last.createdAt.toISOString() };
+      }
     }
   }
   // A handover stops the AI until a person steps in, and here nobody will.

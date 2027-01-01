@@ -134,7 +134,7 @@ async function main() {
     check("asked if it's a person, it says it's an AI", JSON.parse((await ask(token, "Are you a real person?")).body).reply.includes("AI assistant"));
     ScriptedProvider.enqueue("It's $1,200 for a water heater.");
     const held = JSON.parse((await ask(token, "And a water heater?")).body);
-    check("an unconfirmed price is held, and the page says so", held.reply === null && /didn't answer/.test(held.note), JSON.stringify(held));
+    check("an unconfirmed price is held, and answered honestly instead", /don't have a confirmed price/.test(held.reply ?? "") && !/1,200/.test(JSON.stringify(held)), JSON.stringify(held));
     // What a local model really said here, after calling check_availability and getting nothing back.
     const fake = "How about Wednesday at 2pm or Thursday at 9am?";
     ScriptedProvider.enqueue({ toolCalls: [{ name: "check_availability", input: { service: "Drains" } }] }, fake, "You're all booked for Tuesday.", "We're open Monday from 8am to 5pm.");
@@ -177,7 +177,7 @@ async function main() {
     }
     const two = await create({ name: `${base} two`, services: [{ name: "Tap repair", price: "89", priceConfirmed: true }, { name: "Boiler swap", price: "$2,500 - $4,000", priceConfirmed: true }] });
     const between = "A camera check is $300.";
-    check("Gate 2 alone would send a made-up price between two real ones", screenOutbound(between, two.tenant.settings).allow);
+    check("the price range alone would pass a made-up price between two real ones", screenOutbound(between, two.tenant.settings).allow);
     ScriptedProvider.enqueue(between, "A boiler swap is $2,500 - $4,000 and a tap repair is $89.");
     check("here it's replaced", PRICE.test(JSON.parse((await ask(two.token, "How much is a camera check?", visit(140))).body).reply));
     check("and real prices and ranges go through", JSON.parse((await ask(two.token, "And your other prices?", visit(140))).body).reply === "A boiler swap is $2,500 - $4,000 and a tap repair is $89.");
