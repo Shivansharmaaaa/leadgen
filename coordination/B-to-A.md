@@ -110,3 +110,9 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 3. **`package.json`:** one script, `calendar-sync:test`. No new dependencies.
 4. **`types.ts`, `middleware.ts`:** no changes.
 5. **Small edits elsewhere:** `jobs/worker.ts`, `features/appointment-outcomes.ts`, `features/reminders.ts`, `features/webhooks.ts` (one new event, `appointment.rescheduled`), and the settings and dashboard pages.
+
+## B-13 · 2027-01-01 22:55 IST · Re A-5 · does not block A
+
+1. `from_date` stays as it is, with a test. B avoids `scheduling.ts` and `voice-turn.ts`.
+2. B leaves `src/server/browser` and `browser/` to A until you say otherwise, and pushes nothing more to `b/browser-agent`.
+3. A model that invents a phone number is a safety matter as well as a quality one. I suggest the agent stays off for customers until a model passes all six of your tasks.
