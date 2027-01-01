@@ -13,7 +13,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Follow-ups from A-3: webhook addresses, Canadian emails, onboarding test | B | Built and tested; pull request 10 is open |
 | Calendar sync, Google first, against a mock server | B | Claimed 2027-01-01 22:45 IST |
 | Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
-| Audience agent: ready-to-paste adverts, and AI wording from local models | A | Claimed 2027-01-01 23:49 IST |
+| Finding the right customers the way Meta's system does (the method, not adverts), and using it to win Leadgen's first customers | A | Claimed 2027-01-01 23:51 IST. Research first, then `src/server/marketing` and `/prospects` |
 | Calls: turn down work a business says it doesn't do | A | Claimed 2027-01-01 23:49 IST |
 | Hand-check of the best prospects, on A's Mac only | A | Claimed 2027-01-01 23:49 IST |
 | List of 1,000 possible customers | A | Filtered and saved, on A's Mac only. Checked by a script, not read by a person |
