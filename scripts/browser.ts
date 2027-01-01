@@ -1,9 +1,10 @@
-import { appendFileSync, mkdirSync } from "node:fs";
-import { createInterface } from "node:readline/promises";
+import { appendFileSync, chmodSync, mkdirSync } from "node:fs";
 import { getProvider } from "@/server/agent/providers";
-import { printable, runBrowserTask } from "@/server/browser/agent";
-import { connectBridge } from "@/server/browser/bridge";
-import { EXTENSION_DIR, installHost } from "@/server/browser/setup";
+import { runBrowserTask } from "@/server/browser/agent";
+import { askOwner } from "@/server/browser/ask";
+import { connectBridge, type Bridge } from "@/server/browser/bridge";
+import { checkVersion, EXTENSION_DIR, installHost } from "@/server/browser/setup";
+import { printable } from "@/server/browser/wording";
 
 /**
  * The browser agent, in the owner's own Chrome.
@@ -26,32 +27,29 @@ if (!task) {
   process.exit(1);
 }
 
+const LOG = "data/browser-log.jsonl";
 mkdirSync("data", { recursive: true });
+appendFileSync(LOG, "", { mode: 0o600 });
+chmodSync(LOG, 0o600); // it may already exist, readable by others
 const log = (entry: Record<string, unknown>) => {
-  appendFileSync("data/browser-log.jsonl", `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`, { mode: 0o600 });
+  appendFileSync(LOG, `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
   if (entry.event === "tool") {
     console.log(printable(`  · ${entry.name} ${JSON.stringify(entry.input)}${entry.error ? ` ✗ ${entry.error}` : ""}`));
   }
 };
 
-const ask = async (question: string) => {
-  // Nobody there to answer is a no.
-  if (!process.stdin.isTTY) { console.log(`\n${question} no (not a terminal)`); return false; }
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  rl.on("SIGINT", () => process.exit(130));
-  const answer = await rl.question(`\n${question} [y/N] `);
-  rl.close();
-  return /^y(es)?$/i.test(answer.trim());
-};
-
+let bridge: Bridge | undefined;
 try {
-  const bridge = await connectBridge();
+  bridge = await connectBridge();
+  await checkVersion(bridge);
   const provider = getProvider();
   if (!provider.productionGrade) console.log(`Using ${provider.model}, a local model: expect mistakes. Set ANTHROPIC_API_KEY for Claude.`);
-  const answer = await runBrowserTask(task, { provider, bridge, ask, log });
-  console.log(`\n${answer.split("\n").map(printable).join("\n")}`);
-  bridge.close();
+  const { done, answer } = await runBrowserTask(task, { provider, bridge, ask: askOwner, log });
+  console.log(`\n${done ? "Done." : "Not finished."}\n${answer.split("\n").map(printable).join("\n")}`);
+  if (!done) process.exitCode = 1;
 } catch (err) {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(printable(err instanceof Error ? err.message : String(err)));
   process.exitCode = 1;
+} finally {
+  bridge?.close(); // an open connection would keep the command running
 }

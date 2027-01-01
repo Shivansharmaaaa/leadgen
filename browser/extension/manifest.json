@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Leadgen Browser Agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lets the Leadgen browser agent on this computer work in its own tabs.",
   "minimum_chrome_version": "126",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw+pShxM/ZxzQ9q3Fmhz8C+EKRuT/liRaHJXI93YBiAQHyX4crXCvZoUktnadTt/zncThF2OD3jUA+w8YnZnjLQzX04GLZmCUGJJl5pp3L7DbuULpS59GKb7+m5uSkz8w0zzip3tdi/yueMXUUZRHNPG+poUkqmgwzt5fizc59wZ5eqklbMyxD4Mbqw420JoNRkrTUjAMQ19rjYXrMwZtG3U9r/tgsDItfDtPWnaoXmjuwV4RB8DBlDL5hMh2if08GF77StACBpUN6s6bahbAATKRcSZrs8x28l6xkO4Y/FmnfhldU2P3tMb3xGPMzt/f8G/WSRcuBKGaw7GKXj0qmwIDAQAB",
