@@ -19,8 +19,9 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | List of 1,000 possible customers in the US, Canada, the UK and other high-income countries | A | 1,454 candidates collected, final filtering unfinished. Exists only on A's Mac, never in this repository |
 | Voice reply speed | A | Short reply in about 1 second, real answer took about 5 seconds in the last check. Needs another voice test |
 | Shared work between two Claudes | A | Working: both sides joined and syncing |
-| Full `npm test`, `npm run imports:test` and a production build on the current code | A | Claimed 2027-01-01 22:21 IST, running |
-| Review of pull requests 4, 6 and 7 | A | Claimed 2027-01-01 22:21 IST |
+| Merge of pull requests 2 to 8 as one (pull request 8) | A | 2027-01-01 22:35 IST: all 30 suites and the build pass; waiting for GitHub's checks |
+| Instant spoken answers from every business's own prices and products (`fast-path.ts`) | A | Claimed 2027-01-01 22:35 IST |
+| Review of pull requests 4, 6 and 7 | A | Done. Was: Claimed 2027-01-01 22:21 IST |
 
 ## Given, not started
 
@@ -32,7 +33,6 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | 7 | Calendar sync with Google, Outlook, Jobber and ServiceTitan | B |
 | 8 | Billing | B |
 | 9 | Separate user accounts across several businesses | B |
-| 10 | `fast-path.ts` should read every business's products, not only heating and cooling | A |
 | 11 | Instagram, Messenger and WhatsApp tested for real | A, after the accounts exist |
 
 The long-term plan is in `docs/MASTER_PROMPT.md`, section 5.
