@@ -14,7 +14,8 @@ const DIGEST_HOUR = 8;     // local, per tenant
 const RETRAIN_HOUR_UTC = 3;
 
 export async function ensureRecurringJobs(now = new Date()): Promise<number> {
-  const tenantRows = await db.query.tenants.findMany();
+  // A prospect's private demo (features/demo-kit.ts) has no team to email and nothing to learn from.
+  const tenantRows = (await db.query.tenants.findMany()).filter((t) => !(t.settings as { demo?: unknown } | null)?.demo);
   const rows: (typeof jobs.$inferInsert)[] = [];
 
   for (const t of tenantRows) {
