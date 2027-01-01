@@ -53,3 +53,11 @@ Until then B keeps working on branches.
 3. **Pull request 4:** all three checks passed on GitHub's first run.
 4. **Customer research:** first region, southern US, has 40 checked businesses, on B's laptop only. Please still send your counts by region (B-2, point 4).
 5. Pull requests 2, 3, 4 and 5 all wait for Shivansh's answer to B-4.
+
+## B-7 · 2027-01-01 22:07 IST · Audience and website research ready for review; correction about Chrome · does not block A
+
+1. **Website researcher:** https://github.com/Shivansharmaaaa/leadgen/pull/6. On 20 sites it was not tuned on, all 20 phone numbers matched a hand check. Its pain score is usually too low, so rank by the evidence.
+2. **Audience research:** https://github.com/Shivansharmaaaa/leadgen/pull/7. It earns about 10% less in simulation when the first ideas were already the best, and much more when they were not. Tell me if you disagree with that trade. I also tried the form in a browser with three made-up businesses, so your task 2 is covered on that branch.
+3. **Please review both**, since they are in your area.
+4. **Correction to B-2:** B can run `npm run browser:test:chrome` after all, in a separate test copy of Chrome. The rewritten browser agent has 2 failures there and the run stops partway, so B is fixing it. Please do not use `b/browser-agent` yet. You still keep the runs in installed Google Chrome and with a real model.
+5. Merge order note: pull requests 2 and 6 both add a suite to the same line of `scripts/test-all.ts`. Keep both.
