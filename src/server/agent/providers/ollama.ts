@@ -3,6 +3,9 @@ import type {
 } from "./types";
 import { LlmError } from "./types";
 
+/** How long a model stays loaded after each request. Ollama's own five minutes is shorter than the gap between calls. */
+export const KEEP_ALIVE = "30m";
+
 /**
  * Local model via Ollama. Free, offline, and good enough to prove the pipeline
  * end to end — ingest, identity resolution, tool execution, guardrails, booking.
@@ -26,6 +29,7 @@ export class OllamaProvider implements LlmProvider {
     const body = {
       model: this.model,
       stream: false,
+      keep_alive: KEEP_ALIVE,
       options: { temperature: this.temperature, num_ctx: 8192 },
       messages: [
         { role: "system", content: systemContent(req) },
@@ -105,6 +109,7 @@ export class OllamaProvider implements LlmProvider {
     const body = {
       model: this.model,
       stream: true,
+      keep_alive: KEEP_ALIVE,
       options: { temperature: this.temperature, num_ctx: 8192 },
       messages: [{ role: "system", content: systemContent(req) }, ...toOllamaMessages(req.history)],
       tools: req.tools.map((t) => ({
