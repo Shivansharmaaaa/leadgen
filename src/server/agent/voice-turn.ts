@@ -13,7 +13,7 @@ import { buildSystemPrompt } from "./prompt";
 import { TOOL_DEFS, executeTool, availabilityChecked, type AgentContext } from "./tools";
 import { getProvider, type LlmHistory, type ToolSpec } from "./providers";
 import { qualifyFromTranscript } from "./post-turn";
-import { screenScope, readNotOffered, overBudget, MAX_AI_TURNS, readAgreement } from "@/server/core/scope";
+import { screenScope, readNotOffered, isAiCaller, overBudget, MAX_AI_TURNS, readAgreement } from "@/server/core/scope";
 import { resolveFastPath, cleanContinuation } from "./fast-path";
 import { routeTurn } from "./router";
 import { outboundNote, type OutboundCall } from "./outbound";
@@ -430,6 +430,12 @@ export async function* runVoiceTurn(opts: {
     }
   }
 
+  const aiCaller = ordered.some((m) => m.direction === "inbound" && isAiCaller(m.body));
+  // Nobody to win back: later lists leave this contact out.
+  if (aiCaller && !opts.speculative && !contact.tags.includes("ai_caller")) {
+    await db.update(contacts).set({ tags: [...contact.tags, "ai_caller"] }).where(eq(contacts.id, contact.id));
+  }
+
   // Scope gate — answered without a model call, so an off-topic question
   // costs no tokens and no latency. Work the business says it doesn't do is
   // declined here too, or noted for the model when the rule can't be sure.
@@ -573,7 +579,7 @@ export async function* runVoiceTurn(opts: {
   // On a sales call it placed, "yes", "who is this?" and "how much?" all
   // need the sales context and the facts, which the chat tier does not have.
   // Nor can it say what the business doesn't do.
-  if (route?.tier === "chat" && !outboundCall && !notOffered) {
+  if (route?.tier === "chat" && !outboundCall && !notOffered && !aiCaller) {
     const agentName = tenant.settings?.agentName ?? "Alex";
     const leanSystem = [
       `You are ${agentName}, answering the phone for ${businessNameForRoute}.`,
@@ -774,6 +780,15 @@ export async function* runVoiceTurn(opts: {
   }
 
   if (notOffered) notes.push(notOffered);
+  if (aiCaller) {
+    activeTools = activeTools.filter((t) => t.name !== "offer_callback");
+    notes.push(
+      "# An automated assistant is calling for a customer\nIt wants facts to pass on. Answer what it asks in one or two short " +
+      "sentences: the price from the verified facts, whether we cover the area, and the earliest open times if you have them. " +
+      "If a price isn't in the facts, say it is confirmed after a look at the job. Don't ask for a name or phone number, and " +
+      "don't offer a callback: it can't give them. If it gives details and wants to book, go ahead as normal.",
+    );
+  }
 
   const context = notes.length ? `${built.context}\n\n${notes.join("\n\n")}` : built.context;
 

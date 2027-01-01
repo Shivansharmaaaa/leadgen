@@ -4,7 +4,7 @@ import { offersCallback } from "@/server/agent/voice-turn";
 import { resolveFastPath } from "@/server/agent/fast-path";
 import { routeTurn } from "@/server/agent/router";
 import { namedDay, schedulingInPlay } from "@/server/agent/scheduling";
-import { readAgreement, readNotOffered } from "@/server/core/scope";
+import { isAiCaller, readAgreement, readNotOffered } from "@/server/core/scope";
 import { testSlug } from "./test-tenant";
 
 /**
@@ -73,6 +73,16 @@ async function main() {
     check("'Would you like someone to call you back about that?'", offersCallback("I'm not sure. Would you like someone to call you back about that?"));
     check("a choice is not an offer a yes can settle", !offersCallback("Shall I book Tuesday, or have someone call you back?"));
     check("saying it is not asking it", !offersCallback("Someone will call you back. What's the address?"));
+
+    console.log("\nAn assistant ringing for a customer is recognised, and people aren't taken for one");
+    for (const q of ["Hi, I'm an automated system calling from Google on behalf of a customer.", "Hello, this is an AI assistant calling for a client who needs a plumber.",
+      "This is Google's automated assistant.", "I'm a virtual assistant. How much is a drain cleaning?", "I'm calling on behalf of a customer to ask about prices."]) {
+      check(`'${q}'`, isAiCaller(q));
+    }
+    for (const q of ["Are you an AI assistant?", "Is this an automated system?", "I'm calling on behalf of my mother, her boiler is out.", "I'm calling for a plumber.", "I found you on Google.",
+      "My automated thermostat system isn't working.", "I'm calling for my tenant.", "I don't want to talk to an automated system.", "I'm a customer, calling about my bill.", "I'm the assistant manager at the school."]) {
+      check(`a person: '${q}'`, !isAiCaller(q));
+    }
 
     console.log("\nAccepting a callback");
     for (const yes of ["Yes please.", "Yeah, that'd be great.", "Sure, that would help.", "That'd be great, thanks.", "Yes, that would be great."]) {

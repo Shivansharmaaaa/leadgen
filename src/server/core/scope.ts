@@ -91,6 +91,21 @@ export function screenScope(body: string, businessName: string): ScopeVerdict {
 }
 
 /**
+ * An assistant ringing for somebody else, such as Google's calls to ask local
+ * firms for prices. It wants a price and a time, won't give the customer's
+ * details, and the customer hears about whoever answered it.
+ *
+ * shortcut: Google doesn't publish what its caller says, so these are the plain
+ * ways to say it. Add the real wording once one of its calls is on record.
+ */
+const AI_CALLER = new RegExp([
+  String.raw`\b(?:i'?m|i am|this is|you'?re speaking (?:to|with)) (?:an? |the |google'?s? )?(?:\w+ )?(?:automated|ai|a\.i\.|virtual|digital) (?:\w+ )?(?:system|assistant|agent|caller|service|call)\b`,
+  String.raw`\b(?:automated|ai|a\.i\.) (?:system|assistant|agent|service|call)\b.{0,40}\b(?:calling|from google|on behalf)\b`,
+  String.raw`\bcalling (?:\w+ )?(?:from google\b.{0,60})?(?:on behalf of|for) (?:an? |one of our )?(?:google )?(?:customer|client|user)s?\b`,
+].join("|"), "i");
+export const isAiCaller = (said: string): boolean => AI_CALLER.test(said);
+
+/**
  * Work the business says it does not do (knowledge fact "services/Not offered").
  *
  * As one line in a long prompt, a 3B model read past it: asked for a work visa

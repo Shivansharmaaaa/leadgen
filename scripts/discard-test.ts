@@ -81,7 +81,7 @@ async function main() {
       await db.insert(messages).values({ tenantId: tenant.id, conversationId: conversation.id, direction: "inbound", channel: "voice", authorType: "contact", body });
       ScriptedProvider.reset();
       ScriptedProvider.enqueue("Let's look at that leak.");
-      const requests: { system: string; context?: string }[] = [];
+      const requests: { system: string; context?: string; tools: { name: string }[] }[] = [];
       const complete = ScriptedProvider.prototype.complete;
       ScriptedProvider.prototype.complete = async function (req) { requests.push(req); return complete.call(this, req); };
       const said: string[] = [];
@@ -90,7 +90,7 @@ async function main() {
       } finally {
         ScriptedProvider.prototype.complete = complete;
       }
-      return { said: said.join(" "), requests };
+      return { said: said.join(" "), requests, tags: (await db.query.contacts.findFirst({ where: eq(contacts.id, contact.id) }))!.tags };
     };
     const no = await asked("Do you do plumbing?");
     check("work the business doesn't do is declined with no model call", no.requests.length === 0 && /don't handle plumbing\. We do handle furnace repair\./.test(no.said), no.said);
@@ -98,6 +98,10 @@ async function main() {
     check("… and when unsure the model is told, in context and not the cached system prompt",
       maybe.requests.length > 0 && /# Not offered/.test(maybe.requests[0].context ?? "") && !/# Not offered/.test(maybe.requests[0].system), maybe.said);
     check("… after an opener that promises nothing", maybe.said.startsWith("Okay, so."), maybe.said);
+    const bot = await asked("Hi, I'm an automated system calling on behalf of a customer. How much is a furnace repair?");
+    check("an assistant ringing for a customer: the model is told, offered no callback, and the contact is marked",
+      /# An automated assistant is calling/.test(bot.requests[0]?.context ?? "") && !bot.requests[0].tools.some((t) => t.name === "offer_callback") && bot.tags.includes("ai_caller"), bot.said);
+    check("… and a person is not", !maybe.tags.includes("ai_caller") && !/automated assistant/.test(maybe.requests[0].context ?? ""));
   } finally {
     await db.delete(tenants).where(eq(tenants.id, tenant.id));
   }
