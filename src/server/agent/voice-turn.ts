@@ -965,6 +965,7 @@ export async function* runVoiceTurn(opts: {
   // guard also lives in the prompt as a hard rule.
   const verdict = screenOutbound(fullText, tenant.settings ?? {}, {
     availabilityChecked: await availabilityChecked(conversation.id, toolRecords),
+    facts: `${system}\n${JSON.stringify(toolRecords.map((t) => t.output))}`,
   });
   if (!verdict.allow) {
     toolRecords.push({ name: "__guardrail", input: { text: fullText }, output: verdict, ms: 0, blocked: verdict.holdReason });
