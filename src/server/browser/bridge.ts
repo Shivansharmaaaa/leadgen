@@ -7,18 +7,36 @@ export const socketPath = () => join(homedir(), ".leadgen", "browser.sock");
 
 /** The page is on a site the user has not approved yet. */
 export class SiteNotApproved extends Error {
-  constructor(readonly site: string) {
+  /** `embeddedIn`: the site of the page, when `site` is that of a frame inside it. */
+  constructor(readonly site: string, readonly embeddedIn?: string) {
     super(`${site} is not approved`);
   }
 }
+
+/** The tab was closed, or was never the agent's. */
+export class TabGone extends Error {}
+
+/** Nothing more can be done in Chrome: the user stopped it, or the connection is gone. */
+export class BrowserStopped extends Error {}
 
 export interface Bridge {
   send<T>(action: string, params?: Record<string, unknown>): Promise<T>;
   close(): void;
 }
 
-type Reply = { id?: string; result?: unknown; error?: string; needsSite?: string; fatal?: string };
+export type Reply = {
+  id?: string; result?: unknown; error?: string; needsSite?: string; embeddedIn?: string;
+  code?: "noTab" | "stopped"; fatal?: string;
+};
 type Waiting = { resolve: (value: never) => void; reject: (err: Error) => void; timer: NodeJS.Timeout };
+
+/** The error in the extension's reply, if it is one. */
+export function errorOf(reply: Reply): Error | null {
+  if (reply.needsSite) return new SiteNotApproved(reply.needsSite, reply.embeddedIn);
+  if (reply.code === "stopped") return new BrowserStopped(reply.error);
+  if (reply.code === "noTab") return new TabGone(reply.error);
+  return reply.error ? new Error(reply.error) : null;
+}
 
 /** Connect to the extension in the user's Chrome, through the native host. */
 export async function connectBridge(timeoutMs = 45_000): Promise<Bridge> {
@@ -45,20 +63,26 @@ export async function connectBridge(timeoutMs = 45_000): Promise<Bridge> {
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
     for (const line of lines) {
-      const reply = JSON.parse(line) as Reply;
-      if (reply.fatal) { fail(new Error(reply.fatal)); continue; }
+      let reply: Reply;
+      try {
+        reply = JSON.parse(line) as Reply;
+      } catch {
+        fail(new BrowserStopped("Chrome sent something unreadable."));
+        return void socket.destroy();
+      }
+      if (reply.fatal) { fail(new BrowserStopped(reply.fatal)); continue; }
       // A late answer to a request that timed out, or to an earlier agent, has no one waiting.
       const w = reply.id ? waiting.get(reply.id) : undefined;
       if (!w) continue;
       waiting.delete(reply.id!);
       clearTimeout(w.timer);
-      if (reply.needsSite) w.reject(new SiteNotApproved(reply.needsSite));
-      else if (reply.error) w.reject(new Error(reply.error));
+      const error = errorOf(reply);
+      if (error) w.reject(error);
       else w.resolve(reply.result as never);
     }
   });
-  socket.on("error", fail);
-  socket.on("close", () => fail(new Error("Chrome closed the connection.")));
+  socket.on("error", (err) => fail(new BrowserStopped(`The connection to Chrome broke: ${err.message}`)));
+  socket.on("close", () => fail(new BrowserStopped("Chrome closed the connection.")));
 
   return {
     send<T>(action: string, params: Record<string, unknown> = {}) {
@@ -67,7 +91,7 @@ export async function connectBridge(timeoutMs = 45_000): Promise<Bridge> {
       return new Promise<T>((resolve, reject) => {
         const timer = setTimeout(() => {
           waiting.delete(id);
-          reject(new Error(`Chrome did not answer "${action}" in time.`));
+          reject(new Error(`Chrome did not answer "${action}" in time. It may still have happened: read the page to find out before you repeat it.`));
         }, timeoutMs);
         waiting.set(id, { resolve, reject, timer });
         socket.write(`${JSON.stringify({ id, action, params })}\n`);
