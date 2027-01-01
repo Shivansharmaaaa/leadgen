@@ -4,7 +4,7 @@ import { offersCallback } from "@/server/agent/voice-turn";
 import { resolveFastPath } from "@/server/agent/fast-path";
 import { routeTurn } from "@/server/agent/router";
 import { namedDay, schedulingInPlay } from "@/server/agent/scheduling";
-import { readAgreement } from "@/server/core/scope";
+import { readAgreement, readNotOffered } from "@/server/core/scope";
 import { testSlug } from "./test-tenant";
 
 /**
@@ -105,6 +105,50 @@ async function main() {
       "How much is a drain cleaning and a tap repair?", "How much is a boiler?", "How much is a consultation?", "Do I need a drain cleaning?", "I already paid the drain cleaning fee."]) {
       check(`left to the model: '${q}'`, (await said(q)) === null, String(await said(q)));
     }
+
+    console.log("\nWork the business says it doesn't do");
+    const firm = (offered: string, not: string, terms: string[] = []) => (q: string) =>
+      readNotOffered(q, [{ key: "Offered", value: offered }, { key: "Not offered", value: not }], terms)?.kind ?? "nothing";
+    const hvac = firm("AC repair, AC installation, furnace repair, furnace installation, heat pump service, ductwork, annual maintenance, indoor air quality",
+      "plumbing, electrical panel work, roofing, appliance repair");
+    const visas = firm("Express Entry permanent residency, study permits, post-graduation work permits (PGWP), LMIA-based and open work permits, spousal and family sponsorship, visitor visas, citizenship applications",
+      "criminal defence, appeals before the Federal Court, and immigration to countries other than Canada", ["visa", "permit", "pr", "immigration"]);
+    const admissions = firm("university shortlisting, UCAS undergraduate applications, master's applications, personal statement coaching, scholarship search",
+      "writing personal statements for students, visa applications, and tutoring for A-level exams");
+    const plumber = firm("drain cleaning, water heaters, plumbing repairs", "heating and cooling, plumbing outside Toronto, septic tanks except pumping");
+    const twoCountries = firm("visitor visas", "immigration to countries other than the US, UK and Canada", ["visa"]);
+
+    for (const [name, ask, qs] of [
+      ["heating", hvac, ["Do you do plumbing?", "Hi, do you guys do roofing too?", "I need a plumber.", "Can you help me find a roofer?", "Can you repair my appliances?",
+        "Do you do roofing or plumbing?", "Can you do electrical panel work?", "Can you help with a plumbing issue?"]],
+      ["immigration", visas, ["Can you help me get a work visa for Australia?", "Hi, do you do study permits for the UK?", "I want to immigrate to New Zealand.", "I need a visa for the U.S.",
+        "Can you help me with criminal defence?", "Do you handle Federal Court appeals?"]],
+      ["admissions", admissions, ["Can you help me with my visa application?", "Do you offer tutoring for A-level exams?"]],
+      ["plumbing", plumber, ["Do you do heating?", "Do you do cooling?"]],
+      ["two countries", twoCountries, ["Can you get me a visa for France?"]],
+    ] as const) for (const q of qs) check(`${name} declines '${q}'`, ask(q) === "decline", ask(q));
+
+    for (const [name, ask, qs] of [
+      ["heating", hvac, ["My furnace is leaking water, do you do plumbing too?", "Do you do plumbing for a new furnace?", "Can you fix my AC and do you do roofing?", "I need a plumber for my", "Can you fix an appliance?"]],
+      ["immigration", visas, ["Can you help with a study permit and a visa for Australia?", "Can you help my brother get a visa for Australia?"]],
+      ["admissions", admissions, ["Can you write my personal statement for me?", "Do you do student visas?", "Can you do visas?"]],
+    ] as const) for (const q of qs) check(`${name} leaves it to the model, with a note: '${q}'`, ask(q) === "note", ask(q));
+
+    for (const [name, ask, qs] of [
+      ["heating", hvac, ["The roof unit isn't cooling.", "Can you look at the unit on my roof?", "I need an electrician for my heat pump's wiring.", "I don't need a plumber, I need my furnace fixed.",
+        "My plumber told me I need a new furnace.", "Can you work with my plumber?", "It's not a plumbing problem, can you come and look?", "Can you repair my furnace?", "Do you do heat pumps?",
+        "The furnace trips the electrical panel.", "I'm a roofer and my AC is broken, can you help?", "Yes please.", "Plumbing."]],
+      ["immigration", visas, ["Can you help me get a work permit for Canada?", "I'm from India, can you help me get a study permit?", "I'm in Australia, can you help me get a work permit?",
+        "Can I travel to India while my application is processing?", "Can you help me move from Australia to Canada?", "Do you help Australia citizens?", "Can you get a visa for us?",
+        "I had a visa for Australia, do you do study permits?", "Can you help me sponsor my wife?", "I have no criminal record, can you help me with PR?", "Do you do visas for Jordan?"]],
+      ["admissions", admissions, ["Can you help with my personal statement?", "Can you help with my master's application?", "Do you help students?", "Can you help me prepare for my exams?"]],
+      ["plumbing", plumber, ["Do you do plumbing?", "Can you fix my water heater?", "Do you pump septic tanks?"]],
+      ["two countries", twoCountries, ["Can you help me get a visa for Canada?", "Do you do visas for the UK?", "I need a visa for the United States."]],
+      ["US written bare", firm("visas", "immigration outside US and Canada"), ["Can you get me a visa for the U.S.?"]],
+      ["countries and a region", firm("visas", "immigration outside Canada and Europe"), ["Can you get me a visa for France?"]],
+      ["a group of countries", firm("visas", "immigration outside the European Union"), ["Can you get me a visa for France?"]],
+      ["a business with no such list", firm("roofing", ""), ["Do you do roofing?", "Do you do plumbing?"]],
+    ] as const) for (const q of qs) check(`${name} does not turn away '${q}'`, ask(q) === "nothing", ask(q));
   } finally {
     await db.delete(tenants).where(eq(tenants.id, tenant.id));
   }

@@ -1,7 +1,7 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { TIME_PICK } from "@/server/core/extract";
 import {
-  db, agentRuns, messages as messagesTable, conversations, contacts, locations, tenants, leads,
+  db, agentRuns, messages as messagesTable, conversations, contacts, locations, tenants, leads, knowledgeFacts,
   type ToolCallRecord,
 } from "@/server/db";
 import { loadKnowledge } from "@/server/core/knowledge";
@@ -13,7 +13,7 @@ import { buildSystemPrompt } from "./prompt";
 import { TOOL_DEFS, executeTool, availabilityChecked, type AgentContext } from "./tools";
 import { getProvider, type LlmHistory, type ToolSpec } from "./providers";
 import { qualifyFromTranscript } from "./post-turn";
-import { screenScope, overBudget, MAX_AI_TURNS, readAgreement } from "@/server/core/scope";
+import { screenScope, readNotOffered, overBudget, MAX_AI_TURNS, readAgreement } from "@/server/core/scope";
 import { resolveFastPath, cleanContinuation } from "./fast-path";
 import { routeTurn } from "./router";
 import { outboundNote, type OutboundCall } from "./outbound";
@@ -431,19 +431,29 @@ export async function* runVoiceTurn(opts: {
   }
 
   // Scope gate — answered without a model call, so an off-topic question
-  // costs no tokens and no latency.
+  // costs no tokens and no latency. Work the business says it doesn't do is
+  // declined here too, or noted for the model when the rule can't be sure.
+  let notOffered: string | null = null;
   if (latestInbound) {
     const businessName = tenant.settings?.businessName ?? tenant.name;
     const scope = screenScope(latestInbound.body, businessName);
-    if (!scope.inScope) {
+    const refused = scope.inScope
+      ? readNotOffered(latestInbound.body, await db.query.knowledgeFacts.findMany({
+          where: and(eq(knowledgeFacts.tenantId, tenant.id), eq(knowledgeFacts.category, "services")),
+        }), tenant.settings?.domainTerms)
+      : null;
+    if (refused?.kind === "note") notOffered = refused.note;
+    const redirect = !scope.inScope ? scope
+      : refused?.kind === "decline" ? { kind: "not_offered", reply: refused.reply } : null;
+    if (redirect) {
       await db.insert(messagesTable).values({
         tenantId: tenant.id, conversationId: conversation.id,
         direction: "outbound", channel: "voice", authorType: "ai",
-        body: scope.reply, status: "sent", meta: { scopeRedirect: scope.kind },
+        body: redirect.reply, status: "sent", meta: { scopeRedirect: redirect.kind },
       });
-      yield { type: "sentence", text: scope.reply, msSinceStart: Date.now() - started };
+      yield { type: "sentence", text: redirect.reply, msSinceStart: Date.now() - started };
       yield {
-        type: "done", fullText: scope.reply, latencyMs: Date.now() - started,
+        type: "done", fullText: redirect.reply, latencyMs: Date.now() - started,
         firstWordMs: Date.now() - started, provider: "scope-guard", model: "n/a",
       };
       return;
@@ -543,9 +553,10 @@ export async function* runVoiceTurn(opts: {
     }
 
     if (fast.kind === "prefix") {
-      spokenPrefix = fast.text;
+      // "Sure, we can sort that" must not come before "that isn't something we do".
+      spokenPrefix = notOffered ? "Okay, so." : fast.text;
       firstWordMs = Date.now() - started;
-      yield { type: "sentence", text: fast.text, msSinceStart: firstWordMs, opener: true };
+      yield { type: "sentence", text: spokenPrefix, msSinceStart: firstWordMs, opener: true };
     }
   }
 
@@ -561,7 +572,8 @@ export async function* runVoiceTurn(opts: {
    */
   // On a sales call it placed, "yes", "who is this?" and "how much?" all
   // need the sales context and the facts, which the chat tier does not have.
-  if (route?.tier === "chat" && !outboundCall) {
+  // Nor can it say what the business doesn't do.
+  if (route?.tier === "chat" && !outboundCall && !notOffered) {
     const agentName = tenant.settings?.agentName ?? "Alex";
     const leanSystem = [
       `You are ${agentName}, answering the phone for ${businessNameForRoute}.`,
@@ -760,6 +772,8 @@ export async function* runVoiceTurn(opts: {
       "who is looking after anyone; that is not your business.",
     );
   }
+
+  if (notOffered) notes.push(notOffered);
 
   const context = notes.length ? `${built.context}\n\n${notes.join("\n\n")}` : built.context;
 

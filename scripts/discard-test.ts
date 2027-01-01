@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db, tenants, contacts, conversations, messages } from "@/server/db";
+import { db, tenants, contacts, conversations, knowledgeFacts, messages } from "@/server/db";
 import { runVoiceTurn } from "@/server/agent/voice-turn";
 import { ScriptedProvider } from "@/server/agent/providers";
 import { testSlug } from "./test-tenant";
@@ -70,6 +70,34 @@ async function main() {
     check("an ordinary sentence with 'this' is kept", screenSentence("This is a common problem with older furnaces.", false) !== null);
     check("pop-star talk gets the short redirect", !screenScope("I think Justin Bieber is one of the coolest hip-hop artists", "Test").inScope);
     check("a real job that mentions music is still in scope", screenScope("the movie room in my house has no heat", "Test").inScope);
+
+    await db.insert(knowledgeFacts).values([
+      { tenantId: tenant.id, category: "services", key: "Offered", value: "furnace repair" },
+      { tenantId: tenant.id, category: "services", key: "Not offered", value: "plumbing, roofing" },
+    ]);
+    const asked = async (body: string) => {
+      const [contact] = await db.insert(contacts).values({ tenantId: tenant.id, displayName: "Sam Carter" }).returning();
+      const [conversation] = await db.insert(conversations).values({ tenantId: tenant.id, contactId: contact.id, channel: "voice", externalThreadId: body }).returning();
+      await db.insert(messages).values({ tenantId: tenant.id, conversationId: conversation.id, direction: "inbound", channel: "voice", authorType: "contact", body });
+      ScriptedProvider.reset();
+      ScriptedProvider.enqueue("Let's look at that leak.");
+      const requests: { system: string; context?: string }[] = [];
+      const complete = ScriptedProvider.prototype.complete;
+      ScriptedProvider.prototype.complete = async function (req) { requests.push(req); return complete.call(this, req); };
+      const said: string[] = [];
+      try {
+        for await (const ev of runVoiceTurn({ conversationId: conversation.id })) if (ev.type === "sentence") said.push(ev.text);
+      } finally {
+        ScriptedProvider.prototype.complete = complete;
+      }
+      return { said: said.join(" "), requests };
+    };
+    const no = await asked("Do you do plumbing?");
+    check("work the business doesn't do is declined with no model call", no.requests.length === 0 && /don't handle plumbing\. We do handle furnace repair\./.test(no.said), no.said);
+    const maybe = await asked("My furnace is leaking water, can you service plumbing too?");
+    check("… and when unsure the model is told, in context and not the cached system prompt",
+      maybe.requests.length > 0 && /# Not offered/.test(maybe.requests[0].context ?? "") && !/# Not offered/.test(maybe.requests[0].system), maybe.said);
+    check("… after an opener that promises nothing", maybe.said.startsWith("Okay, so."), maybe.said);
   } finally {
     await db.delete(tenants).where(eq(tenants.id, tenant.id));
   }
