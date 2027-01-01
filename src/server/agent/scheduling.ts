@@ -1,3 +1,5 @@
+import { addDays } from "date-fns";
+import { formatInTimeZone } from "date-fns-tz";
 import { executeTool, type AgentContext } from "./tools";
 import { SPOKEN_TIME } from "@/server/voice/delivery";
 import type { ToolCallRecord } from "@/server/db";
@@ -67,6 +69,24 @@ export function schedulingInPlay(ordered: Msg[]): boolean {
   );
 }
 
+const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+
+/**
+ * The one day these words name, as yyyy-MM-dd in the business's time zone:
+ * today, tomorrow, or the coming weekday. Null for anything else ("next
+ * Friday", "the 14th", two days, "it stopped working Monday"), which is left to the model.
+ */
+export function namedDay(text: string, tz: string, now = new Date()): string | null {
+  const t = text.toLowerCase();
+  if (/\d|\b(?:next|week|weeks|weekend|month|months|not|after|before|except|can't|cannot|since|last|ago|stopped|broke|started|went|been|was)\b/.test(t)) return null;
+  const found = [...new Set(t.match(/\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/g) ?? [])];
+  if (found.length !== 1) return null;
+  const today = Number(formatInTimeZone(now, tz, "i")) - 1, day = WEEKDAYS.indexOf(found[0]);
+  const ahead = day >= 0 ? (day - today + 7) % 7 : found[0] === "tomorrow" ? 1 : 0;
+  // Counted from noon, so a clock change can't land on the wrong date.
+  return formatInTimeZone(addDays(new Date(`${formatInTimeZone(now, tz, "yyyy-MM-dd")}T12:00:00Z`), ahead), "UTC", "yyyy-MM-dd");
+}
+
 /**
  * Read the calendar for the model. Returns the context note and the tool
  * record (so Gate 2 knows availability was checked), or null when there is
@@ -74,9 +94,11 @@ export function schedulingInPlay(ordered: Msg[]): boolean {
  */
 export async function openSlotsNote(
   ctx: AgentContext,
+  /** Start here instead of today, as yyyy-MM-dd. */
+  from?: string | null,
 ): Promise<{ note: string; record: ToolCallRecord } | null> {
   const t0 = Date.now();
-  const input = { service: "service visit" };
+  const input = { service: "service visit", ...(from ? { from_date: from } : {}) };
   const result = await executeTool(ctx, "check_availability", input)
     .catch((e) => ({ ok: false, error: String(e) }));
   const record: ToolCallRecord = { name: "check_availability", input, output: result, ms: Date.now() - t0 };

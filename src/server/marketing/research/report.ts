@@ -1,7 +1,7 @@
 import { contactRoute, type Route } from "../contact";
 import { readSignals, SIGNAL_KEYS, type Signals } from "../signals";
 import { clean, type Link } from "./html";
-import { ROLE_INBOX, showPhone, tradeLabel, type Fact, type Facts } from "./extract";
+import { showPhone, tradeLabel, type Fact, type Facts } from "./extract";
 
 /**
  * Turns facts into the tracker's CSV row: scores with reasons, a brief, and a
@@ -77,9 +77,8 @@ export function lawfulBasis(f: Facts): Basis {
     return check(`UK incorporated per its own site: ${f.company.value} (${f.company.url}). Confirm at Companies House and write the legitimate-interest assessment first`, "email");
   }
   if (!email) return none("no general email address was found");
-  if (!f.trades.length || !sameSite(email) || !ROLE_INBOX.test(email.value.split("@")[0].replace(/[._-]/g, ""))) return none("Canada: the address isn't clearly the inbox of someone whose role this fits");
-  if (f.blindSpot && /too long|only the home page|drawn by scripts|could not be read/.test(f.blindSpot)) return none(`Canada: a "no unsolicited email" notice can't be ruled out, because ${f.blindSpot}`);
-  return check(`CASL implied consent: address published at ${email.url}, no "no unsolicited email" notice seen on the pages read, relevant to their role (the general inbox that handles customer enquiries)`, "email");
+  // Collecting addresses by software is restricted there (PIPEDA 7.1), before CASL's own rules on writing to them.
+  return none(`Canada: an address is published at ${email.url}. A person reads it there, after checking the rules on collecting and emailing it`);
 }
 function sameSite(email: Fact<string>): boolean {
   const host = new URL(email.url).hostname.replace(/^www\./, ""), domain = email.value.split("@")[1];
@@ -140,10 +139,19 @@ export type Row = Record<(typeof COLUMNS)[number], string>;
 /** The importer keeps 2,000 characters. */
 const MAX_EVIDENCE = 1950;
 
-export function toRow(f: Facts, website: string, pages: number, known: Known = {}, now = new Date()): Row {
+/** Canadian addresses stay on the site they were published on, and out of every quote taken from it. */
+function withoutEmail(f: Facts): Facts {
+  const address = f.email!.value.toLowerCase();
+  return JSON.parse(JSON.stringify({ ...f, email: null }), (_, v) =>
+    (typeof v === "string" && v.toLowerCase().includes(address) ? v.replace(/\S+@\S+/g, "[address on the page]") : v)) as Facts;
+}
+
+export function toRow(found: Facts, website: string, pages: number, known: Known = {}, now = new Date()): Row {
+  const { basis, why } = lawfulBasis(found);
+  const canada = found.country ? found.country.value === "CA" : /^(?:ca|canada)$/i.test(known.country ?? "") || /\.ca$/i.test(new URL(website).hostname);
+  const f = canada && found.email ? withoutEmail(found) : found;
   const { fit, pain } = scoreFacts(f), date = now.toISOString().slice(0, 10);
   const name = clean(known.business || f.name?.value || new URL(website).hostname.replace(/^www\./, ""), 100);
-  const { basis, why } = lawfulBasis(f);
   const lines = evidenceLines(f), text = paragraph(f, known, pages);
 
   // Quotes are a stranger's words. One that would change what the tracker reads from this text stays out of it.
