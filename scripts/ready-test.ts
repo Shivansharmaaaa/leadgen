@@ -87,12 +87,13 @@ async function main() {
       return t;
     };
     const held = await add(one.id, "Held Reply"), answered = await add(one.id, "Answered"), priced = await add(one.id, "Priced"), stopped = await add(one.id, "Stopped", { doNotContact: true }),
-      tester = await add(one.id, "Owner Testing"), chased = await add(one.id, "Chased"), other = await add(two.id, "Other Business");
+      tester = await add(one.id, "Owner Testing"), chased = await add(one.id, "Chased"), other = await add(two.id, "Other Business"), robot = await add(one.id, "Robot", { tags: ["ai_caller"] });
     const waiting = await thread(held, [["inbound", "Is anyone free on Monday?", 2, "received"], ["outbound", "It's $150.", 2, "held_for_review"]]);
     await thread(answered, [["inbound", "Is anyone free?", 2, "received"], ["outbound", "Yes, Monday at 9.", 1.9, "sent"]]);
     await thread(priced, [["inbound", "How much is a new water heater?", 4, "received"], ["outbound", "I'll check with the team.", 3.9, "sent"]]);
     await thread(stopped, [["inbound", "Hello? Anyone?", 2, "received"]]);
     await thread(tester, [["inbound", "Testing, can you hear me?", 2, "received"]], "browser_1");
+    await thread(robot, [["inbound", "What do you charge for a leak?", 1, "received"]]);
     await thread(other, [["inbound", "Can you come today?", 1, "received"]]);
     await db.insert(leads).values([priced, chased].map((x) => ({ tenantId: one.id, contactId: x.id, status: "qualified" as const, service: "Water heater", sourceChannel: "webchat" as const, createdAt: ago(4) })));
     await db.insert(events).values({ tenantId: one.id, contactId: chased.id, type: "campaign_message", payload: {}, createdAt: ago(3) });

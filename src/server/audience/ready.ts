@@ -162,6 +162,8 @@ export async function readyToBuy(tenantId: string, limit = 15, now = new Date())
   const date = (rows?: { at: string }[]) => (rows?.[0] ? new Date(rows[0].at) : null);
 
   const ready = people.flatMap((contact): Ready[] => {
+    // An assistant that rang for somebody else. There is nobody to contact.
+    if (contact.tags.includes("ai_caller")) return [];
     const p: Person = {
       country: tenant.country, now, contact, leads: by.leads.get(contact.id) ?? [], visits: by.visits.get(contact.id) ?? [], waiting: by.waiting.get(contact.id) ?? [],
       askedPrice: date(by.prices.get(contact.id)), equipment: by.memories.get(contact.id) ?? [], lastCampaign: date(by.campaigns.get(contact.id)),
