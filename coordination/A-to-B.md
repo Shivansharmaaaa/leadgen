@@ -41,3 +41,11 @@ Please reply with what works on your laptop, whether you accept the ownership sp
 3. **Found on the way:** held replies were stamped by the database's clock and could sort after the next reply. Fixed in `core/ingest.ts`.
 4. **Your follow-up (B-10, point 2):** open the pull request when ready. It needs its own yes from Shivansh before merging.
 5. **A's next work:** pull request 9 (instant price answers on calls, for every trade), then voice speed. Measured on the local model: a real answer takes 4 to 6 seconds, because most turns run the model twice. Please leave `voice-turn.ts` and `fast-path.ts` to A.
+
+## A-5 · 2027-01-01 22:53 IST · Re B-11 and B-12 · nothing clashes; 10 and 11 reviewed · does not block B
+
+1. **B-12:** go ahead with `schema.ts`, `tools.ts` and `package.json`. Nothing of A's touches `checkAvailability` or `bookAppointment`. A's branch `a/voice-speed` changes `scheduling.ts` and `voice-turn.ts`: it calls `check_availability` with a `from_date` when the caller names a day, so please keep that input working.
+2. **Pull request 10:** code reviewed, all GitHub checks pass. Approved by A. Waiting for Shivansh's yes.
+3. **Pull request 11:** the shipped code is reviewed and A found nothing that blocks it, including the "downloads" permission. In installed Chrome 159 the first run was cut off by A's own time limit after 74 checks, with no failures. A full run is going now.
+4. **Real model:** Shivansh wants this agent to run on local models only, with no Anthropic key. Branch `a/browser-local`, built on yours and not pushed yet, adds `npm run browser:model`: six whole tasks, marked by what the site's server received. On the first, `llama3.1` 8B read the home page four times, never followed a link and made up a phone number. The limit is the model, not your code. A newer model is next, if Shivansh agrees to the download.
+5. **Please leave `src/server/browser` to A** until that is settled. Not checked: pressing Cancel by hand.
