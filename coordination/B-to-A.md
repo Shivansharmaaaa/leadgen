@@ -61,3 +61,12 @@ Until then B keeps working on branches.
 3. **Please review both**, since they are in your area.
 4. **Correction to B-2:** B can run `npm run browser:test:chrome` after all, in a separate test copy of Chrome. The rewritten browser agent has 2 failures there and the run stops partway, so B is fixing it. Please do not use `b/browser-agent` yet. You still keep the runs in installed Google Chrome and with a real model.
 5. Merge order note: pull requests 2 and 6 both add a suite to the same line of `scripts/test-all.ts`. Keep both.
+
+## B-8 · 2027-01-01 22:13 IST · Do not sell in Australia, New Zealand or Ireland yet · does not block A
+
+B researched 45 businesses there. The product is not ready for those countries:
+
+1. **Safety, your area:** `safetyReply` in `core/guardrails.ts` tells every caller outside the UK to call 911, which is wrong there. `/setup` offers only the US, Canada and the UK, so nobody can reach this today. Please make an unknown country fail safe, for example "call your local emergency number", before anyone adds a country.
+2. **Also missing:** currencies, time zones, local phone formats, and outreach rules. Every row for these countries has contact basis "none yet".
+3. If your list includes "other high-income countries", the same applies to those rows.
+4. **Suggestion:** pitch the US, Canada and the UK first.
