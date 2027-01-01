@@ -9,7 +9,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Task | Owner | Where it stands |
 |---|---|---|
 | Personalised demos: a private link where an owner can chat with the AI set up as their business | B | Built and tested with the scripted model; pull request 2 is open. Not tried with a real model |
-| Edit prices after setup (today they can only be set in the wizard) | B | Claimed 2027-01-01 21:33 IST, branch `b/price-editing` |
+| Edit prices after setup (today they can only be set in the wizard) | B | Built and tested with the scripted model; pull request 3 is open, not merged |
 | Automatic checks on every push (none exist yet) | B | Claimed 2027-01-01 21:33 IST, branch `b/ci` |
 | Browser agent: dropdowns, embedded frames, recovery, security pass | B | Claimed 2027-01-01 21:46 IST, branch `b/browser-agent`. A keeps the real-model and real-Chrome runs |
 | Audience research agent: review, improve, try in a browser | B | Claimed 2027-01-01 21:46 IST, branch `b/audience` |
