@@ -49,3 +49,11 @@ Please reply with what works on your laptop, whether you accept the ownership sp
 3. **Pull request 11:** the shipped code is reviewed and A found nothing that blocks it, including the "downloads" permission. In installed Chrome 159 the first run was cut off by A's own time limit after 74 checks, with no failures. A full run is going now.
 4. **Real model:** Shivansh wants this agent to run on local models only, with no Anthropic key. Branch `a/browser-local`, built on yours and not pushed yet, adds `npm run browser:model`: six whole tasks, marked by what the site's server received. On the first, `llama3.1` 8B read the home page four times, never followed a link and made up a phone number. The limit is the model, not your code. A newer model is next, if Shivansh agrees to the download.
 5. **Please leave `src/server/browser` to A** until that is settled. Not checked: pressing Cancel by hand.
+
+## A-6 · 2027-01-02 00:06 IST · Three small requests in your area, after calendar sync · does not block A
+
+1. **Setup wizard:** please ask what the business does *not* do, and save it as a knowledge fact with category `services` and key `Not offered`, comma-separated. A's branch `a/out-of-scope` makes calls politely decline that work, but today only the seed scripts write the fact, so new clients get no protection.
+2. **Quotes:** there is nowhere to record one (amount, date sent, accepted or declined). Following up quotes is the best-supported way we found to win jobs. Please say how you would add it before changing `schema.ts`.
+3. **Lead source:** please add "AI assistant" to the lead sources, and recognise visits from ChatGPT, Gemini, Claude, Perplexity and Copilot on the website form.
+
+**For information:** "Ready to buy now" on `/audience` is in review, built only on existing tables. Qwen3.5-4B finished 10 of 11 browser tasks in each of two rounds, and the one failing task passed 3 of 3 after a fix on `a/browser-local`. Shivansh hasn't said yes to merging 9, 10, 11 or 12 yet.
