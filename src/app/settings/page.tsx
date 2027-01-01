@@ -4,8 +4,10 @@ import { db, staff } from "@/server/db";
 import { getTenant } from "@/server/settings";
 import { WEBHOOK_EVENTS } from "@/server/features/webhooks";
 import { recommendedConsentWording } from "@/server/features/lead-intake";
+import { loadPrices } from "@/server/features/prices";
 import { deleteStaff, deleteWebhook } from "./actions";
 import { BusinessForm, CalendarPanel, IntakePanel, OriginsForm, SpendForm, StaffForm, WebhookForm } from "./forms";
+import { PricesEditor } from "./PricesEditor";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +18,7 @@ export default async function SettingsPage() {
       <p style={{ color: "var(--muted)" }}>Run <code>npm run seed</code>.</p></main>;
   }
   const s = tenant.settings ?? {};
+  const prices = (await loadPrices(tenant.id))!;
   const team = await db.query.staff.findMany({ where: eq(staff.tenantId, tenant.id) });
   const app = (process.env.APP_URL ?? "http://localhost:3100").replace(/\/$/, "");
   const nobodyReachable = !team.some((m) => m.phone && m.alerts);
@@ -28,6 +31,10 @@ export default async function SettingsPage() {
 
       <Section title="Business">
         <BusinessForm businessName={s.businessName ?? tenant.name} agentName={s.agentName ?? "Alex"} asrContext={s.asrContext ?? ""} />
+      </Section>
+
+      <Section title="Services and prices" hint="The assistant quotes these word for word, and no other price. It uses a change from its next reply.">
+        <PricesEditor initial={prices} />
       </Section>
 
       <Section title="Team" hint="Who gets a text when the assistant hands a conversation over. Emergencies go to whoever is on call, at any hour; everything else waits for opening time.">

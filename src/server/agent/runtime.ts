@@ -257,6 +257,7 @@ export async function runAgentTurn(opts: {
   if (finalText) {
     const verdict = screenOutbound(finalText, tenant.settings ?? {}, {
       availabilityChecked: await availabilityChecked(conversation.id, toolRecords),
+      facts: `${system}\n${JSON.stringify(toolRecords.map((t) => t.output))}`,
     });
     if (!verdict.allow) {
       holdReason = `guardrail: ${verdict.holdReason}`;

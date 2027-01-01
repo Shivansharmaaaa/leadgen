@@ -1,0 +1,115 @@
+name: CI
+
+# Runs on every push to main and every pull request. Uses no secrets: each
+# suite fakes its senders and the model is scripted.
+#
+# NOT covered here, on purpose:
+#   - browser:test:chrome          needs a desktop Google Chrome window
+#   - eval, smoke, index           need a real model (Ollama or Claude)
+#   - learn, memory, uplift, fed, feature, train:real, benchmark
+#                                  model-quality experiments outside `npm test`;
+#                                  some need seeded tenants or a dataset download
+#   - booking-guard-test.ts, takeover-test.ts, worker-test.ts, demo-kit-test.ts
+#                                  not wired into `npm test` yet. Adding a suite
+#                                  to scripts/test-all.ts is enough to run it here
+#   - real STT/TTS, Twilio, Meta and SMTP: the suites use local stand-ins
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Every main commit gets a
+# group of its own, so none is cancelled or skipped.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_VERSION: "26"
+
+jobs:
+  static:
+    name: Typecheck and import cycles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # The probes read .env. The example holds no keys.
+      - run: cp .env.example .env
+      - run: npm run imports:test
+
+  build:
+    name: Production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      # No database and no .env: a build must not need either.
+      - run: npm run build
+
+  test:
+    name: Full test suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: leadgen
+          POSTGRES_PASSWORD: leadgen
+          POSTGRES_DB: leadgen
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U leadgen -d leadgen"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    # Set here, these win over the same names in .env.
+    env:
+      DATABASE_URL: postgres://leadgen:leadgen@localhost:5433/leadgen
+      LLM_PROVIDER: scripted
+      SUPPRESSION_SECRET: ci-dummy-not-a-secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: cp .env.example .env
+      # drizzle-kit push does not create the extension itself.
+      - name: Enable pgvector
+        run: docker exec "${{ job.services.postgres.id }}" psql -U leadgen -d leadgen -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS vector'
+      # drizzle-kit push exits 0 even when it fails, so a second push must find
+      # nothing left to change.
+      - name: Create the schema
+        run: |
+          npm run db:push
+          npm run db:push | tee "$RUNNER_TEMP/push.log"
+          grep -q "No changes detected" "$RUNNER_TEMP/push.log"
+      # No seed: every suite makes and removes its own business. The suites
+      # share this database, and test-all runs them one at a time.
+      - run: npm test

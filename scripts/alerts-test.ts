@@ -61,6 +61,13 @@ async function main() {
   check("'We certainly can, yes.' → 'We can, yes.'", softenIntensifiers("We certainly can, yes.") === "We can, yes.", softenIntensifiers("We certainly can, yes."));
   check("softened text passes Gate 2", screenOutbound(softenIntensifiers("We can definitely help with that."), {}).allow);
   check("'I guarantee it'll be fixed' is still held", !screenOutbound(softenIntensifiers("I guarantee it'll be fixed today."), {}).allow);
+  const range = { priceFloor: 89, priceCeiling: 15000 };
+  const facts = "Diagnostic visit: $89\nRepair: $1,500\nReplacement: $6,500 to $12,500";
+  const quote = (t: string) => screenOutbound(t, range, { facts }).allow;
+  check("a price from the facts goes out, however it is written", quote("It's $89.") && quote("It's $1500.") && quote("About 1,500 dollars.") && quote("$6,500 to $12,500."));
+  check("a made-up price inside the range is held", !quote("It's $150.") && !quote("Around $8,000."));
+  check("'$1500' is read as 1500, not 150", !screenOutbound("It's $1500.", { priceCeiling: 1000 }).allow);
+  check("a made-up price is held when no range is set", !screenOutbound("It's $150.", {}, { facts }).allow);
   check("'no charge' is still held", !screenOutbound(softenIntensifiers("The visit is no charge."), {}).allow);
 
   console.log("\nRecipients and hours (pure)");
@@ -128,6 +135,9 @@ async function main() {
     const gas = await inbound(3, "I smell gas in the basement", "+16175550192");
     const uk = safetyReply("Test", "GB");
     check("gas in the UK: 999 and the UK gas line, never 911", uk.includes("999") && uk.includes("0800 111 999") && !uk.includes("911"), uk);
+    const other = safetyReply("Test", "AU");
+    check("gas in a country we don't know: local emergency number, never 911 or 999", other.includes("local emergency number") && !/911|999/.test(other), other);
+    check("gas in Canada: 911", safetyReply("Test", "CA").includes("911"));
     check("gas: told to leave and call 911 first", Boolean(gas.outcome?.reply?.includes("leave the house now")) && Boolean(gas.outcome?.reply?.includes("911")), gas.outcome?.reply ?? "");
     const gasAlert = (await alertsFor(gas.conversationId))[0]?.payload as { emergency?: boolean; recipients?: { staffId: string }[]; body?: string };
     const sam = await db.query.staff.findFirst({ where: and(eq(staff.tenantId, tenant.id), eq(staff.name, "Sam")) });

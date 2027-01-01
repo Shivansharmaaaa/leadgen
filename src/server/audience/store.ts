@@ -1,6 +1,6 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db, events } from "@/server/db";
-import { fitDelayModel, negativeWeight } from "@/server/learning/delayed-feedback";
+import { fitDelayModel, negativeWeight, type DelayModel } from "@/server/learning/delayed-feedback";
 import type { Result as Outcome } from "@/server/settings";
 import { advise, type Advice, type Result } from "./learn";
 import { readBrief, type Brief, type BriefErrors, type Plan } from "./plan";
@@ -29,15 +29,32 @@ export async function getBrief(tenantId: string): Promise<Brief | null> {
 }
 
 const key = (r: Result) => `${r.arm}|${r.start}|${r.end}`;
+/** Results for boilers say nothing about drain clearing, though both plans share test codes. */
+const product = (b: Pick<Brief, "kind" | "sells">) => `${b.kind}|${b.sells.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()}`;
 
-export async function getResults(tenantId: string): Promise<Result[]> {
+export type Saved = Result & { /** When it was last entered: sales after that aren't in it. */ entered: number };
+
+/** Results for what this brief sells, and how many belong to other products. Without a brief, all are current. */
+export async function getResults(tenantId: string, brief?: Brief | null): Promise<Saved[]> {
+  return (await loadResults(tenantId, brief)).current;
+}
+
+export async function loadResults(tenantId: string, brief?: Brief | null): Promise<{ current: Saved[]; other: number }> {
   const rows = await db.query.events.findMany({
-    where: and(eq(events.tenantId, tenantId), eq(events.type, RESULT)), orderBy: asc(events.createdAt),
+    where: and(eq(events.tenantId, tenantId), inArray(events.type, [BRIEF, RESULT])), orderBy: asc(events.createdAt),
   });
-  const latest = new Map<string, Result>();
-  for (const { payload } of rows) latest.set(key(payload as Result), payload as Result);
+  const latest = new Map<string, Saved & { product: string | null }>();
+  let sold: string | null = null;
+  for (const { type, payload, createdAt } of rows) {
+    if (type === BRIEF) { sold = product(payload as Brief); continue; }
+    const r = payload as Result;
+    latest.set(`${sold}|${key(r)}`, { ...r, entered: createdAt.getTime(), product: sold });
+  }
   // All zeros is how the owner takes an entry back out.
-  return [...latest.values()].filter((r) => r.spend || r.clicks || r.leads || r.sales || r.revenue);
+  const kept = [...latest.values()].filter((r) => r.spend || r.clicks || r.leads || r.sales || r.revenue);
+  const mine = brief ? product(brief) : null;
+  const current = kept.filter((r) => !mine || !r.product || r.product === mine).map(({ product: _p, ...r }) => r);
+  return { current, other: kept.length - current.length };
 }
 
 const COLUMNS = ["test", "start", "end", "spend", "clicks", "leads", "sales", "revenue"] as const;
@@ -64,7 +81,7 @@ export async function saveResults(
 ): Promise<Outcome<number>> {
   if (!rows.length) return { ok: false, error: "There are no results to save." };
   const known = new Set(plan.queue.map((t) => t.id));
-  const existing = await getResults(tenantId);
+  const existing = await getResults(tenantId, await getBrief(tenantId));
   const fresh: Result[] = [];
   for (const [i, raw] of rows.entries()) {
     const at = rows.length > 1 ? `Row ${i + 1}: ` : "";
@@ -92,12 +109,26 @@ export async function saveResults(
   return { ok: true, value: fresh.length };
 }
 
+const DAY = 86400_000;
+
+/**
+ * Share of a result's sales that had come in when it was entered. Counted from
+ * the entry, not from now: a row nobody has touched since can't hold later
+ * sales. Spend is taken as even across its dates.
+ */
+export function arrivedShare(r: Saved, delay: DelayModel): number {
+  const start = Date.parse(r.start), days = Math.round((Date.parse(r.end) - start) / DAY) + 1;
+  let share = 0;
+  for (let d = 0; d < days; d++) share += negativeWeight((r.entered - start) / DAY - d, delay);
+  return share / days;
+}
+
 /** What to do with the next month's budget, given everything entered so far. */
-export async function getAdvice(tenantId: string, brief: Brief, plan: Plan, results: Result[], now = Date.now()): Promise<Advice> {
+export async function getAdvice(tenantId: string, brief: Brief, plan: Plan, results: Saved[]): Promise<Advice> {
   const delay = results.length ? await fitDelayModel(tenantId) : null;
   return advise({
     queue: plan.queue.map((t) => t.id), slots: plan.first.tests.length, results,
     price: brief.price, worth: plan.worth, budget: brief.monthlyBudget,
-    arrived: (r) => (delay ? negativeWeight((now - Date.parse(r.end)) / 86400_000, delay) : 1),
+    arrived: (r) => (delay ? arrivedShare(r as Saved, delay) : 1),
   });
 }
