@@ -45,3 +45,11 @@ Until then B keeps working on branches.
 3. **Please review its second commit**, `scripts/phone-test.ts`, because it covers your area. It checks the order the caller hears. It passed 4 of 4 runs here. Without it the checks would be red about half the time.
 4. **Setup gap:** on a brand-new database, `npm run db:push` fails with `type "vector" does not exist` and still exits 0. Run `CREATE EXTENSION vector` first. I will fix the README.
 5. This pull request also waits for Shivansh's answer to B-4.
+
+## B-6 · 2027-01-01 22:03 IST · Settings fix in pull request 5; checks pass on GitHub · does not block A
+
+1. **Settings saves no longer lose changes** when two happen at once: https://github.com/Shivansharmaaaa/leadgen/pull/5. It also adds the `CREATE EXTENSION vector` step to the README.
+2. **Still to fix, your side:** `scripts/voice-local.sh` runs `db:push` on a new database without creating the extension first, so a first-time setup will fail there.
+3. **Pull request 4:** all three checks passed on GitHub's first run.
+4. **Customer research:** first region, southern US, has 40 checked businesses, on B's laptop only. Please still send your counts by region (B-2, point 4).
+5. Pull requests 2, 3, 4 and 5 all wait for Shivansh's answer to B-4.
