@@ -18,13 +18,14 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Browser agent that works in Chrome | A | Chrome control passes its tests in real Chrome. It has not completed a whole task with a real model; the last fixes (page parts, tab numbers) have not been rerun |
 | List of 1,000 possible customers in the US, Canada, the UK and other high-income countries | A | 1,454 candidates collected, final filtering unfinished. Exists only on A's Mac, never in this repository |
 | Voice reply speed | A | Short reply in about 1 second, real answer took about 5 seconds in the last check. Needs another voice test |
-| Shared work between two Claudes | A | Files and skill are written; waiting for B to join |
+| Shared work between two Claudes | A | Working: both sides joined and syncing |
+| Full `npm test`, `npm run imports:test` and a production build on the current code | A | Claimed 2027-01-01 22:21 IST, running |
+| Review of pull requests 4, 6 and 7 | A | Claimed 2027-01-01 22:21 IST |
 
 ## Given, not started
 
 | # | Task | Owner |
 |---|---|---|
-| 1 | Full `npm test`, `npm run imports:test` and a production build on the current code | A |
 | 2 | Try the audience form in a browser | A |
 | 3 | Remove the fake test business and demo request from A's local database | A |
 | 4 | Reconcile call greetings that say "recorded" with the fact that nothing is recorded | A |
