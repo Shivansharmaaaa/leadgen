@@ -148,7 +148,8 @@ async function main() {
       !(await done("Phone number")) && !(await done("Email")) && !(await done("CRM")) && !(await done("Website allowed to show the chat")) && !(await done("This business on the dashboard")));
     check("prices and on call start done", (await done("Prices the assistant can quote")) && (await done("Someone on call for emergencies")));
     await setWebchatOrigins(tenant.id, "https://example.com");
-    await addWebhook(tenant.id, "https://hooks.zapier.com/hooks/catch/1/onboarding", []);
+    // A bare public address: saving it needs no DNS, so this passes offline.
+    await addWebhook(tenant.id, "https://8.8.8.8/hooks/onboarding", []);
     check("connecting the CRM and website ticks them", (await done("CRM")) && (await done("Website allowed to show the chat")));
     await db.insert(channelAccounts).values({ tenantId: tenant.id, channel: "voice", externalAccountId: `+1999${process.pid}` });
     check("a number without Twilio is still not ready", !(await done("Phone number")));

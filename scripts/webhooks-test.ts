@@ -49,7 +49,9 @@ async function main() {
   check("https to localhost is refused", Boolean(await rejects(assertPublicHttps("https://localhost/hook"))));
   check("https to an IP in 10/8 is refused", Boolean(await rejects(assertPublicHttps("https://10.0.0.5/hook"))));
   check("https to [::1] is refused", Boolean(await rejects(assertPublicHttps("https://[::1]/hook"))));
-  const pub = await rejects(assertPublicHttps("https://hooks.zapier.com/hooks/catch/1/abc"));
+  check("https to a reserved address, or IPv6 carrying a private one, is refused",
+    (await Promise.all(["198.18.0.1", "192.0.2.1", "[::ffff:10.0.0.5]", "[64:ff9b::a00:5]", "[2002:a00:5::]"].map((h) => rejects(assertPublicHttps(`https://${h}/hook`))))).every(Boolean));
+  const pub = await rejects(assertPublicHttps("https://8.8.8.8/hooks/catch/1/abc"));
   check("https to a public host is allowed", pub === null, pub ?? "");
 
   // A real receiver on this machine; only reachable with the test override.

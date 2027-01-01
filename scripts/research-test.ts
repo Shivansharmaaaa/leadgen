@@ -9,7 +9,8 @@ import { SIGNAL_KEYS, readSignals } from "@/server/marketing/signals";
 import { csvRow, parseCsv } from "@/server/marketing/sources";
 import { researchSite, type Researched } from "@/server/marketing/research";
 import { extract } from "@/server/marketing/research/extract";
-import { decode, Fetcher, isBlockedAddress, parseRobots } from "@/server/marketing/research/fetch";
+import { isBlockedAddress } from "@/server/features/webhooks";
+import { decode, Fetcher, parseRobots } from "@/server/marketing/research/fetch";
 import { parsePage } from "@/server/marketing/research/html";
 import { cell, ranked, signalsOf, toCsv } from "@/server/marketing/research/report";
 
@@ -257,7 +258,9 @@ async function main() {
   check("UK company with its number on the site → email, after a check", uk.row.country === "GB" && route(uk) === "email" && /Harrowfield Heating Ltd, company no\. 01234567/.test(uk.row.contact_basis) && /Companies House/.test(uk.row.contact_basis), uk.row.contact_basis);
   check("UK sole trader → no, and the web designer's Ltd doesn't count", sole.row.country === "GB" && sole.facts.company === null && route(sole) === null && sole.row.contact_basis === "none yet", sole.row.next_action);
   check("UK phone in national form", uk.row.public_phone === "0113 496 0123".replace(/ /g, "") && !/^\+/.test(uk.row.public_phone), uk.row.public_phone);
-  check("Canada with all three recorded → email", ca.row.country === "CA" && route(ca) === "email", `${ca.row.contact_basis} ${ca.row.next_action}`);
+  check("Canada: a published address is never collected, only where a person can read it",
+    ca.facts.email !== null && ca.row.country === "CA" && route(ca) === null && ca.row.public_email === "unknown" && ca.row.next_action.includes(ca.facts.email.url) &&
+    !JSON.stringify(ca.row).toLowerCase().includes(ca.facts.email.value.toLowerCase()), `${ca.row.public_email} ${ca.row.contact_basis} ${ca.row.next_action}`);
   check("Canada with a \"no unsolicited email\" notice → no", caNo.facts.noSolicitation !== null && route(caNo) === null);
   check("Canada without a published address, or a US site that says no soliciting → no", (() => {
     const canada = one("<p>2 Sample Street, Testburg, ON K1A 0B1</p>"), us = one("<p>1 Sample Street, Testville, OH 45499</p><p>No soliciting. info@a.example</p>");

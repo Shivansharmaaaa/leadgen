@@ -1,9 +1,9 @@
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { BlockList, isIP, type LookupFunction } from "node:net";
+import { isIP, type LookupFunction } from "node:net";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
-import { isPrivateAddress } from "@/server/features/webhooks";
+import { isBlockedAddress } from "@/server/features/webhooks";
 import { whole } from "./html";
 
 /**
@@ -24,23 +24,6 @@ const USER_AGENT = `${BOT}/1.0 (automated; reads a few public pages; obeys robot
 const MAX_REDIRECTS = 4;
 /** A site asking for longer gaps than this is left after its home page. */
 export const MAX_CRAWL_DELAY_MS = 10_000;
-
-/* ── which addresses are public ─────────────────────────────────────────── */
-
-/** Reserved ranges the webhook guard doesn't list, and IPv6 forms that carry an IPv4 address. */
-const RESERVED = new BlockList();
-for (const [net, bits] of [["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24]] as const) {
-  RESERVED.addSubnet(net, bits, "ipv4");
-}
-/** Everything outside 2000::/3 is refused below. These are the special parts inside it. */
-for (const [net, bits] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]] as const) RESERVED.addSubnet(net, bits, "ipv6");
-
-export function isBlockedAddress(ip: string): boolean {
-  const family = isIP(ip);
-  if (!family || isPrivateAddress(ip)) return true;
-  if (family === 4) return RESERVED.check(ip, "ipv4");
-  return !/^[23][0-9a-f]{3}:/i.test(ip) || RESERVED.check(ip, "ipv6");
-}
 
 /* ── robots.txt ─────────────────────────────────────────────────────────── */
 
