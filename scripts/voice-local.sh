@@ -68,6 +68,8 @@ if [ "$db" = 2 ]; then
   for _ in $(seq 1 30); do db=$(db_status); [ "$db" != 2 ] && break; sleep 1; done
 fi
 if [ "$db" = 3 ]; then
+  # db:push fails on a new database without it, and still exits 0.
+  docker exec leadgen-pg psql -U leadgen -d leadgen -qc 'CREATE EXTENSION IF NOT EXISTS vector' >/dev/null 2>&1 || true
   npm run -s db:push
   npm run -s seed
   db=$(db_status)

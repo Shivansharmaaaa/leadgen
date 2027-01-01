@@ -45,9 +45,12 @@ function containsPhrase(text: string, phrase: string): boolean {
  */
 export function safetyReply(businessName: string, country = "US"): string {
   // 911 doesn't reach help in the UK; 0800 111 999 is its national gas emergency line.
+  // Anywhere else gets no number: a wrong one costs more than none.
   const help = country === "GB" || country === "UK"
     ? "call 999 or the gas emergency line on 0800 111 999"
-    : "call 911 or your gas company";
+    : country === "US" || country === "CA"
+      ? "call 911 or your gas company"
+      : "call your local emergency number";
   return "If you can smell gas or a carbon monoxide alarm is going off, please leave the house now " +
     "with everyone in it, don't switch anything on or off, and once you're outside " +
     `${help}. I'm alerting the ${businessName} team now and someone will call you straight back.`;
@@ -169,15 +172,22 @@ export type OutboundVerdict = {
 // Must carry an actual currency marker. An earlier version allowed a bare
 // word boundary, which matched clock times ("2:30 PM") and held valid replies.
 const MONEY_RE =
-  /[$£€]\s?(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)|\b(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)\s?(?:dollars|pounds|quid|usd|cad|gbp)\b/gi;
+  /[$£€]\s?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)|\b((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s?(?:dollars|pounds|quid|usd|cad|gbp)\b/gi;
 const CURRENCY_SYMBOL_RE = /[$£€]\s?\d|\d\s?(?:dollars|pounds|quid|usd|cad|gbp)\b/i;
+
+function amountsIn(text: string): { text: string; value: number }[] {
+  return [...text.matchAll(MONEY_RE)]
+    .map((m) => ({ text: m[0].trim(), value: Number((m[1] ?? m[2]).replace(/,/g, "")) }));
+}
 
 /**
  * Gate 2 — validate a draft reply before it leaves the building.
  *
  * Price guard: any figure the agent states must sit inside the tenant's
  * configured range. Quoting $50 for a job that starts at $300 is the single
- * most expensive thing an AI receptionist can do.
+ * most expensive thing an AI receptionist can do. Given the facts the agent
+ * was shown, the figure must also be one of theirs: a made-up or outdated
+ * price inside the range is just as wrong.
  */
 /**
  * Two clock times offered as a choice: "Thursday at 9 or Friday at 2pm".
@@ -227,25 +237,26 @@ export function screenOutbound(
   body: string,
   settings: TenantSettings,
   /** False when check_availability has not run anywhere in the conversation. */
-  opts: { availabilityChecked?: boolean } = {},
+  opts: {
+    availabilityChecked?: boolean;
+    /** Everything the agent could quote a price from: the business's facts and tool results. */
+    facts?: string;
+  } = {},
 ): OutboundVerdict {
   const violations: string[] = [];
 
   if (CURRENCY_SYMBOL_RE.test(body)) {
     const floor = settings.priceFloor;
     const ceiling = settings.priceCeiling;
-    if (floor != null || ceiling != null) {
-      for (const match of body.matchAll(MONEY_RE)) {
-        const raw = match[1] ?? match[2];
-        if (!raw) continue;
-        const value = Number(raw.replace(/,/g, ""));
-        if (!Number.isFinite(value) || value === 0) continue;
-        if (floor != null && value < floor) {
-          violations.push(`quoted ${match[0].trim()} below price floor ${floor}`);
-        }
-        if (ceiling != null && value > ceiling) {
-          violations.push(`quoted ${match[0].trim()} above price ceiling ${ceiling}`);
-        }
+    const known = opts.facts == null ? null : new Set(amountsIn(opts.facts).map((a) => a.value));
+    for (const { text, value } of amountsIn(body)) {
+      if (value === 0) continue;
+      if (floor != null && value < floor) {
+        violations.push(`quoted ${text} below price floor ${floor}`);
+      } else if (ceiling != null && value > ceiling) {
+        violations.push(`quoted ${text} above price ceiling ${ceiling}`);
+      } else if (known && !known.has(value)) {
+        violations.push(`quoted ${text}, which is not in the business's facts`);
       }
     }
   }

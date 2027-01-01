@@ -258,6 +258,8 @@ export async function handleInbound(msg: InboundMessage): Promise<IngestResult> 
       body: outcome.reply,
       status: "held_for_review",
       meta: { holdReason: outcome.holdReason },
+      // This clock, as for sent replies: the database's may differ, and order is read from it.
+      createdAt: new Date(),
     });
     await db.insert(events).values({
       tenantId: msg.tenantId,
