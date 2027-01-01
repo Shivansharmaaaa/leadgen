@@ -1,5 +1,14 @@
-import { eq } from "drizzle-orm";
-import { db, tenants, staff } from "@/server/db";
+import { readFileSync } from "node:fs";
+import { and, eq, like } from "drizzle-orm";
+import { db, events, knowledgeChunks, knowledgeDocs, knowledgeFacts, tenants, staff } from "@/server/db";
+import { resolveFastPath } from "@/server/agent/fast-path";
+import { ScriptedProvider } from "@/server/agent/providers/scripted";
+import { screenOutbound } from "@/server/core/guardrails";
+import { loadKnowledge } from "@/server/core/knowledge";
+import { createBusiness } from "@/server/features/onboarding";
+import { loadPrices, reviewPrices, savePrices, type PriceEdit } from "@/server/features/prices";
+import { chatTurn } from "@/server/features/webchat";
+import { hybridSearch } from "@/server/retrieval/retrieve";
 import {
   addWebhook, disableIntake, removeStaff, removeWebhook, rotateIntakeKey, setSourceSpend, setWebchatOrigins, updateBusiness, upsertStaff,
 } from "@/server/settings";
@@ -20,6 +29,180 @@ let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
   console.log(`  ${ok ? "✓" : "✗"} ${label}${detail ? `  — ${detail}` : ""}`);
   if (!ok) failures++;
+}
+
+/** Changing prices after setup: what the owner confirms is all the agent has, everywhere it looks. */
+async function prices(base: string) {
+  const mine = like(tenants.slug, `${base}%`);
+  await db.delete(tenants).where(mine);
+  const make = async (country: "US" | "GB", services: { name: string; price: string }[]) => {
+    const r = await createBusiness({
+      name: base.replace(/-/g, " "), agentName: "Sam", trade: "plumbing", country, timezone: country === "GB" ? "Europe/London" : "America/Chicago",
+      hours: [{ day: 1, open: "08:00", close: "17:00" }], serviceArea: "Austin", services,
+      contact: { name: "Dana", email: "dana@example.com", phone: country === "GB" ? "07700 900123" : "(512) 555-0101" }, onCall: null, confirmed: true,
+    });
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    return (await db.query.tenants.findFirst({ where: eq(tenants.slug, r.slug) }))!.id;
+  };
+  const settings = async (id: string) => (await db.query.tenants.findFirst({ where: eq(tenants.id, id) }))!.settings;
+  const facts = (id: string) => db.query.knowledgeFacts.findMany({ where: eq(knowledgeFacts.tenantId, id) });
+  const list = async (id: string) => Object.fromEntries((await loadPrices(id))!.services.map((s) => [s.name, s.price]));
+  type Rows = PriceEdit["rows"];
+  const edit = async (id: string, change: (rows: Rows) => Rows, patch: Partial<PriceEdit> = {}): Promise<PriceEdit> => {
+    const now = (await loadPrices(id))!;
+    return { version: now.version, rows: change(now.services.map((s) => ({ original: s.name, ...s }))), keep: [], confirmed: true, ...patch };
+  };
+  const price = (name: string, to: string) => (rows: Rows) => rows.map((r) => (r.name === name ? { ...r, price: to } : r));
+  const added = (name: string, to: string) => (rows: Rows) => [...rows, { original: null, name, price: to }];
+  const without = (name: string) => (rows: Rows) => rows.filter((r) => r.name !== name);
+
+  const start = [{ name: "Diagnostic visit", price: "89" }, { name: "Water heater", price: "from $1,200" }, { name: "Repiping", price: "" }];
+  try {
+    const id = await make("US", start);
+    const other = await make("US", start);
+    const everything = async (t: string) => JSON.stringify([await facts(t), await db.query.knowledgeDocs.findMany({ where: eq(knowledgeDocs.tenantId, t) }), await settings(t)]);
+    const otherBefore = await everything(other);
+
+    console.log("\nPrices: saved only once confirmed");
+    check("shows what setup saved, in order", JSON.stringify(await list(id)) === JSON.stringify({ "Diagnostic visit": "$89", "Water heater": "from $1,200", Repiping: "" }), JSON.stringify(await list(id)));
+    const before = await everything(id);
+    const review = await reviewPrices(id, await edit(id, price("Diagnostic visit", "119")));
+    check("a check shows old and new", review.ok && review.changes.length === 1 && review.changes[0].was === "$89" && review.changes[0].now === "$119", JSON.stringify(review));
+    const un = await savePrices(id, await edit(id, price("Diagnostic visit", "119"), { confirmed: false }));
+    check("without the tick nothing is saved", !un.ok && Boolean(un.errors.confirmed) && (await everything(id)) === before);
+    check("nor by checking", (await everything(id)) === before);
+
+    console.log("\nPrices: the agent uses a change at once");
+    const ask = async (text: string, reply: string) => {
+      ScriptedProvider.reset();
+      ScriptedProvider.enqueue(reply);
+      const r = await chatTurn({ tenantId: id, sessionId: "settings-test-prices-session", text });
+      return { ...r, system: ScriptedProvider.requests[0]?.system ?? "" };
+    };
+    const old = await ask("How much is a diagnostic visit?", "The diagnostic visit is $89.");
+    check("before: told $89, and may say it", old.system.includes("Diagnostic visit: $89") && old.reply?.body.includes("$89") === true);
+    check("a change saves", (await savePrices(id, await edit(id, price("Diagnostic visit", "119")))).ok);
+    const fresh = await ask("And how much is it now?", "The diagnostic visit is $119.");
+    check("the next message in the same chat is told $119, not $89", fresh.system.includes("Diagnostic visit: $119") && !fresh.system.includes("$89") && fresh.reply?.body.includes("$119") === true);
+    const stale = await ask("So how much?", "The diagnostic visit is $89.");
+    check("the old price, below the new range, is held if the model repeats it", stale.reply === null && stale.waitingForTeam);
+    const spoken = await resolveFastPath(id, "Is there a charge for a visit?");
+    check("the instant answer on a call has it too", spoken.kind === "full" && spoken.text.includes("$119") , JSON.stringify(spoken));
+    const waiting = await reviewPrices(id, await edit(id, price("Diagnostic visit", "129")));
+    check("no warning for a draft about another amount", waiting.ok && waiting.drafts === 0);
+    const back = await savePrices(id, await edit(id, price("Diagnostic visit", "89")));
+    const again = await reviewPrices(id, await edit(id, price("Diagnostic visit", "119")));
+    check("a draft waiting in the inbox with the old price is pointed out", back.ok && again.ok && again.drafts === 1, again.ok ? `${again.drafts}` : "");
+
+    console.log("\nPrices: add, rename, clear, remove");
+    check("adds", (await savePrices(id, await edit(id, added("Drain cleaning", "$1500 - 2500")))).ok);
+    check("and writes $1500 so the reply check reads it right", (await list(id))["Drain cleaning"] === "$1,500 - 2,500" && screenOutbound("It's $1,500.", await settings(id)).allow);
+    check("its name counts as an enquiry on a call", (await settings(id)).domainTerms?.includes("drain cleaning") === true);
+    check("renames, keeping its place", (await savePrices(id, await edit(id, (rows) => rows.map((r) => (r.name === "Water heater" ? { ...r, name: "Water heater install" } : r))))).ok &&
+      Object.keys(await list(id)).join() === "Diagnostic visit,Water heater install,Repiping,Drain cleaning", Object.keys(await list(id)).join());
+    check("two services can swap names", (await savePrices(id, await edit(id, (rows) => rows.map((r) =>
+      r.name === "Diagnostic visit" ? { ...r, name: "Drain cleaning" } : r.name === "Drain cleaning" ? { ...r, name: "Diagnostic visit" } : r)))).ok &&
+      (await list(id))["Drain cleaning"] === "$89" && (await list(id))["Diagnostic visit"] === "$1,500 - 2,500");
+    check("a cleared price leaves the service, unpriced", (await savePrices(id, await edit(id, price("Drain cleaning", "")))).ok && (await list(id))["Drain cleaning"] === "" &&
+      !(await facts(id)).some((f) => f.category === "pricing" && f.key === "Drain cleaning"));
+    check("removes", (await savePrices(id, await edit(id, without("Diagnostic visit")))).ok);
+    const known = (await loadKnowledge(id)).factsBlock;
+    check("a removed service is nowhere in what the agent knows", !known.includes("Diagnostic visit") && !known.includes("2,500"), known);
+    check("nor a reason to call", !Object.values((await settings(id)).outboundReasons ?? {}).includes("Diagnostic visit"));
+    check("and its price is held", !screenOutbound("It's $2,500.", await settings(id)).allow && screenOutbound("From $1,200.", await settings(id)).allow);
+    check("with the last price gone every figure is held", (await savePrices(id, await edit(id, price("Water heater install", "")))).ok && !screenOutbound("It's $1,200.", await settings(id)).allow);
+    check("removing everything leaves an empty list", (await savePrices(id, await edit(id, () => []))).ok && (await loadPrices(id))!.services.length === 0 &&
+      !(await facts(id)).some((f) => f.category === "services" || f.category === "pricing"));
+    check("and prices can be added again", (await savePrices(id, await edit(id, added("Diagnostic visit", "89")))).ok && (await settings(id)).priceFloor === 89);
+
+    console.log("\nPrices: what isn't accepted");
+    const safe = await everything(id);
+    const refused = async (label: string, change: (rows: Rows) => Rows, field: string) => {
+      const r = await savePrices(id, await edit(id, change));
+      check(label, !r.ok && Boolean(r.errors[field]), r.ok ? "saved" : JSON.stringify(r.errors));
+    };
+    await refused("a negative price", price("Diagnostic visit", "-50"), "services.0.price");
+    await refused("a negative price with a symbol", price("Diagnostic visit", "-$50"), "services.0.price");
+    await refused("a huge price", price("Diagnostic visit", "$99999999"), "services.0.price");
+    await refused("zero instead of free", price("Diagnostic visit", "0"), "services.0.price");
+    await refused("a misplaced comma", price("Diagnostic visit", "$1,50"), "services.0.price");
+    await refused("a range the wrong way round", price("Diagnostic visit", "$500 - $200"), "services.0.price");
+    await refused("no amount", price("Diagnostic visit", "cheap"), "services.0.price");
+    await refused("another country's currency", price("Diagnostic visit", "£80"), "services.0.price");
+    await refused("a price that is too long", price("Diagnostic visit", `$89 ${"x".repeat(200)}`), "services.0.price");
+    await refused("a name already listed, whatever its case", added("DIAGNOSTIC  visit", "99"), "services.1.name");
+    await refused("no name", added("", "99"), "services.1.name");
+    await refused("a hidden NUL character", price("Diagnostic visit", "$89\u0000"), "services.0.name");
+    await refused("an unpriced name that would split in two", added("Taps, sinks", ""), "services.1.name");
+    await refused("no change", (rows) => rows, "form");
+    await refused("a row that was never there", () => [{ original: "Nope", name: "Nope", price: "1" }], "form");
+    await refused("one row sent twice", (rows) => [rows[0], { ...rows[0], name: "Copy" }], "form");
+    check("the wrong shape", !(await savePrices(id, null)).ok && !(await savePrices(id, { rows: 5 })).ok);
+    check("none of those changed anything", (await everything(id)) === safe);
+
+    console.log("\nPrices: two people at once");
+    const [x, y] = [await edit(id, price("Diagnostic visit", "99")), await edit(id, price("Diagnostic visit", "109"))];
+    const both = await Promise.all([savePrices(id, x), savePrices(id, y)]);
+    const lost = both.find((r) => !r.ok);
+    check("one is saved, the other told to reload", both.filter((r) => r.ok).length === 1 && lost?.ok === false && lost.conflict === true, JSON.stringify(both));
+    const now = (await list(id))["Diagnostic visit"], top = (await settings(id)).priceCeiling;
+    check("the price and the range agree", now === `$${top}`, `${now}, ${top}`);
+
+    console.log("\nPrices: the old price in other text");
+    check("sets up", (await savePrices(id, await edit(id, price("Diagnostic visit", "$89, waived with a repair")))).ok);
+    const [doc] = await db.insert(knowledgeDocs).values({ tenantId: id, title: "Common questions",
+      content: "We are family run. Do you charge to come out? Yes, $89 diagnostic.\n\nParking costs 89 dollars a year. We work Saturdays." }).returning();
+    await db.insert(knowledgeChunks).values({ tenantId: id, docId: doc.id, content: doc.content });
+    await db.insert(knowledgeFacts).values([
+      { tenantId: id, category: "policy", key: "Call-out", value: "The call-out is $89.00. We text before arriving." },
+      { tenantId: id, category: "policy", key: "Deposit", value: "$890 on large jobs" },
+    ]);
+    const up = await edit(id, price("Diagnostic visit", "$119"));
+    const found = await reviewPrices(id, up);
+    if (!found.ok) throw new Error(JSON.stringify(found.errors));
+    check("each passage is shown, and $890 isn't one", found.mentions.length === 3, JSON.stringify(found.mentions));
+    const parking = found.mentions.find((m) => m.text.includes("Parking"))!;
+    check("saves with one kept", (await savePrices(id, { ...up, keep: [parking.id] })).ok);
+    const text = (await db.query.knowledgeDocs.findFirst({ where: eq(knowledgeDocs.id, doc.id) }))!.content;
+    check("the question and its answer are gone, the rest stays", text === "We are family run. Parking costs 89 dollars a year. We work Saturdays.", text);
+    const pack = await loadKnowledge(id);
+    check("the agent has no $89 left", !(pack.factsBlock + pack.proseBlock).includes("$89.") && !(pack.factsBlock + pack.proseBlock).includes("$89 ") && pack.factsBlock.includes("Call-out: We text before arriving.") && pack.factsBlock.includes("$890"));
+    const chunks = await db.query.knowledgeChunks.findMany({ where: eq(knowledgeChunks.docId, doc.id) });
+    check("nor does what it searches, which still works", chunks.length === 1 && chunks[0].content === text && (await hybridSearch(id, "Saturdays")).length === 1);
+    const log = await db.query.events.findMany({ where: and(eq(events.tenantId, id), eq(events.type, "prices_changed")), orderBy: (e, { desc }) => desc(e.createdAt) });
+    const last = log[0]?.payload as { changes: { was: string; now: string }[]; removedText: string[] };
+    check("the audit trail has old, new and what was taken out", last.changes[0].was === "$89, waived with a repair" && last.changes[0].now === "$119" && last.removedText.length === 2, JSON.stringify(last));
+    await db.insert(knowledgeFacts).values({ tenantId: id, category: "policy", key: "Later", value: "added in another tab" });
+    const moved = await savePrices(id, { ...up, version: up.version });
+    check("a save based on text that has changed since is refused", !moved.ok && moved.conflict === true);
+
+    console.log("\nPrices: one business can't touch another");
+    const foreign = await savePrices(id, { ...(await edit(other, price("Diagnostic visit", "1"))) });
+    check("another business's edit is refused", !foreign.ok);
+    check("and nothing of theirs changed through any of this", (await everything(other)) === otherBefore);
+
+    console.log("\nPrices: businesses set up by hand, and in the UK");
+    await db.update(tenants).set({ settings: { ...(await settings(other)), priceFloor: 10, priceCeiling: 15000 } }).where(eq(tenants.id, other));
+    await db.update(knowledgeFacts).set({ value: "typically $6k, by size" }).where(and(eq(knowledgeFacts.tenantId, other), eq(knowledgeFacts.key, "Water heater")));
+    check("adding unpriced work leaves a range set by hand", (await savePrices(other, await edit(other, added("Gutters", "")))).ok && (await settings(other)).priceCeiling === 15000);
+    await db.delete(knowledgeFacts).where(and(eq(knowledgeFacts.tenantId, other), eq(knowledgeFacts.category, "services")));
+    const order = Object.keys(await list(other)).join();
+    await savePrices(other, await edit(other, price("Water heater", "$5,000")));
+    check("with no services list, an edited price keeps its place", Object.keys(await list(other)).join() === order && order === "Diagnostic visit,Water heater", order);
+    await db.update(knowledgeFacts).set({ value: "typically $6k, by size" }).where(and(eq(knowledgeFacts.tenantId, other), eq(knowledgeFacts.key, "Water heater")));
+    check("an old price the rules would now refuse doesn't block other edits", (await savePrices(other, await edit(other, added("Taps", "75")))).ok && (await list(other))["Water heater"] === "typically $6k, by size");
+    const uk = await make("GB", [{ name: "Boiler service", price: "95" }]);
+    check("pounds in the UK", (await loadPrices(uk))!.symbol === "£" && (await savePrices(uk, await edit(uk, price("Boiler service", "110")))).ok && (await list(uk))["Boiler service"] === "£110");
+    const dollars = await savePrices(uk, await edit(uk, price("Boiler service", "$110")));
+    check("and dollars are refused there", !dollars.ok && Boolean(dollars.errors["services.0.price"]));
+
+    console.log("\nSettings actions");
+    const source = readFileSync("src/app/settings/actions.ts", "utf8");
+    check("every one checks the owner itself", source.match(/export async function/g)?.length === source.match(/= await tenantOrThrow\(\)/g)?.length &&
+      /async function tenantOrThrow\(\) \{\s+await requireOwner\(\);/.test(source));
+  } finally {
+    await db.delete(tenants).where(mine);
+  }
 }
 
 async function main() {
@@ -122,6 +305,7 @@ async function main() {
   } finally {
     await db.delete(tenants).where(eq(tenants.id, tenant.id));
   }
+  await prices(await testSlug("settings-prices-test"));
 
   console.log(failures ? `\n✗ ${failures} check(s) failed` : "\n✓ all checks passed");
   process.exit(failures ? 1 : 0);

@@ -6,6 +6,7 @@ import {
   addWebhook, disableIntake, getTenant, removeStaff, removeWebhook, rotateCalendarToken, rotateIntakeKey, setSourceSpend, setWebchatOrigins,
   updateBusiness, upsertStaff,
 } from "@/server/settings";
+import { loadPrices, reviewPrices, savePrices, type PriceEdit, type PriceFailure, type PriceList } from "@/server/features/prices";
 
 /** What a form shows after submitting: an error, or something to copy once. */
 export type ActionState = { error?: string; saved?: string; reveal?: string } | undefined;
@@ -94,4 +95,23 @@ export async function newCalendarLink(_: ActionState): Promise<ActionState> {
   const t = await tenantOrThrow();
   await rotateCalendarToken(t.id);
   return done("New calendar link created. Any old subscription stops updating.");
+}
+
+/** What a save would change, without saving it. */
+export async function checkPriceEdit(edit: PriceEdit) {
+  const t = await tenantOrThrow();
+  return reviewPrices(t.id, edit);
+}
+
+export async function savePriceEdit(edit: PriceEdit): Promise<{ ok: true; list: PriceList } | PriceFailure> {
+  const t = await tenantOrThrow();
+  const r = await savePrices(t.id, edit);
+  if (!r.ok) return r;
+  revalidatePath("/settings");
+  return { ok: true, list: (await loadPrices(t.id))! };
+}
+
+export async function latestPrices(): Promise<PriceList> {
+  const t = await tenantOrThrow();
+  return (await loadPrices(t.id))!;
 }
