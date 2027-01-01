@@ -178,6 +178,22 @@ async function main() {
     check("back-to-back slots are not a clash", backToBack.ok === true, String(backToBack.error ?? ""));
     const tunedJobs = await jobsFor(String(backToBack.appointment_id));
     check("booking through the tool schedules its reminders", tunedJobs.length >= 1, `${tunedJobs.length} job(s)`);
+
+    console.log("\nDays when the clocks change");
+    const year = new Date().getUTCFullYear() + 1;
+    const sunday = (month: number, nth: number) => { // month 1-12
+      const first = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+      return new Date(Date.UTC(year, month - 1, 1 + ((7 - first) % 7) + (nth - 1) * 7));
+    };
+    const oneSlotADay = { ...location, hours: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: "09:00", close: "11:00" })) };
+    for (const [what, change] of [["back", sunday(11, 1)], ["forward", sunday(3, 2)]] as const) {
+      const days = [-1, 0, 1].map((n) => addDays(change, n).toISOString().slice(0, 10));
+      const open = await executeTool({ ...ctx, location: oneSlotADay }, "check_availability",
+        { service: "Tune-up", from_date: days[0], days: 3, duration_minutes: 120 }) as { slots?: { starts_at: string }[] };
+      check(`clocks go ${what}: each day is offered once, at 9am`,
+        open.slots?.map((s) => s.starts_at.slice(0, 16)).join() === days.map((d) => `${d}T09:00`).join(),
+        open.slots?.map((s) => s.starts_at.slice(0, 16)).join(" "));
+    }
   } finally {
     await db.delete(tenants).where(eq(tenants.id, tenant.id));
   }

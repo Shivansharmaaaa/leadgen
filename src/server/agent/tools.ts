@@ -1,6 +1,6 @@
 import { and, eq, gt, gte, lt, lte, desc, inArray, sql } from "drizzle-orm";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { addDays, addMinutes, startOfDay, isBefore, isAfter } from "date-fns";
+import { addMinutes, isBefore, isAfter } from "date-fns";
 import type Anthropic from "@anthropic-ai/sdk";
 import {
   db, appointments, leads, contacts, conversations, events, locations, agentRuns, messages,
@@ -246,17 +246,21 @@ async function checkAvailability(ctx: AgentContext, input: Record<string, unknow
   const days = clampInt(input.days, 1, 14, 5);
   const now = new Date();
 
-  const fromDate =
-    typeof input.from_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.from_date)
-      ? fromZonedTime(`${input.from_date}T00:00:00`, tz)
-      : startOfDay(now);
+  // Days are dates on the business's calendar, not steps of 24 hours: the day
+  // the clocks go back is 25 hours long, so it came up twice.
+  const firstDay =
+    typeof input.from_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.from_date) && !Number.isNaN(Date.parse(input.from_date))
+      ? input.from_date
+      : formatInTimeZone(now, tz, "yyyy-MM-dd");
+  const dayAfter = (n: number) => new Date(Date.parse(firstDay) + n * 86400_000).toISOString().slice(0, 10);
+  const fromDate = fromZonedTime(`${firstDay}T00:00:00`, tz);
 
   const hours: BusinessHours[] = ctx.location?.hours ?? [];
   if (hours.length === 0) {
     return { ok: false, error: "no business hours configured — cannot offer times" };
   }
 
-  const rangeEnd = addDays(fromDate, days);
+  const rangeEnd = fromZonedTime(`${dayAfter(days)}T00:00:00`, tz);
   const booked = await db.query.appointments.findMany({
     where: and(
       eq(appointments.tenantId, ctx.tenant.id),
@@ -271,12 +275,11 @@ async function checkAvailability(ctx: AgentContext, input: Record<string, unknow
   const slots: { starts_at: string; label: string }[] = [];
 
   for (let d = 0; d < days && slots.length < 8; d++) {
-    const day = addDays(fromDate, d);
-    const weekday = Number(formatInTimeZone(day, tz, "i")) % 7; // ISO 1-7 (Mon-Sun) -> 0-6 (Sun-Sat)
+    const dateStr = dayAfter(d);
+    const weekday = new Date(dateStr).getUTCDay();
     const todaysHours = hours.filter((h) => h.day === weekday);
 
     for (const window of todaysHours) {
-      const dateStr = formatInTimeZone(day, tz, "yyyy-MM-dd");
       let cursor = fromZonedTime(`${dateStr}T${window.open}:00`, tz);
       const close = fromZonedTime(`${dateStr}T${window.close}:00`, tz);
 
