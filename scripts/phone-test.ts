@@ -61,7 +61,7 @@ function wav(pcm: Int16Array, rate: number): Buffer {
 /** Parakeet and Kokoro, as far as the phone server can tell. */
 const speech = {
   hears: [] as string[], heardBytes: [] as number[], spoken: [] as string[],
-  clipMs: 200, ttsDelayMs: 0, ttsDown: false,
+  clipMs: 200, clipMsFor: {} as Record<string, number>, ttsDelayMs: 0, ttsDown: false,
 };
 const engines = createServer((req, res) => {
   const chunks: Buffer[] = [];
@@ -74,9 +74,10 @@ const engines = createServer((req, res) => {
       return;
     }
     if (speech.ttsDown) { res.writeHead(500).end(); return; }
-    speech.spoken.push(JSON.parse(body.toString()).text);
+    const { text } = JSON.parse(body.toString());
+    speech.spoken.push(text);
     await sleep(speech.ttsDelayMs);
-    res.end(wav(tone(300, 24_000, speech.clipMs), 24_000));
+    res.end(wav(tone(300, 24_000, speech.clipMsFor[text] ?? speech.clipMs), 24_000));
   });
 });
 
@@ -258,11 +259,17 @@ async function main() {
 
     console.log("\nA call");
     speech.spoken = [];
+    // Sentences are synthesised in parallel, so requests can arrive in any order.
+    // A clip length per sentence shows the order the caller hears them in.
+    const opening = ["Hi, thanks for calling Phone Test Heating.", "You're through to an AI assistant.", "What can I help you with?"];
+    speech.clipMsFor = Object.fromEntries(opening.map((text, i) => [text, 200 * (i + 1)]));
     const call = new FakeTwilio(port, first.callSid, good);
     await until(() => call.count("mark") >= 3 && call.silent);
-    const greeting = speech.spoken.join(" ");
+    const heard = call.events.join(" ").split("mark").slice(0, -1).map((s) => s.split("media").length - 1);
     check("the greeting discloses the AI, and claims no recording",
-      greeting === "Hi, thanks for calling Phone Test Heating. You're through to an AI assistant. What can I help you with?", greeting);
+      [...speech.spoken].sort().join("|") === [...opening].sort().join("|") && heard.join() === "10,20,30",
+      `${speech.spoken.join(" ")} (frames heard: ${heard.join()})`);
+    speech.clipMsFor = {};
     check("audio goes out as 20 ms frames, a mark after each sentence", call.count("media") >= 30 && call.events.at(-1) === "mark");
     check("the same token twice is refused", await refused(first.callSid, good));
     call.quiet(1000);
