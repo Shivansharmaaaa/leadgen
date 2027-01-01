@@ -9,7 +9,7 @@ import { makeDemo, newLink, removeDemo, turnOff } from "./actions";
 const input: React.CSSProperties = {
   // 16px: iOS zooms the page when a smaller field is focused.
   padding: "9px 10px", fontSize: 16, borderRadius: 8, border: "1px solid var(--border)",
-  background: "var(--panel-2)", color: "var(--text)", width: "100%",
+  background: "var(--panel-2)", color: "var(--text)", width: "100%", colorScheme: "dark",
 };
 const label: React.CSSProperties = { fontSize: 13, color: "var(--muted)", display: "block", marginBottom: 4 };
 const button: React.CSSProperties = {
@@ -52,7 +52,11 @@ export function Demos({ app, demos, maxTurns, countries, trades }: {
 
   const country = countries.find((c) => c.code === form.country) ?? countries[0];
   // What was confirmed is what was on screen: any edit takes the tick away.
-  const set = (patch: Partial<DemoInput>) => setForm((f) => ({ ...f, confirmed: false, ...patch }));
+  const set = (patch: Partial<DemoInput>) => {
+    setForm((f) => ({ ...f, confirmed: false, ...patch }));
+    // A problem that is being fixed stops being shown; the server checks again on submit.
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([key]) => !Object.hasOwn(patch, key.split(".")[0]))));
+  };
   const setService = (i: number, patch: Partial<Service>) => set({ services: form.services.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const run = (work: () => Promise<void>) => start(async () => {
     setFailed("");
@@ -122,11 +126,11 @@ export function Demos({ app, demos, maxTurns, countries, trades }: {
             <div><label style={label} htmlFor={`services.${i}.name`}>Service {i + 1}</label>
               <input {...field(`services.${i}.name`)} style={input} value={s.name} onChange={(e) => setService(i, { name: e.target.value })} />{problem(`services.${i}.name`)}</div>
             <div><label style={label} htmlFor={`services.${i}.price`}>Price ({country.symbol}), if they publish one</label>
-              <input {...field(`services.${i}.price`)} style={input} value={s.price} onChange={(e) => setService(i, { price: e.target.value, priceConfirmed: false })} />{problem(`services.${i}.price`)}
+              <input {...field(`services.${i}.price`)} aria-label={`Price (${country.symbol}), if they publish one, for service ${i + 1}`} style={input} value={s.price} onChange={(e) => setService(i, { price: e.target.value, priceConfirmed: false })} />{problem(`services.${i}.price`)}
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginTop: 8 }}>
-                <label style={tick}><input type="checkbox" checked={s.priceConfirmed} disabled={!s.price.trim()} onChange={(e) => setService(i, { priceConfirmed: e.target.checked })} /> Published or confirmed</label>
+                <label style={tick}><input type="checkbox" aria-label={`Published or confirmed: the price for service ${i + 1}`} checked={s.priceConfirmed} disabled={!s.price.trim()} onChange={(e) => setService(i, { priceConfirmed: e.target.checked })} /> Published or confirmed</label>
                 {form.services.length > 1 && <button type="button" aria-label={`Remove service ${i + 1}${s.name ? `, ${s.name}` : ""}`}
-                  onClick={() => { setErrors({}); set({ services: form.services.filter((_, j) => j !== i) }); }}
+                  onClick={() => { set({ services: form.services.filter((_, j) => j !== i) }); }}
                   style={{ background: "none", border: 0, color: "var(--muted)", fontSize: 13 }}>Remove</button>}
               </div></div>
           </div>
@@ -148,7 +152,7 @@ export function Demos({ app, demos, maxTurns, countries, trades }: {
                       ? [...form.hours, { day: d, open: last?.open ?? "", close: last?.close ?? "" }] : form.hours.filter((x) => x.day !== d) })} />{DAYS[d]}</label>
                   {h && <>
                     <input {...field(`hours.${d}`)} type="time" aria-label={`${DAYS[d]} opens`} style={{ ...input, width: 125 }} value={h.open} onChange={(e) => change({ open: e.target.value })} />
-                    <input type="time" aria-label={`${DAYS[d]} closes`} style={{ ...input, width: 125 }} value={h.close} onChange={(e) => change({ close: e.target.value })} />
+                    <input type="time" aria-label={`${DAYS[d]} closes`} aria-invalid={Boolean(errors[`hours.${d}`])} aria-describedby={errors[`hours.${d}`] ? `hours.${d}-error` : undefined} style={{ ...input, width: 125 }} value={h.close} onChange={(e) => change({ close: e.target.value })} />
                   </>}
                 </div>
                 {problem(`hours.${d}`)}
