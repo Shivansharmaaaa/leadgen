@@ -727,3 +727,49 @@ export const prospectPlaces = pgTable("prospect_places", {
   placeId: text("place_id").primaryKey(),
   foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The owner's own calendar (server/integrations/calendar-sync.ts)
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const calendarConnections = pgTable("calendar_connections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().unique().references(() => tenants.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull().default("google"),
+  /** connected | reconnect (access was withdrawn; the owner has to connect again) */
+  status: text("status").notNull().default("connected"),
+  /** Both sealed with TOKEN_ENCRYPTION_KEY for this tenant. Never log, return or render them. */
+  refreshToken: text("refresh_token").notNull(),
+  accessToken: text("access_token"),
+  accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }),
+  /** What the calendar is called, usually the account's address, so the owner can see which one it is. */
+  calendarName: text("calendar_name"),
+  /** When the owner is busy, as [start, end] in epoch ms. Times only: no titles, guests or ids. */
+  busy: jsonb("busy").$type<[start: number, end: number][]>().notNull().default(sql`'[]'::jsonb`),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+  nextSyncAt: timestamp("next_sync_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Held by the worker syncing it; a crashed worker's hold runs out. */
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  failures: integer("failures").notNull().default(0),
+  /** A short code, never Google's own words. */
+  lastError: text("last_error"),
+}, (t) => [index("calendar_connections_due_idx").on(t.status, t.nextSyncAt)]);
+
+/** One booking's event in that calendar, and what both sides said when they last agreed. */
+export const calendarLinks = pgTable("calendar_links", {
+  /** Derived from the appointment's id, so a retry can't create a second event. */
+  eventId: text("event_id").primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  connectionId: uuid("connection_id").notNull().references(() => calendarConnections.id, { onDelete: "cascade" }),
+  /** Null once the appointment is gone (its customer was erased): the event must go too. */
+  appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+  /** "start/end/status" as last written to Google, or "cancelled". Null until the first write is known to have worked. */
+  pushed: text("pushed"),
+  /** "start/end" Google had when we last agreed. Anything else there now is the owner's change. */
+  googleTime: text("google_time"),
+  /** moved | deleted | all_day | clash: something the owner should tell the customer or sort out. */
+  flag: text("flag"),
+  flagDetail: jsonb("flag_detail").$type<{ from?: string; to?: string; overlaps?: boolean }>(),
+  flaggedAt: timestamp("flagged_at", { withTimezone: true }),
+}, (t) => [index("calendar_links_tenant_idx").on(t.tenantId), index("calendar_links_appointment_idx").on(t.appointmentId)]);

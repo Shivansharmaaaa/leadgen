@@ -7,6 +7,7 @@ import {
   type tenants, type BusinessHours, type ToolCallRecord,
 } from "@/server/db";
 import { lockBookings } from "@/server/core/booking-lock";
+import { calendarBusy, nudgeCalendar, slotFreeInCalendar } from "@/server/integrations/calendar-busy";
 import { linkIdentifierToContact } from "@/server/core/identity";
 import { scheduleAppointmentReminders } from "@/server/features/reminders";
 import { alertStaff, type AlertUrgency } from "@/server/features/staff-alerts";
@@ -271,7 +272,8 @@ async function checkAvailability(ctx: AgentContext, input: Record<string, unknow
   });
   const busy = booked
     .filter((a) => a.status === "confirmed" || a.status === "pending")
-    .map((a) => ({ start: a.startsAt, end: a.endsAt }));
+    .map((a) => ({ start: a.startsAt, end: a.endsAt }))
+    .concat(await calendarBusy(ctx.tenant.id, fromDate, rangeEnd));
 
   const slots: { starts_at: string; label: string }[] = [];
 
@@ -409,6 +411,11 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
     orderBy: desc(leads.createdAt),
   });
 
+  // The owner's own calendar, asked before the lock: nothing waits on Google while holding it.
+  if (!(await findClash(db)) && !(await slotFreeInCalendar(ctx.tenant.id, startsAt, endsAt, tz))) {
+    return { ok: false, error: "that slot was just taken — call check_availability again" };
+  }
+
   // Checked and filled under one lock, or two callers at once both get the slot.
   const booking = await db.transaction(async (tx) => {
     await lockBookings(tx, ctx.tenant.id);
@@ -442,6 +449,7 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   }
 
   const { appt } = booking;
+  await nudgeCalendar(ctx.tenant.id);
 
   if (lead) {
     await db.update(leads).set({ status: "booked", updatedAt: new Date() }).where(eq(leads.id, lead.id));
