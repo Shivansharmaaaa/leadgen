@@ -29,6 +29,7 @@ export class OllamaProvider implements LlmProvider {
     const body = {
       model: this.model,
       stream: false,
+      think: false, // newer models reason at length first; a caller would wait through it
       keep_alive: KEEP_ALIVE,
       options: { temperature: this.temperature, num_ctx: 8192 },
       messages: [
@@ -109,6 +110,7 @@ export class OllamaProvider implements LlmProvider {
     const body = {
       model: this.model,
       stream: true,
+      think: false, // newer models reason at length first; a caller would wait through it
       keep_alive: KEEP_ALIVE,
       options: { temperature: this.temperature, num_ctx: 8192 },
       messages: [{ role: "system", content: systemContent(req) }, ...toOllamaMessages(req.history)],
