@@ -179,6 +179,17 @@ async function main() {
     const tunedJobs = await jobsFor(String(backToBack.appointment_id));
     check("booking through the tool schedules its reminders", tunedJobs.length >= 1, `${tunedJobs.length} job(s)`);
 
+    const callers = await db.insert(contacts).values(Array.from({ length: 6 }, (_, i) => ({
+      tenantId: tenant.id, displayName: `Caller ${i}`, primaryPhone: `+1617555021${i}`,
+    }))).returning();
+    const rush = local(10, "15:00");
+    const answers = await Promise.all(callers.map((c) =>
+      executeTool({ ...ctx, contactId: c.id }, "book_appointment", { service: "Tune-up", starts_at: offered(rush) })));
+    const held = await db.query.appointments.findMany({ where: and(eq(appointments.tenantId, tenant.id), eq(appointments.startsAt, rush)) });
+    check("six callers want one slot at once: one gets it, five are told it's taken",
+      held.length === 1 && answers.filter((a) => a.ok).length === 1 && answers.filter((a) => /just taken/.test(String(a.error))).length === 5,
+      `${held.length} booked`);
+
     console.log("\nDays when the clocks change");
     const year = new Date().getUTCFullYear() + 1;
     const sunday = (month: number, nth: number) => { // month 1-12

@@ -6,6 +6,7 @@ import {
   db, appointments, leads, contacts, conversations, events, locations, agentRuns, messages,
   type tenants, type BusinessHours, type ToolCallRecord,
 } from "@/server/db";
+import { lockBookings } from "@/server/core/booking-lock";
 import { linkIdentifierToContact } from "@/server/core/identity";
 import { scheduleAppointmentReminders } from "@/server/features/reminders";
 import { alertStaff, type AlertUrgency } from "@/server/features/staff-alerts";
@@ -394,7 +395,7 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   // Re-check the slot at write time: availability may have changed mid-conversation.
   // Only live bookings block it (filtering after findFirst let a cancelled one
   // hide a confirmed one in the same slot), and back-to-back slots don't overlap.
-  const clash = await db.query.appointments.findFirst({
+  const findClash = (q: Pick<typeof db, "query">) => q.query.appointments.findFirst({
     where: and(
       eq(appointments.tenantId, ctx.tenant.id),
       inArray(appointments.status, ["confirmed", "pending"]),
@@ -402,7 +403,32 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
       gt(appointments.endsAt, startsAt),
     ),
   });
-  if (clash) {
+
+  const lead = await db.query.leads.findFirst({
+    where: and(eq(leads.tenantId, ctx.tenant.id), eq(leads.contactId, ctx.contactId)),
+    orderBy: desc(leads.createdAt),
+  });
+
+  // Checked and filled under one lock, or two callers at once both get the slot.
+  const booking = await db.transaction(async (tx) => {
+    await lockBookings(tx, ctx.tenant.id);
+    const clash = await findClash(tx);
+    if (clash) return { clash };
+    const [appt] = await tx.insert(appointments).values({
+      tenantId: ctx.tenant.id,
+      contactId: ctx.contactId,
+      leadId: lead?.id,
+      locationId: ctx.location?.id,
+      service: String(input.service),
+      startsAt,
+      endsAt,
+      notes: input.notes ? String(input.notes) : null,
+      status: "confirmed",
+    }).returning();
+    return { appt };
+  });
+  if (booking.clash) {
+    const { clash } = booking;
     // Already theirs: the same person at the same start. Refusing told a
     // caller "Saturday at 9 is taken" when the agent had just booked it for
     // them a turn earlier.
@@ -415,22 +441,7 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
     return { ok: false, error: "that slot was just taken — call check_availability again" };
   }
 
-  const lead = await db.query.leads.findFirst({
-    where: and(eq(leads.tenantId, ctx.tenant.id), eq(leads.contactId, ctx.contactId)),
-    orderBy: desc(leads.createdAt),
-  });
-
-  const [appt] = await db.insert(appointments).values({
-    tenantId: ctx.tenant.id,
-    contactId: ctx.contactId,
-    leadId: lead?.id,
-    locationId: ctx.location?.id,
-    service: String(input.service),
-    startsAt,
-    endsAt,
-    notes: input.notes ? String(input.notes) : null,
-    status: "confirmed",
-  }).returning();
+  const { appt } = booking;
 
   if (lead) {
     await db.update(leads).set({ status: "booked", updatedAt: new Date() }).where(eq(leads.id, lead.id));
