@@ -18,7 +18,7 @@ import { resolveFastPath, cleanContinuation } from "./fast-path";
 import { routeTurn } from "./router";
 import { outboundNote, type OutboundCall } from "./outbound";
 import { stripStageDirections, SPOKEN_TIME, spokenTimes } from "@/server/voice/delivery";
-import { FAULT, slotOffered, schedulingInPlay as inPlay, openSlotsNote } from "./scheduling";
+import { FAULT, slotOffered, schedulingInPlay as inPlay, namedDay, openSlotsNote } from "./scheduling";
 
 /**
  * Low-latency agent turn for spoken channels.
@@ -208,6 +208,14 @@ function choseATime(ordered: { direction: string; body: string }[]): boolean {
 
 /** The caller can't talk now: the only time a callback is offered on a call the agent placed. */
 const BUSY = /\b(?:busy|bad time|not (?:a good time|now|right now)|call (?:me )?(?:back|later)|later|driving|at work|in a meeting|can'?t talk)\b/i;
+
+const ASKS_CALLBACK = /\b(?:call|ring|phone) (?:me|us)\b|\bcall ?back\b|\b(?:someone|somebody|colleague|team|manager|technician)\b.*\b(?:call|ring|phone)\b/i;
+
+/** The reply ends by asking whether they want a callback, in the model's own words. "… or …?" is a choice, so a yes to it settles nothing. */
+export function offersCallback(reply: string): boolean {
+  const last = reply.trim().split(/(?<=[.!?])\s+/).at(-1) ?? "";
+  return last.endsWith("?") && !/\bor\b/i.test(last) && /\b(?:call|ring|phone) you back\b|\bcall ?back\b|\bgive you a (?:call|ring)\b/i.test(last);
+}
 
 /** The preloaded slots cover the next few days at most. */
 const NAMES_A_DAY = /\b(?:today|tomorrow|tonight|weekend|weeks?|months?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|june|july|august|september|october|november|december)\b|\d/i;
@@ -717,12 +725,20 @@ export async function* runVoiceTurn(opts: {
    */
   const toolRecords: ToolCallRecord[] = [];
   if (schedulingInPlay && activeTools.some((t) => t.name === "check_availability")) {
-    const slots = await openSlotsNote(ctx);
+    // "Saturday?", then "nine works": the day still stands until another is named.
+    const tz = location?.timezone ?? tenant.timezone;
+    const day = NAMES_A_DAY.test(latestText.replace(/\d+/g, "")) ? namedDay(latestText, tz)
+      : ordered.filter((m) => m.direction === "inbound").slice(-3, -1).reverse().map((m) => namedDay(m.body, tz)).find(Boolean) ?? null;
+    const slots = await openSlotsNote(ctx, day);
     if (slots) {
       toolRecords.push(slots.record);
       // The model asked for the same list again, a second generation of silence.
-      // Only a caller naming a day may need dates beyond it.
-      if (!NAMES_A_DAY.test(latestText)) activeTools = activeTools.filter((t) => t.name !== "check_availability");
+      // Only a caller naming a day we couldn't work out may need dates beyond it.
+      if (day || !NAMES_A_DAY.test(latestText)) activeTools = activeTools.filter((t) => t.name !== "check_availability");
+      // With real times in hand, the 3B still met "my furnace won't start" with a
+      // callback offer, after a second generation of silence.
+      const open = (slots.record.output as { slots?: unknown[] }).slots?.length;
+      if (open && !BUSY.test(latestText) && !ASKS_CALLBACK.test(latestText)) activeTools = activeTools.filter((t) => t.name !== "offer_callback");
       yield { type: "tool", name: "check_availability", ok: true, ms: slots.record.ms };
       notes.push(slots.note);
     }
@@ -985,7 +1001,7 @@ export async function* runVoiceTurn(opts: {
       meta: {
         ...(verdict.allow ? {} : { holdReason: verdict.holdReason, alreadySpoken: true }),
         // Lets the next turn recognise a yes as accepting the callback.
-        ...(toolRecords.some((t) => t.name === "offer_callback") ? { callbackOffered: true } : {}),
+        ...(toolRecords.some((t) => t.name === "offer_callback") || offersCallback(storedText) ? { callbackOffered: true } : {}),
       },
     });
   }
