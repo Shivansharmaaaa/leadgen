@@ -1,14 +1,18 @@
 import Link from "next/link";
 import type { Advice } from "@/server/audience/learn";
-import { buildPlan, campaignBrief, money, STOP_MULTIPLE, testName, type Brief, type Plan, type Test } from "@/server/audience/plan";
+import { buildPlan, campaignBrief, money, STOP_MULTIPLE, testName, testTitle, type Brief, type Plan, type Test } from "@/server/audience/plan";
 import { KINDS } from "@/server/audience/playbook";
 import { FORMATS, recommendedAdConsent, SEEDS } from "@/server/audience/seeds";
-import { CSV_HEADER, getAdvice, getBrief, getResults } from "@/server/audience/store";
+import { getOwnJobs, MIN_GROUP, SITUATIONS, type OwnJobs } from "@/server/audience/own";
+import { CSV_HEADER, getAdvice, getBrief, loadResults } from "@/server/audience/store";
 import { canSuggest } from "@/server/audience/suggest";
 import { getTenant } from "@/server/settings";
 import { BriefForm, CopyBrief, ListForms, ResultForms, Suggestions } from "./forms";
 
 export const dynamic = "force-dynamic";
+
+/** By three weeks nearly all sales from an advert have usually come in. */
+const LATE = 21 * 86400_000;
 
 const options = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 
@@ -21,8 +25,13 @@ export default async function AudiencePage() {
   const currency = tenant.settings?.currency ?? "USD";
   const businessName = tenant.settings?.businessName ?? tenant.name;
   const brief = await getBrief(tenant.id);
-  const plan = brief && buildPlan(brief);
-  const results = await getResults(tenant.id);
+  const own = brief && await getOwnJobs(tenant.id, brief);
+  const plan = brief && buildPlan(brief, own?.evidence);
+  const { current, other } = await loadResults(tenant.id, brief);
+  const results = plan ? current.filter((r) => plan.queue.some((t) => t.id === r.arm)) : [];
+  const now = Date.now();
+  // Entered before late sales could have come in, and old enough that they now have.
+  const stale = results.filter((r) => r.entered - Date.parse(r.end) < LATE && now - Date.parse(r.end) >= LATE).length;
   const advice = brief && plan && await getAdvice(tenant.id, brief, plan, results);
 
   return (
@@ -34,14 +43,12 @@ export default async function AudiencePage() {
       </p>
 
       {brief && plan && advice
-        ? <Planned brief={brief} plan={plan} advice={advice} currency={currency} older={results.filter((r) => !plan.queue.some((t) => t.id === r.arm)).length} />
+        ? <Planned brief={brief} plan={plan} advice={advice} currency={currency} own={own} stale={stale} older={other + current.length - results.length} />
         : <Section title="Next step"><Card>Fill in the brief below. It takes about two minutes.</Card></Section>}
 
       <Section title="Your brief">
         <Card>
-          {brief
-            ? <details><summary style={{ cursor: "pointer" }}>{brief.sells}: change the brief</summary><div style={{ marginTop: 14 }}><BriefForm brief={brief} kinds={options(KINDS)} currency={currency} /></div></details>
-            : <BriefForm brief={null} kinds={options(KINDS)} currency={currency} />}
+          <BriefForm brief={brief} kinds={options(KINDS)} currency={currency} />
         </Card>
       </Section>
 
@@ -59,48 +66,66 @@ export default async function AudiencePage() {
 
 function nextStep(advice: Advice, plan: Plan, brief: Brief, find: (arm: string) => Test, currency: string): [string, string] {
   const spend = money(advice.total, currency);
+  if (advice.status !== "untested" && !brief.monthlyBudget) {
+    return ["No ad budget set", "Your results are kept below. Set a monthly budget in the brief to see how to split it."];
+  }
+  const live = advice.rows.filter((r) => r.spend && !r.paused), stopped = advice.rows.filter((r) => r.paused).length;
   switch (advice.status) {
     case "untested":
       return plan.first.tests.length
         ? [`Run ${plan.first.tests.length === 1 ? "one test" : `${plan.first.tests.length} tests`}, ${money(plan.first.total, currency)} in all`,
-          `Copy a campaign brief below into the ad platform. ${plan.first.months > 1 ? `At your budget this takes about ${plan.first.months} months. ` : ""}Then add the results here.`]
-        : ["Start with the free channels", "Set a monthly budget in the brief when you want to test adverts."];
+          `Copy a campaign brief below into the ad platform. ${plan.first.months > 1 ? `At ${money(brief.monthlyBudget, currency)} a month this takes about ${plan.first.months} months. ` : ""}Then add the results here.`]
+        : ["Start with the free channels", "Look under Who may buy for the ones marked free. Set a monthly budget in the brief when you want to test adverts."];
     case "not_enough":
-      return ["Not enough data yet", `There are too few sales to compare tests. Keep the split even, at ${spend} in all for the next month, and add results as they come in.`];
+      return ["Keep testing: too few sales to compare yet", `Spend ${spend} next month on the tests below. That is only what the tests still need. Then add the results.`];
+    case "waiting":
+      return ["Hold spending and wait for late sales",
+        "These tests have spent their test money without a sale, but some sales arrive weeks later. Three weeks after the last advert ran, enter the same dates again with the latest numbers, even if nothing changed."];
+    case "next_ideas":
+      return [`Stop ${stopped === 1 ? "that test" : "those tests"} and try the next idea`,
+        `${stopped === 1 ? "It has" : "They have"} spent enough to show ${stopped === 1 ? "it isn't" : "they aren't"} paying. ` +
+        (stopped >= 3 ? `${stopped} ideas have now failed, so check the price, the page and how quickly enquiries are answered before spending more. ` : "") +
+        `If you go on, spend ${spend} on what is below.`];
     case "all_stopped":
       return ["Stop and rethink", "Every test has spent enough to show it isn't paying for itself. Don't spend more on these. Look again at the price, the page or the offer, then update the brief."];
     default: {
       const t = find(advice.leader!), row = advice.rows.find((r) => r.arm === advice.leader)!;
-      const pays = row.pProfit >= 0.5;
+      const pays = row.pProfit >= 0.5, clear = advice.status === "clear", name = `“${testTitle(t)}”`;
       return [
-        !pays ? "Nothing is paying for itself yet" : advice.status === "clear" ? `Put most of the budget into “${t.angle.hook}”` : `“${t.angle.hook}” is ahead, but it isn't certain`,
-        pays ? `It runs on ${t.channel.name}. Spend ${spend} next month, split as below. A small share stays on the others in case they improve.`
+        !pays ? "Nothing is paying for itself yet"
+          : live.length === 1 ? (clear ? `${name} is paying for itself` : `${name} looks like paying for itself, but it isn't certain`)
+          : clear ? `Put most of the budget into ${name}` : `${name} is ahead, but it isn't certain`,
+        pays ? `${t.channel.noCopy ? "" : `It runs on ${t.channel.name}. `}Spend ${spend} next month${advice.rows.filter((r) => r.budget > 0).length > 1 ? ", split as below. A share goes to the others, in case one turns out better." : "."}`
           : `The best test so far probably costs more than it earns. Hold spending to ${spend} next month while you finish testing.`,
       ];
     }
   }
 }
 
-function Planned({ brief, plan, advice, currency, older }: { brief: Brief; plan: Plan; advice: Advice; currency: string; older: number }) {
+function Planned({ brief, plan, advice, currency, own, stale, older }: { brief: Brief; plan: Plan; advice: Advice; currency: string; own: OwnJobs | null; stale: number; older: number }) {
   const find = (arm: string) => plan.queue.find((t) => t.id === arm)!;
   const [title, detail] = nextStep(advice, plan, brief, find, currency);
   const running = advice.status === "untested"
     ? plan.first.tests.map((test) => ({ test, budget: plan.perTest }))
-    : advice.rows.filter((r) => !r.paused).map((r) => ({ test: find(r.arm), budget: r.budget }));
+    : advice.rows.filter((r) => r.budget > 0).map((r) => ({ test: find(r.arm), budget: r.budget }));
   const channels = [...new Set(running.map((r) => r.test.channelId))];
   const tested = advice.rows.filter((r) => r.spend > 0);
+  const sales = brief.kind === "local_service" ? "Jobs won" : "Sales";
+  const listed = [...running.map((r) => r.test), ...plan.queue.filter((t) => !running.some((r) => r.test.id === t.id))];
   const today = new Date().toISOString().slice(0, 10);
 
   return (
     <>
       <Section title="Next step">
         <Card accent>
-          <div style={{ fontSize: 20, fontWeight: 600 }}>{title}</div>
+          <h3 id="next-step" tabIndex={-1} style={{ fontSize: 20, fontWeight: 600, margin: 0, outline: "none", scrollMarginTop: 80 }}>{title}</h3>
           <p style={{ margin: "6px 0 0", color: "var(--muted)", fontSize: 14 }}>{detail}</p>
         </Card>
         {plan.cautions.map((c) => <Warn key={c.category}>Special rules for {c.category}: {c.rule}</Warn>)}
-        {plan.notes.map((n) => <p key={n} style={small}>{n}</p>)}
+        {(advice.status === "untested" || advice.status === "not_enough") && plan.notes.map((n) => <p key={n} style={small}>{n}</p>)}
       </Section>
+
+      {brief.kind !== "online_store" && <Own own={own} brief={brief} currency={currency} />}
 
       {running.length > 0 && (
         <Section title={advice.status === "untested" ? "First test" : "Next month"}
@@ -109,9 +134,9 @@ function Planned({ brief, plan, advice, currency, older }: { brief: Brief; plan:
             {running.map(({ test: t, budget }) => (
               <Card key={t.id}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-                  <strong>{t.angle.hook}</strong><span style={{ whiteSpace: "nowrap", color: "var(--accent)", fontWeight: 600 }}>{money(budget, currency)}</span>
+                  <strong>{testTitle(t)}</strong><span style={{ whiteSpace: "nowrap", color: "var(--accent)", fontWeight: 600 }}>{money(budget, currency)}</span>
                 </div>
-                <p style={small}>{t.segment.name} · {t.channel.name}</p>
+                <p style={small}>{under(t)}</p>
               </Card>
             ))}
           </div>
@@ -125,7 +150,7 @@ function Planned({ brief, plan, advice, currency, older }: { brief: Brief; plan:
         </Section>
       )}
 
-      {running.length > 0 && (
+      {(running.length > 0 || tested.length > 0) && (
         <Section title="Results" hint="Count sales from your own orders or bookings where you can: ad platforms tend to claim sales that would have happened anyway. Wait for late sales before judging a test.">
           {tested.length > 0 && (
             <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
@@ -133,20 +158,21 @@ function Planned({ brief, plan, advice, currency, older }: { brief: Brief; plan:
                 const t = find(r.arm);
                 return (
                   <Card key={r.arm}>
-                    <strong>{t.angle.hook}</strong> <span style={{ fontSize: 13, color: r.paused ? "var(--danger)" : "var(--muted)" }}>{r.paused ? "Stop this one" : `${Math.round(r.pProfit * 100)}% chance it pays for itself`}</span>
-                    <p style={small}>{t.segment.name} · {t.channel.name}</p>
+                    <strong>{testTitle(t)}</strong> <span style={{ fontSize: 13, color: r.paused ? "var(--danger)" : "var(--muted)" }}>{r.paused ? "Stop this one" : r.waiting ? "Waiting for late sales" : `${Math.round(r.pProfit * 100)}% chance it pays for itself`}</span>
+                    <p style={small}>{under(t)}</p>
                     <p style={{ margin: "8px 0 0", fontSize: 14 }}>
-                      Spent {money(r.spend, currency)} · {r.clicks} clicks · {r.leads} enquiries · <strong>{r.sales} sales</strong> · {r.profit < 0 ? "lost" : "made"} about {money(Math.abs(r.profit), currency)} after ads
+                      Spent {money(r.spend, currency)} · {r.clicks} click{r.clicks === 1 ? "" : "s"} · {r.leads} enquir{r.leads === 1 ? "y" : "ies"} · <strong>{r.sales} {sales.toLowerCase()}</strong> · {r.profit < 0 ? "lost" : "made"} about {money(Math.abs(r.profit), currency)} after ads{brief.orders > 1 ? ", counting expected repeat orders" : ""}
                     </p>
                   </Card>
                 );
               })}
             </div>
           )}
-          {older > 0 && <p style={small}>{older} earlier result{older === 1 ? " belongs" : "s belong"} to a different brief and {older === 1 ? "isn't" : "aren't"} counted.</p>}
+          {older > 0 && <p style={small}>{older} earlier result{older === 1 ? " belongs" : "s belong"} to something else you sold and {older === 1 ? "isn't" : "aren't"} counted. Put the old words back under What you sell to see {older === 1 ? "it" : "them"}.</p>}
+          {stale > 0 && <p role="note" style={{ ...small, color: "var(--warn)" }}>{stale} result{stale === 1 ? " was" : "s were"} entered soon after the adverts ran. Enter the same dates again with the latest numbers, so late sales count.</p>}
           <Card>
-            <ResultForms currency={currency} today={today} csvHeader={CSV_HEADER} example={`${running[0].test.id},2026-12-01,2026-12-14,${plan.perTest},120,8,4,${Math.round(brief.price * 4)}`}
-              tests={[...running.map((r) => r.test), ...plan.queue.filter((t) => !running.some((r) => r.test.id === t.id))].map((t) => ({ value: t.id, label: testName(t) }))} />
+            <ResultForms currency={currency} today={today} csvHeader={CSV_HEADER} sales={sales} example={`${listed[0].id},2026-12-01,2026-12-14,${plan.perTest},120,8,4,${Math.round(brief.price * 4)}`}
+              tests={listed.map((t) => ({ value: t.id, label: testName(t) }))} />
             <p style={small}>Entering the same test and dates again replaces them. Zeros remove them.</p>
           </Card>
         </Section>
@@ -156,7 +182,7 @@ function Planned({ brief, plan, advice, currency, older }: { brief: Brief; plan:
         <div style={{ display: "grid", gap: 10 }}>
           {plan.segments.map((s) => (
             <details key={s.id} style={{ ...card }}>
-              <summary style={{ cursor: "pointer" }}><strong>{s.name}</strong> <span style={{ color: "var(--muted)", fontSize: 14 }}>{s.situation}</span></summary>
+              <summary style={{ cursor: "pointer" }}><strong>{s.name}</strong> <span style={{ color: "var(--muted)", fontSize: 14 }}>{s.situation}{s.plays.every((p) => !p.channel.paid) ? " Free to reach." : ""}</span></summary>
               <dl style={{ fontSize: 14, margin: "12px 0 0", display: "grid", gap: 10 }}>
                 <Fact name="What sets it off">{s.trigger}</Fact>
                 <Fact name="What holds them back">{s.objections.join(" · ")}</Fact>
@@ -180,6 +206,40 @@ function Planned({ brief, plan, advice, currency, older }: { brief: Brief; plan:
         <p style={small}>Playbook {plan.version}. Codes like [R2] point to sections of docs/AUDIENCE_RESEARCH.md. A test stops at {STOP_MULTIPLE} times what a customer is worth.</p>
       </Section>
     </>
+  );
+}
+
+const under = (t: Test) => (t.channel.noCopy ? "Google writes the advert and you pay per lead" : `${t.segment.name} · ${t.channel.name}`);
+
+/** What the business's own jobs say, or how close it is to having enough to say. */
+function Own({ own, brief, currency }: { own: OwnJobs | null; brief: Brief; currency: string }) {
+  if (!own) {
+    return (
+      <Section title="Your own jobs">
+        <p style={{ ...small, margin: 0 }}>Once {MIN_GROUP} customers have a completed job in Leadgen, this shows who really buys and the plan starts from that. Mark finished jobs as done on the dashboard.</p>
+      </Section>
+    );
+  }
+  const pct = (n: number) => `${Math.round(n * 100)}%`;
+  const jobs = (n: number) => `${n} job${n === 1 ? "" : "s"}`;
+  const usually = (v: number | null) => (v ? `, usually about ${money(v, currency)}` : "");
+  const far = own.typicalValue && Math.abs(Math.log(own.typicalValue / brief.price)) > Math.log(1.25);
+  return (
+    <Section title="Your own jobs" hint={`From ${own.enquiries} enquir${own.enquiries === 1 ? "y" : "ies"} and ${own.completed} completed jobs in the past year. Groups of fewer than ${MIN_GROUP} customers are left out. Values are Leadgen's estimates, not invoices.`}>
+      <Card>
+        <dl style={{ fontSize: 14, margin: 0, display: "grid", gap: 12 }}>
+          {own.situations.length > 0 && <Fact name="Why they bought">{own.situations.map((s) => <Line key={s.id}>{SITUATIONS[s.id]}: {jobs(s.jobs)}{usually(s.value)}</Line>)}</Fact>}
+          {own.services.length > 0 && <Fact name="What they bought">{own.services.map((s) => <Line key={s.name}>{s.name}: {jobs(s.jobs)}{usually(s.value)}</Line>)}</Fact>}
+          {own.servicesHidden && <Fact name="What they bought">Not shown, because it could reveal something private about your customers.</Fact>}
+          {own.sources.length > 0 && <Fact name="Where they came from">{own.sources.map((s) => (
+            <Line key={s.id}>{s.name}: {jobs(s.jobs)} from {s.enquiries} enquiries{s.costPerJob ? `, about ${money(s.costPerJob, currency)} a job at your current monthly spend` : ""}</Line>))}</Fact>}
+          {own.outsideHours !== null && <Fact name="When they got in touch">{pct(own.outsideHours)} of the jobs began with an enquiry outside your opening hours.{own.outsideHours >= 0.25 ? " Run adverts then too, if you can take the work." : ""}</Fact>}
+          {own.repeat !== null && <Fact name="Who came back">{own.repeat} customers had more than one job. Asking past customers who agreed to hear from you costs nothing.</Fact>}
+          {own.closeRate !== null && own.enquiryWorth !== null && <Fact name="What an enquiry is worth">About {pct(own.closeRate)} become completed jobs, so paying more than {money(own.enquiryWorth, currency)} for one loses money.</Fact>}
+        </dl>
+      </Card>
+      {far && <p style={{ ...small, color: "var(--warn)" }}>Your completed jobs are usually about {money(own.typicalValue!, currency)}, but the brief says {money(brief.price, currency)}. Every budget below depends on this, so check it. If the plan is for one kind of job, name that job under What you sell.</p>}
+    </Section>
   );
 }
 
@@ -208,4 +268,8 @@ function Warn({ children }: { children: React.ReactNode }) {
 
 function Fact({ name, children }: { name: string; children: React.ReactNode }) {
   return <div><dt style={{ color: "var(--muted)", fontSize: 12 }}>{name}</dt><dd style={{ margin: 0 }}>{children}</dd></div>;
+}
+
+function Line({ children }: { children: React.ReactNode }) {
+  return <span style={{ display: "block" }}>{children}</span>;
 }
