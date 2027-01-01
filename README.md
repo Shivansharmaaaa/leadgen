@@ -44,7 +44,8 @@ ollama pull llama3.1
 
 npm install
 cp .env.example .env
-npm run db:push
+docker exec leadgen-pg psql -U leadgen -d leadgen -c 'CREATE EXTENSION IF NOT EXISTS vector'
+npm run db:push   # should end with "Changes applied"; it exits 0 even when it fails
 npm run seed
 npm run smoke
 ```

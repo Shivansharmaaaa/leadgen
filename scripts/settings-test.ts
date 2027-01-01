@@ -40,6 +40,29 @@ async function main() {
     await updateBusiness(tenant.id, { asrContext: "" });
     check("blank speech hints are removed, not stored empty", (await settings()).asrContext === undefined);
 
+    console.log("\nSaved at the same moment");
+    // Each pair used to read the same old settings, and the later write dropped the earlier one.
+    let lost = 0;
+    for (let i = 0; i < 10; i++) {
+      await Promise.all([
+        updateBusiness(tenant.id, { agentName: `Agent ${i}` }),
+        setSourceSpend(tenant.id, { google_lsa: String(i + 1) }),
+      ]);
+      const s = await settings();
+      if (s.agentName !== `Agent ${i}` || s.sourceSpend?.google_lsa !== i + 1) lost++;
+    }
+    check("two different settings are both kept", lost === 0, lost ? `${lost} of 10 lost one` : "");
+    const hooks = ["https://example.com/a", "https://example.com/b"];
+    const added = await Promise.all(hooks.map((url) => addWebhook(tenant.id, url, [])));
+    const urls = async () => ((await settings()).webhooks ?? []).map((w) => w.url).sort().join();
+    check("two CRM endpoints are both kept", added.every((r) => r.ok) && (await urls()) === hooks.join(), await urls());
+    const twice = await Promise.all([1, 2].map(() => addWebhook(tenant.id, "https://example.com/c", [])));
+    check("the same endpoint added twice is saved once", twice.filter((r) => r.ok).length === 1);
+    await Promise.all([...hooks, "https://example.com/c"].map((url) => removeWebhook(tenant.id, url)));
+    check("endpoints removed together are all gone", (await urls()) === "", await urls());
+    await updateBusiness(tenant.id, { agentName: "Sam" });
+    await setSourceSpend(tenant.id, {});
+
     console.log("\nTeam");
     check("adds a person, normalising the phone", (await upsertStaff(tenant.id, { name: "Dana", email: "Dana@Example.com", phone: "(617) 555-0101", onCall: true })).ok);
     const dana = await db.query.staff.findFirst({ where: eq(staff.tenantId, tenant.id) });
