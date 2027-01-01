@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
 import { db, staff } from "@/server/db";
 import { getTenant } from "@/server/settings";
+import { calendarStatus } from "@/server/integrations/calendar-sync";
+import { googleConfig } from "@/server/integrations/google";
 import { overdueJobs } from "@/server/queries/health";
 
 /**
@@ -29,6 +31,8 @@ async function main() {
     "Needed for email replies, email reminders and the morning summary.");
   add(env("EMAIL_INBOUND_TOKEN") ? true : "warn", "Email in (EMAIL_INBOUND_TOKEN)",
     "Point your provider's inbound parse at /api/webhooks/email?token=<EMAIL_INBOUND_TOKEN>.");
+  add(googleConfig() ? true : "warn", "Google Calendar (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_ENCRYPTION_KEY)",
+    "Optional: lets owners connect their calendar at /settings. TOKEN_ENCRYPTION_KEY needs 32 characters or more. Steps are in the README.");
   add(env("APP_URL") ? true : "warn", "Links in alerts and the summary (APP_URL)", "Set APP_URL to where the app is reachable.");
 
   const tenant = await getTenant();
@@ -47,6 +51,9 @@ async function main() {
     add(s.intakeKey ? true : "warn", "Lead intake (POST /api/leads)", "Create a key at /settings → Lead intake.");
     add(s.webchatOrigins?.length ? true : "warn", "Website chat allowed on your site",
       "List your site at /settings → Website chat.");
+    const calendar = await calendarStatus(tenant.id);
+    if (calendar.state === "reconnect") add(false, "Google Calendar has lost access", "Reconnect it at /settings → Google Calendar.");
+    else if (calendar.problem) add("warn", "Google Calendar", calendar.problem);
     add(s.webhooks?.length ? true : "warn", "CRM / Zapier webhooks", "Optional: add one at /settings → Send to your CRM.");
   }
 

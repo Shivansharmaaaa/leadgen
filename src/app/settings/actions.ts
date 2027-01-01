@@ -1,12 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { requireOwner } from "@/server/auth/owner";
 import {
   addWebhook, disableIntake, getTenant, removeStaff, removeWebhook, rotateCalendarToken, rotateIntakeKey, setSourceSpend, setWebchatOrigins,
   updateBusiness, upsertStaff,
 } from "@/server/settings";
 import { loadPrices, reviewPrices, savePrices, type PriceEdit, type PriceFailure, type PriceList } from "@/server/features/prices";
+
+import { CONNECT_COOKIE, connectCookieOptions, googleConfig } from "@/server/integrations/google";
+import { disconnectGoogle, startGoogleConnect } from "@/server/integrations/calendar-sync";
 
 /** What a form shows after submitting: an error, or something to copy once. */
 export type ActionState = { error?: string; saved?: string; reveal?: string } | undefined;
@@ -95,6 +100,21 @@ export async function newCalendarLink(_: ActionState): Promise<ActionState> {
   const t = await tenantOrThrow();
   await rotateCalendarToken(t.id);
   return done("New calendar link created. Any old subscription stops updating.");
+}
+
+export async function connectGoogleCalendar(): Promise<void> {
+  const t = await tenantOrThrow();
+  const cfg = googleConfig();
+  const start = startGoogleConnect(t.id);
+  if (!cfg || !start) redirect("/settings?google=not_set_up#google-calendar");
+  (await cookies()).set(CONNECT_COOKIE, start.cookie, connectCookieOptions(cfg));
+  redirect(start.url);
+}
+
+export async function disconnectGoogleCalendar(): Promise<void> {
+  const t = await tenantOrThrow();
+  const { revoked } = await disconnectGoogle(t.id);
+  redirect(`/settings${revoked ? "" : "?google=still_allowed"}#google-calendar`);
 }
 
 /** What a save would change, without saving it. */

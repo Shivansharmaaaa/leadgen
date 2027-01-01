@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { getDashboard } from "@/server/queries/dashboard";
 import { currentTenantSlug } from "@/server/settings";
+import { calendarFlags, calendarStatus } from "@/server/integrations/calendar-sync";
+import { CalendarChanges } from "./CalendarChanges";
 import { CampaignButton } from "./CampaignButton";
 import { closeJob, markLead } from "./actions";
 
@@ -17,6 +19,7 @@ export default async function DashboardPage() {
   return (
     <main style={{ maxWidth: 1100, margin: "0 auto", padding: "40px 24px 100px" }}>
       <Header title={data.tenant.name} subtitle={`Last ${data.days} days`} />
+      <CalendarChanges flags={await calendarFlags(data.tenant.id)} status={await calendarStatus(data.tenant.id)} tz={data.tenant.timezone} />
       {data.overdue.count > 0 && (
         <div role="alert" style={{ padding: "12px 16px", marginBottom: 24, borderRadius: "var(--radius)",
                                    border: "1px solid var(--danger)", color: "var(--danger)", fontSize: 14 }}>
