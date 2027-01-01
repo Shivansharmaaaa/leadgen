@@ -6,13 +6,15 @@ import { STOP_MULTIPLE } from "./plan";
  * Sales are counted per unit of spend: sales ~ Poisson(rate x spend), with a
  * Gamma prior worth one sale at break-even cost, so an untried test starts as
  * "might just pay for itself". A test's share is how often it comes out most
- * profitable across random draws. Clicks and leads are shown to the owner but
+ * profitable across random draws. Sales that haven't had time to arrive shrink
+ * the spend they are judged against, so a recent test isn't marked down for
+ * being recent. Clicks and leads are shown to the owner but
  * never scored: an advert that draws clicks and no sales must not win.
  */
 
 export type Totals = { spend: number; clicks: number; leads: number; sales: number; revenue: number };
 export type Result = Totals & { arm: string; start: string; end: string };
-export type Status = "untested" | "not_enough" | "leaning" | "clear" | "all_stopped";
+export type Status = "untested" | "not_enough" | "waiting" | "next_ideas" | "leaning" | "clear" | "all_stopped";
 
 export type Row = Totals & {
   arm: string;
@@ -21,6 +23,8 @@ export type Row = Totals & {
   pProfit: number;
   pBest: number;
   paused: boolean;
+  /** Spent its test money with no sale, but late sales could still come. Spends nothing until they have had time. */
+  waiting: boolean;
   budget: number;
 };
 export type Advice = { status: Status; leader: string | null; rows: Row[]; total: number };
@@ -31,6 +35,8 @@ const EXPLORE = 0.1;
 const MIN_SALES = 5;
 /** Order values are averaged with this many typical orders, so one large sale can't carry a test. */
 const VALUE_PRIOR = 5;
+/** Never assume more than half the sales are still to come: that would turn a guess about delay into a winner. */
+const MIN_ARRIVED = 0.5;
 
 /** Small seeded generator: the same results must give the owner the same advice on every visit. */
 export function seeded(seed: number): () => number {
@@ -72,11 +78,12 @@ export function advise(opts: {
   /** What one new customer is worth before advertising. */
   worth: number;
   budget: number;
-  /** Share of eventual sales that should have arrived by now for spend on this result. */
+  /** Share of a result's eventual sales that had arrived when it was entered, 0 to 1. */
   arrived?: (r: Result) => number;
   random?: () => number;
 }): Advice {
   const { queue, slots, results, price, worth, budget, arrived = () => 1, random = seeded(20270101) } = opts;
+  const perTest = STOP_MULTIPLE * worth;
 
   const posterior = queue.map((arm) => {
     const mine = results.filter((r) => r.arm === arm);
@@ -84,44 +91,58 @@ export function advise(opts: {
     const t = { spend: sum((r) => r.spend), clicks: sum((r) => r.clicks), leads: sum((r) => r.leads), sales: sum((r) => r.sales), revenue: sum((r) => r.revenue) };
     // shortcut: order value enters as an average, not a distribution; model its spread if orders vary widely.
     const value = worth * ((VALUE_PRIOR * price + t.revenue) / ((VALUE_PRIOR + t.sales) * price));
-    const draws = Array.from({ length: DRAWS }, () => (gamma(1 + t.sales, random) / (worth + t.spend)) * value);
+    const judged = sum((r) => r.spend * Math.max(MIN_ARRIVED, arrived(r)));
+    const draws = Array.from({ length: DRAWS }, () => (gamma(1 + t.sales, random) / (worth + judged)) * value);
     const pProfit = draws.filter((d) => d > 1).length / DRAWS;
     // Judged only on spend old enough for its sales to have come in.
-    const paused = sum((r) => r.spend * arrived(r)) >= STOP_MULTIPLE * worth && pProfit < 0.05;
-    return { arm, t, draws, pProfit, paused, profit: t.revenue * (worth / price) - t.spend };
+    const paused = sum((r) => r.spend * arrived(r)) >= perTest && pProfit < 0.05;
+    return { arm, t, draws, pProfit, paused, waiting: !paused && !t.sales && t.spend >= perTest, profit: t.revenue * (worth / price) - t.spend };
   });
 
   const tried = posterior.filter((p) => p.t.spend > 0);
   const live = tried.filter((p) => !p.paused);
-  // A stopped test frees its place for the next idea in the queue.
-  const active = [...live, ...posterior.filter((p) => !p.t.spend).slice(0, Math.max(0, slots - live.length))];
+  const enough = tried.reduce((n, p) => n + p.t.sales, 0) >= MIN_SALES;
 
-  const wins = new Map<string, number>();
-  for (let i = 0; i < DRAWS && active.length; i++) {
-    const best = active.reduce((a, b) => (b.draws[i] > a.draws[i] ? b : a));
-    wins.set(best.arm, (wins.get(best.arm) ?? 0) + 1);
-  }
-  const pBest = (arm: string) => (wins.get(arm) ?? 0) / DRAWS;
-  const leader = live.length ? live.reduce((a, b) => (pBest(b.arm) > pBest(a.arm) ? b : a)) : null;
+  const compare = (among: typeof posterior) => {
+    const wins = new Map<string, number>();
+    for (let i = 0; i < DRAWS && among.length; i++) {
+      const best = among.reduce((a, b) => (b.draws[i] > a.draws[i] ? b : a));
+      wins.set(best.arm, (wins.get(best.arm) ?? 0) + 1);
+    }
+    const pBest = (arm: string) => (wins.get(arm) ?? 0) / DRAWS;
+    const leader = live.length ? live.reduce((a, b) => (pBest(b.arm) > pBest(a.arm) ? b : a)) : null;
+    return { pBest, leader, clear: enough && leader !== null && leader.t.sales >= MIN_SALES && pBest(leader.arm) >= 0.9 && leader.pProfit >= 0.9 };
+  };
 
-  const sales = tried.reduce((n, p) => n + p.t.sales, 0);
+  // A stopped test frees its place for the next idea in the queue. So does a full set of finished
+  // tests with no clear winner: otherwise a good idea further down the queue is never tried.
+  const finished = live.length > 0 && slots > 0 && live.every((p) => p.t.spend >= perTest) && !compare(live).clear;
+  const active = [...live, ...posterior.filter((p) => !p.t.spend).slice(0, Math.max(finished ? 1 : 0, slots - live.length))];
+  const { pBest, leader, clear } = compare(active);
+
+  const learned = leader !== null && enough;
+  // Until there is something to go on, a test gets only what it still needs to reach its verdict.
+  const need = active.map((p) => (p.waiting ? 0 : p.t.sales ? perTest : Math.max(0, perTest - p.t.spend)));
+  const needed = Math.ceil(need.reduce((a, b) => a + b, 0));
   const status: Status = !tried.length ? "untested"
     : !active.length ? "all_stopped"
-    : sales < MIN_SALES || tried.length < 2 || !leader ? "not_enough"
-    : pBest(leader.arm) >= 0.9 && leader.pProfit >= 0.9 ? "clear" : "leaning";
+    : !live.length ? "next_ideas"
+    : learned ? (clear ? "clear" : "leaning")
+    : needed ? "not_enough" : "waiting";
 
-  // The full budget is for something that looks like paying for itself; until then, only what the tests need.
-  const learned = status === "clear" || status === "leaning";
-  const testing = Math.min(budget, Math.ceil(STOP_MULTIPLE * worth) * active.length);
-  const total = Math.round(!active.length ? 0 : learned && leader!.pProfit >= 0.5 ? budget : testing);
-  const budgets = split(total, active.map((p) =>
-    learned ? (1 - EXPLORE) * pBest(p.arm) + EXPLORE / active.length : 1 / active.length));
+  // The full budget is for something that looks like paying for itself.
+  const pays = learned && leader.pProfit >= 0.5;
+  const total = Math.round(pays ? budget : Math.min(budget, needed));
+  const running = active.filter((p) => !p.waiting);
+  const shares = pays ? active.map((p) => (p.waiting ? 0 : (1 - EXPLORE) * pBest(p.arm) + EXPLORE / running.length)) : need;
+  const sumShares = shares.reduce((a, b) => a + b, 0);
+  const budgets = sumShares ? split(total, shares.map((s) => s / sumShares)) : shares;
 
   const shown = [...active, ...tried.filter((p) => p.paused)];
   return {
-    status, total, leader: learned ? leader!.arm : null,
+    status, total: sumShares ? total : 0, leader: learned ? leader.arm : null,
     rows: shown.map((p) => ({
-      arm: p.arm, ...p.t, profit: p.profit, pProfit: p.pProfit, pBest: pBest(p.arm), paused: p.paused,
+      arm: p.arm, ...p.t, profit: p.profit, pProfit: p.pProfit, pBest: pBest(p.arm), paused: p.paused, waiting: p.waiting,
       budget: p.paused ? 0 : budgets[active.indexOf(p)],
     })),
   };

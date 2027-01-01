@@ -8,7 +8,8 @@ import { getBrief, parseCsv, saveBrief, saveResults } from "@/server/audience/st
 import { canSuggest, suggestWording, type Ideas } from "@/server/audience/suggest";
 import { getTenant } from "@/server/settings";
 
-export type FormState = { error?: string; saved?: string } | undefined;
+/** What was typed comes back with an error, because React empties a form once its action has run. */
+export type FormState = { error?: string; saved?: string; values?: Record<string, string> } | undefined;
 export type BriefState = { errors?: BriefErrors; saved?: string; values?: Record<string, string> } | undefined;
 
 async function tenantOrThrow() {
@@ -26,7 +27,7 @@ export async function submitBrief(_: BriefState, form: FormData): Promise<BriefS
   const r = await saveBrief(t.id, values);
   if (!r.ok) return { errors: r.errors, values };
   revalidatePath("/audience");
-  return { saved: "Saved. Your plan is below.", values };
+  return { saved: "Saved. Your plan is ready above.", values };
 }
 
 async function store(rows: (price: number) => Record<string, string>[] | string): Promise<FormState> {
@@ -41,13 +42,15 @@ async function store(rows: (price: number) => Record<string, string>[] | string)
   return { saved: `Saved ${r.value} result${r.value === 1 ? "" : "s"}. The next step is updated.` };
 }
 
+const keep = (s: FormState, form: FormData): FormState => (s?.error ? { ...s, values: fields(form) } : s);
+
 export async function submitResult(_: FormState, form: FormData): Promise<FormState> {
-  return store(() => [fields(form)]);
+  return keep(await store(() => [fields(form)]), form);
 }
 
 export async function importResults(_: FormState, form: FormData): Promise<FormState> {
   const parsed = parseCsv(String(form.get("csv") ?? "").slice(0, 500_000));
-  return store(() => (parsed.ok ? parsed.rows : parsed.error));
+  return keep(await store(() => (parsed.ok ? parsed.rows : parsed.error)), form);
 }
 
 export async function submitConsent(_: FormState, form: FormData): Promise<FormState> {
@@ -57,7 +60,7 @@ export async function submitConsent(_: FormState, form: FormData): Promise<FormS
     people: String(form.get("people") ?? ""), granted, wording: String(form.get("wording") ?? ""),
     businessName: t.settings?.businessName ?? t.name, country: t.country,
   });
-  if (!r.ok) return { error: r.error };
+  if (!r.ok) return { error: r.error, values: fields(form) };
   const { matched, unknown } = r.value!;
   return { saved: `Recorded for ${matched} contact${matched === 1 ? "" : "s"}.${unknown ? ` ${unknown} not found in your contacts, so nothing was recorded for them.` : ""}` };
 }

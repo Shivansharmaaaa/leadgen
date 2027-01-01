@@ -10,11 +10,12 @@ import { advise, seeded, type Result } from "@/server/audience/learn";
 import { buildPlan, campaignBrief, cautionsFor, readBrief, sensitiveTrait, type Brief } from "@/server/audience/plan";
 import { CHANNELS, LISTENING, PLAYBOOK_VERSION } from "@/server/audience/playbook";
 import { sendToMetaCapi } from "@/server/features/conversions";
+import { getOwnJobs, situationOf } from "@/server/audience/own";
 import { exportAudience, recommendedAdConsent, recordAdConsent } from "@/server/audience/seeds";
-import { getAdvice, getBrief, getResults, parseCsv, saveBrief, saveResults } from "@/server/audience/store";
+import { arrivedShare, getAdvice, getBrief, getResults, loadResults, parseCsv, saveBrief, saveResults } from "@/server/audience/store";
 import { suggestWording } from "@/server/audience/suggest";
 import { isProtected } from "@/server/auth/session";
-import { channelAccounts, contacts, db, events, leads, tenants } from "@/server/db";
+import { appointments, channelAccounts, contacts, db, events, leads, tenants } from "@/server/db";
 import { eraseContact } from "@/server/features/erasure";
 import { testSlug } from "./test-tenant";
 
@@ -63,6 +64,35 @@ function simulate(rates: number[], clicksPerUnit: number[], learner: boolean, se
   return { sales, last };
 }
 
+/**
+ * A year of monthly budgets against known true returns (1 = breaks even). Each sale
+ * arrives an average of a week late, and the owner brings every month's figures up to date.
+ * Returns expected profit, so luck in the last month doesn't decide the comparison.
+ */
+function year(returns: number[], budget: number, learner: boolean, seed: number) {
+  const random = seeded(seed), worth = 100, price = 250, perTest = 300;
+  const poisson = (mean: number) => { let n = 0, p = Math.exp(-mean); for (let u = random(), c = p; u > c && n < 1000; c += p) p *= mean / ++n; return n; };
+  const queue = returns.map((_, i) => `t${i}`), slots = Math.max(1, Math.min(6, queue.length, Math.floor(budget / perTest)));
+  const runs: { arm: number; month: number; spend: number; sold: number[] }[] = [];
+  const by = (d: number) => (d < 0 ? 0 : 1 - Math.exp(-Math.floor(d) / 7));
+  for (let m = 0; m < 12; m++) {
+    const now = m * 30;
+    let plan = queue.map((_, i) => (i < slots ? Math.min(budget, learner ? slots * perTest : budget) / slots : 0));
+    if (learner && m) {
+      const a = advise({
+        queue, slots, price, worth, budget, random: seeded(seed * 31 + m),
+        results: runs.map((r) => { const n = r.sold.filter((d) => d <= now).length; return { arm: queue[r.arm], start: String(r.month * 30), end: "", spend: r.spend, clicks: 0, leads: 0, sales: n, revenue: n * price }; }),
+        arrived: (r) => Array.from({ length: 30 }, (_, d) => by(now - Number(r.start) - d)).reduce((x, y) => x + y, 0) / 30,
+      });
+      plan = queue.map((q) => a.rows.find((r) => r.arm === q)?.budget ?? 0);
+    }
+    plan.forEach((spend, arm) => {
+      if (spend) runs.push({ arm, month: m, spend, sold: Array.from({ length: poisson((spend / worth) * returns[arm]) }, () => now + random() * 30 - Math.log(1 - random()) * 7) });
+    });
+  }
+  return runs.reduce((n, r) => n + r.spend * (returns[r.arm] - 1), 0);
+}
+
 async function main() {
   console.log("\nA clothing brand and a plumber get different plans");
   const shirt = buildPlan(brief(CLOTHES)), pipe = buildPlan(brief(PLUMBER));
@@ -78,6 +108,21 @@ async function main() {
   check("no budget means no paid tests", buildPlan(brief({ ...CLOTHES, monthlyBudget: "" })).first.tests.length === 0);
   check("test codes are unique", new Set(shirt.queue.map((t) => t.id)).size === shirt.queue.length);
   const copy = campaignBrief(brief(CLOTHES), shirt, [{ test: shirt.first.tests[0], budget: 90 }]);
+  const urgent = buildPlan(brief({ ...PLUMBER, sells: "Emergency plumbing", monthlyBudget: "1700" }));
+  check("an emergency plumber tests urgent jobs first, in two places", urgent.first.tests.slice(0, 2).map((t) => t.id).join() === "urgent.google_search.now,urgent.google_local.now", urgent.first.tests.map((t) => t.id).join(", "));
+  const HEATING = { ...PLUMBER, sells: "Furnace replacement", price: "9500", marginPct: "30", monthlyBudget: "4000", whoBuys: "Homeowners whose furnace is 15 years old" };
+  const heat = buildPlan(brief(HEATING));
+  check("a firm selling replacements starts with planned jobs, not breakdowns", heat.queue[0].id === "planned.google_search.cost" && heat.queue[1].segment.id === "planned", heat.queue[0].id);
+  check("search words fit the trade, not just \"near me\"", urgent.queue[0].segment.words.includes("burst pipe repair") && heat.queue[0].segment.words.includes("furnace replacement cost"));
+  check("when one sale needs more than a month's budget, it says how to judge progress", heat.notes.some((n) => n.includes("cost of each booked visit")));
+  const text = campaignBrief(brief(HEATING), heat, [{ test: heat.queue[0], budget: 4000 }]);
+  check("a search brief has words to leave out, and no creator or film", /Leave out searches with: jobs/.test(text) && !/Creator|Show:/.test(text));
+  check("Google's own local adverts are one test, with nothing to write", pipe.queue.filter((t) => t.channelId === "google_local").length === 1
+    && !campaignBrief(brief(PLUMBER), pipe, [{ test: pipe.queue.find((t) => t.channelId === "google_local")!, budget: 540 }]).includes("Opening line"));
+  check("a search-only plan doesn't ask for videos", !tiny.notes.some((n) => n.includes("videos")));
+  const trip = buildPlan(brief({ ...CLOTHES, whoBuys: "Women packing for a summer trip" }));
+  check("a shop's description of its buyers decides what it tests first", trip.queue[0].segment.id === "occasion" && shirt.queue[0].segment.id === "replacing", trip.queue[0].id);
+  check("search words for a shop always carry the product", campaignBrief(brief(CLOTHES), shirt, [{ test: shirt.queue.find((t) => t.channelId === "google_search")!, budget: 90 }]).includes("“heavyweight cotton t-shirts and hoodies” together with"));
   check("the campaign brief carries the area, stop rule and test code", copy.includes("US and Canada") && copy.includes("$90") && copy.includes(shirt.first.tests[0].id));
   const doc = readFileSync("docs/AUDIENCE_RESEARCH.md", "utf8");
   check("every rule cites a section that exists", [...Object.values(CHANNELS), LISTENING].every((c) => doc.includes(`### ${c.source} `)));
@@ -86,14 +131,15 @@ async function main() {
   console.log("\nSensitive targeting is refused");
   for (const [text, trait] of [
     ["People with diabetes", "health"], ["Muslim women", "religion"], ["Black men in Atlanta", "ethnicity"], ["gay couples", "sexuality"],
-    ["people in debt", "finances"], ["teenagers who like skating", "under-18s"], ["girls 13-17", "under-18s"], ["16 year olds", "under-18s"],
+    ["people in debt", "finances"], ["teenagers who like skating", "under-18s"], ["girls 13-17", "under-18s"], ["16 year olds", "under-18s"], ["a house with 15 year olds", "under-18s"], ["15 year old girls", "under-18s"],
   ]) check(`"${text}"`, sensitiveTrait(text) === trait, String(sensitiveTrait(text)));
-  for (const text of ["People replacing black jeans", "Parents buying for their kids", "Women 25-40 who travel", "People tired of poor fit", "Buyers of size 10 to 14"]) {
+  for (const text of ["People replacing black jeans", "Parents buying for their kids", "Women 25-40 who travel", "People tired of poor fit", "Buyers of size 10 to 14", "Homeowners whose furnace is 15 years old", "people with a 12-year-old boiler"]) {
     check(`"${text}" is allowed`, sensitiveTrait(text) === null, String(sensitiveTrait(text)));
   }
   const refused = readBrief({ ...CLOTHES, whoBuys: "Christian teenagers" });
   check("the brief form refuses it with a reason", !refused.ok && Boolean(refused.errors.whoBuys));
   check("housing, jobs and credit are flagged", cautionsFor("Apartments and homes for rent")[0]?.category === "housing" && cautionsFor("Recruitment for warehouses")[0]?.category === "jobs" && cautionsFor("Car loans")[0]?.category === "credit and finance");
+  check("a product that reveals a trait bars customer lists; children's shoes don't", cautionsFor("Wigs for cancer patients")[0]?.noLists === true && !cautionsFor("Kids' shoes").length);
   check("t-shirts are not", cautionsFor(CLOTHES.sells).length === 0);
 
   console.log("\nAI wording is filtered, and never required");
@@ -131,6 +177,42 @@ async function main() {
   const freed = advise({ ...base, queue: ["a", "b", "c"], results: [r("a", 300, 90, 0), r("b", 300, 90, 15)] });
   check("a stopped test makes room for the next idea", freed.rows.some((x) => x.arm === "c" && x.budget > 0));
 
+  const held = advise({ ...base, results: [r("a", 90, 50, 0), r("b", 90, 50, 0)], arrived: () => 0.7 });
+  check("tests that have spent their money wait for late sales instead of spending more", held.status === "waiting" && held.total === 0 && held.rows.every((x) => x.waiting && !x.paused));
+  const partly = advise({ ...base, results: [r("a", 60, 50, 0), r("b", 90, 50, 1)] });
+  check("a test without sales gets only what its verdict still needs", partly.rows.find((x) => x.arm === "a")!.budget === 30, partly.rows.map((x) => `${x.arm} ${x.budget}`).join(", "));
+  const solo = { ...base, queue: ["a", "b"], slots: 1, budget: 90 };
+  const alone = advise({ ...solo, results: [r("a", 300, 90, 30)] });
+  check("one test at a time can still be found to pay", alone.status === "clear" && alone.rows.length === 1 && alone.total === 90, alone.status);
+  const unsure = advise({ ...solo, results: [r("a", 300, 90, 11)] });
+  check("one that only might pay lets the next idea in", unsure.rows.some((x) => x.arm === "b" && x.budget > 0), unsure.status);
+  const next = advise({ ...base, queue: ["a", "b", "c"], results: [r("a", 300, 90, 0), r("b", 300, 90, 0)] });
+  check("when the running tests fail but ideas are left, it moves on to those", next.status === "next_ideas" && next.total === 90 && next.rows.find((x) => x.arm === "c")!.budget === 90);
+  const recent = (share: number) => advise({ ...base, results: [r("a", 300, 90, 15), { ...r("b", 300, 90, 10), start: "2026-12-01" }], arrived: (x) => (x.start === "2026-12-01" ? share : 1) }).rows.find((x) => x.arm === "b")!.pBest;
+  check("a recent test isn't marked down for sales still to come", recent(0.6) > recent(1) + 0.1, `${recent(0.6).toFixed(2)} against ${recent(1).toFixed(2)}`);
+  let sane = true;
+  for (const extreme of [{ worth: 0.01, budget: 0 }, { worth: 0.01, budget: 1e7 }, { worth: 1e6, budget: 1 }]) {
+    for (const results of [[], [r("a", 0, 5, 0)], [r("a", 0, 0, 3)], [r("a", 1e7, 0, 0), r("b", 0.01, 1, 900)]]) {
+      const a = advise({ ...base, ...extreme, results, arrived: () => 0 });
+      const sum = a.rows.reduce((n, x) => n + x.budget, 0);
+      if (!a.rows.every((x) => [x.budget, x.pBest, x.pProfit, x.profit].every(Number.isFinite)) || sum !== a.total || sum > extreme.budget) { sane = false; console.log(JSON.stringify({ extreme, a })); }
+    }
+  }
+  check("zero spend, zero budget and huge figures give finite budgets that add up", sane);
+
+  console.log("\nA simulated year with late sales, where the best test is known");
+  for (const [name, returns, budget, least] of [
+    ["best test is among the first three", [0.5, 2, 1, 0.8, 1.2, 0.6], 900, 1],
+    ["best test is sixth in the queue", [0.5, 0.9, 1.1, 0.8, 0.6, 2.5, 0.7, 0.5], 900, 1],
+    ["budget for one test at a time", [1.2, 0.5, 2.5, 0.8, 0.6], 300, 1],
+    ["nothing pays", [0.4, 0.5, 0.3, 0.6, 0.5, 0.4], 900, 1],
+    ["everything is equal", [1.3, 1.3, 1.3, 1.3], 900, 0],
+  ] as const) {
+    let smart = 0, flat = 0;
+    for (let i = 1; i <= 25; i++) { smart += year([...returns], budget, true, i) / 25; flat += year([...returns], budget, false, i) / 25; }
+    check(least ? `${name}: beats an even split` : `${name}: no gain, and no harm`, least ? smart > flat + budget : Math.abs(smart - flat) < budget / 10, `profit ${Math.round(smart)} against ${Math.round(flat)}`);
+  }
+
   const slug = await testSlug("audience-test");
   const [one, two] = await db.insert(tenants).values(["a", "b"].map((x) => ({ name: "Plain Cotton", slug: `${slug}-${x}`, country: "US", settings: { businessName: "Plain Cotton" } }))).returning();
   try {
@@ -151,9 +233,52 @@ async function main() {
     ].map((x) => save([x])))).every((x) => !x.ok));
     check("one bad row saves none", !(await save([{ ...line, spend: "999" }, { ...line, test: "nope" }])).ok && !(await getResults(one.id)).some((x) => x.spend === 999));
     check("another business sees no results", (await getResults(two.id)).length === 0);
-    const advice = await getAdvice(one.id, brief(CLOTHES), shirt, await getResults(one.id), Date.parse("2027-01-01"));
+    const advice = await getAdvice(one.id, brief(CLOTHES), shirt, await getResults(one.id));
     check("the advice reads the saved results", advice.rows.find((x) => x.arm === u)?.sales === 8, advice.status);
     check("zeros take an entry out", (await save([{ ...line, spend: "0", sales: "0" }])).ok && !(await getResults(one.id)).some((x) => x.arm === t));
+
+    check("a result entered the day its adverts ended counts as part-arrived, and later as complete", (() => {
+      const flat = { cdf: Array.from({ length: 121 }, (_, d) => Math.min(1, d / 10)), medianDays: 5, p90Days: 9, sampleSize: 99 };
+      const row = (entered: string) => arrivedShare({ ...r("x", 1, 1, 1), start: "2026-11-01", end: "2026-11-10", entered: Date.parse(entered) }, flat);
+      return Math.abs(row("2026-11-10T20:00:00Z") - 0.45) < 0.01 && row("2026-12-01") === 1;
+    })());
+    await saveBrief(one.id, { ...CLOTHES, sells: "Leather belts" });
+    const belts = await loadResults(one.id, await getBrief(one.id));
+    check("results for t-shirts don't steer a plan for belts", belts.current.length === 0 && belts.other === 1);
+    await saveBrief(one.id, { ...CLOTHES, sells: "heavyweight cotton T-shirts, and hoodies!", price: "65" });
+    await saveBrief(one.id, { ...CLOTHES, price: "65" });
+    check("changing the price keeps them", (await getResults(one.id, await getBrief(one.id))).length === 1);
+
+    console.log("\nThe business's own jobs inform the plan");
+    const now = new Date("2027-01-01T12:00:00Z"), days = (n: number) => new Date(now.getTime() - n * 86400_000);
+    const job = async (tenantId: string, n: number, service: string, value: number | null, source: string, urgency: string | null, status: "won" | "lost" = "won", from = 0) => {
+      const c = await db.insert(contacts).values(Array.from({ length: n }, (_, i) => ({ tenantId, displayName: `Own ${service} ${from + i}` }))).returning();
+      await db.insert(leads).values(c.map((x, i) => ({ tenantId, contactId: x.id, status, service, source, urgency, sourceChannel: "voice" as const, estimatedValue: value === null ? null : String(value + i), createdAt: days(40 + i) })));
+      return c;
+    };
+    const work = brief({ ...PLUMBER, sells: "Heating and cooling" });
+    await job(two.id, 4, "AC repair", 300, "facebook_lead_ad", "emergency");
+    check("four customers are too few to say anything", (await getOwnJobs(two.id, work, now)) === null);
+    const sixth = await job(two.id, 8, "AC repair", 300, "facebook_lead_ad", "emergency", "won", 4);
+    await job(two.id, 6, "Furnace replacement", 9000, "google_lsa", "this_month");
+    await job(two.id, 3, "Duct cleaning", 200, "thumbtack", null);
+    await job(two.id, 19, "AC repair", 300, "facebook_lead_ad", "emergency", "lost");
+    await job(one.id, 9, "Boiler swap", 7000, "website", null);
+    await db.insert(appointments).values(Array.from({ length: 3 }, () => ({ tenantId: two.id, contactId: sixth[0].id, service: "Secret visit", status: "completed" as const, startsAt: days(20), endsAt: days(20) })));
+    await db.update(tenants).set({ settings: { ...two.settings, sourceSpend: { facebook_lead_ad: 9000, google_lsa: 600 } } }).where(eq(tenants.id, two.id));
+    const own = (await getOwnJobs(two.id, work, now))!;
+    check("repairs are more common, but replacements are worth more, so they lead", own.situations.map((s) => `${s.id} ${s.jobs}`).join() === "urgent 12,planned 6" && own.evidence.segments.join() === "planned,urgent", JSON.stringify(own.situations));
+    check("a group of three customers is never shown, nor one customer's three visits", !/Duct|Thumbtack|Secret/i.test(JSON.stringify(own)), JSON.stringify(own.services));
+    check("another business's jobs never appear", !JSON.stringify(own).includes("Boiler") && own.completed === 24, `${own.completed} jobs`);
+    check("no name or id is in the result", !/Own |[0-9a-f]{8}-[0-9a-f]{4}/.test(JSON.stringify(own)));
+    check("the share of enquiries that become jobs is right", Math.abs(own.closeRate! - 21 / 40) < 1e-9, String(own.closeRate));
+    check("a source that costs more than its jobs are worth is moved back", own.evidence.costly.join() === "meta_broad" && own.evidence.works.join() === "google_local", JSON.stringify(own.sources));
+    const steered = buildPlan(work, own.evidence), plain = buildPlan(work);
+    check("the plan starts from what sells", plain.queue[0].segment.id === "urgent" && steered.queue[0].segment.id === "planned", `${plain.queue[0].id} becomes ${steered.queue[0].id}`);
+    check("what the owner says they sell still comes first", buildPlan(brief({ ...PLUMBER, sells: "Emergency plumbing" }), own.evidence).queue[0].segment.id === "urgent");
+    check("the same tests exist either way, so results keep their place", [...steered.queue.map((t) => t.id)].sort().join() === [...plain.queue.map((t) => t.id)].sort().join());
+    check("a clinic's services are never listed", (await getOwnJobs(two.id, { ...work, sells: "Physiotherapy clinic" }, now))!.services.length === 0);
+    check("\"this month\" alone isn't read as planning", situationOf("Furnace repair", "this_month") === null && situationOf("Furnace repair", "emergency") === "urgent" && situationOf("New boiler", "emergency") === "planned");
 
     console.log("\nOnly people who agreed to ad matching are exported");
     const person = (tenantId: string, name: string, email: string, phone: string | null, extra = {}) => ({ tenantId, displayName: name, primaryEmail: email, primaryPhone: phone, smsConsent: true, emailConsent: true, ...extra });
