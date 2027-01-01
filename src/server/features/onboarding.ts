@@ -77,33 +77,90 @@ type Plan = {
   priceFloor: number | undefined; priceCeiling: number;
 };
 
-const squash = (s: string) => s.replace(/\s+/g, " ").trim();
-const AMOUNT = String.raw`\d[\d,]*(?:\.\d{1,2})?`;
+export const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+export const AMOUNT = String.raw`\d[\d,]*(?:\.\d{1,2})?`;
+/** A mistyped extra digit would open the range the agent may quote inside. */
+const MAX_PRICE = 1_000_000;
 
-/** "89" becomes "$89"; anything else stays in the owner's words. */
-function readPrice(raw: string, symbol: string): { value: string; amounts: number[] } | { error: string } {
+const toNumber = (n: string) => Number(n.replace(/,/g, ""));
+/** Each amount, or both ends of a range, as written. */
+const amountPattern = (symbol: string) =>
+  new RegExp(`\\${symbol}\\s?(${AMOUNT})(?:\\s*(?:-|–|—|to)\\s*(\\${symbol})?\\s?(${AMOUNT}))?`, "g");
+
+/** Every amount in a price the agent quotes: what the range it may quote inside is made from. */
+export function amountsIn(value: string, symbol: string): number[] {
+  return [...value.matchAll(amountPattern(symbol))].flatMap((m) => {
+    const a = toNumber(m[1]), b = m[3] ? toNumber(m[3]) : NaN;
+    // "$89 - 2 visits" is not a range.
+    return b > a ? [a, b] : [a];
+  });
+}
+
+/** "89" becomes "$89" and "$1500" becomes "$1,500"; anything else stays in the owner's words. */
+export function readPrice(raw: string, symbol: string): { value: string; amounts: number[] } | { error: string } {
   const t = squash(raw);
   if (!t) return { value: "", amounts: [] };
   if (t.length > 120) return { error: "Keep the price under 120 characters." };
-  const value = new RegExp(`^${AMOUNT}$`).test(t) ? symbol + t : t;
+  let value = new RegExp(`^${AMOUNT}$`).test(t) ? symbol + t : t;
   const foreign = value.match(/[$£€]/g)?.find((c) => c !== symbol);
   if (foreign) return { error: `Use ${symbol}, not ${foreign}, for this country.` };
+  if (/^[-–−]\s*[$£€]?\s?\d|[$£€]\s?[-–−]\s?\d/.test(value)) return { error: "A price can't be negative." };
   // The outbound price check reads "$6k" as 6.
   if (/\d\s?k\b/i.test(value)) return { error: `Write the amount in full, like ${symbol}6,500.` };
   if (PROMISE_PATTERNS.some((p) => p.test(value))) {
     return { error: "The assistant may not say that as a promise, so its replies would be held. Use plain words, like \"Free\"." };
   }
-  const amounts: number[] = [];
-  const re = new RegExp(`\\${symbol}\\s?(${AMOUNT})(?:\\s*(?:-|–|—|to)\\s*\\${symbol}?\\s?(${AMOUNT}))?`, "g");
-  for (const m of value.matchAll(re)) {
-    const [a, b] = [m[1], m[2]].map((n) => (n ? Number(n.replace(/,/g, "")) : NaN));
-    amounts.push(a);
-    // "$89 - 2 visits" is not a range.
-    if (b > a) amounts.push(b);
+  for (const [, a, second, b] of value.matchAll(amountPattern(symbol))) {
+    for (const n of [a, b]) {
+      if (n?.replace(/,+$/, "").includes(",") && !/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(n.replace(/,+$/, ""))) {
+        return { error: `Check the comma in ${symbol}${n.replace(/,+$/, "")}. Write amounts like ${symbol}1,500 or ${symbol}89.50.` };
+      }
+    }
+    if (second && toNumber(b) < toNumber(a)) return { error: "Put the lower amount first." };
   }
-  if (!amounts.length && !/\bfree\b/i.test(value)) return { error: `Include the amount, like ${symbol}89. Leave it blank if you quote on site.` };
+  const amounts = amountsIn(value, symbol);
+  if (amounts.some((n) => n > MAX_PRICE)) return { error: `That's over ${symbol}1,000,000. Check the number of zeros.` };
+  const free = /\bfree\b/i.test(value);
+  if (!amounts.length && !free) return { error: `Include the amount, like ${symbol}89. Leave it blank if you quote on site.` };
+  if (amounts.length && amounts.every((n) => n === 0) && !free) return { error: "If there is nothing to pay, write \"Free\"." };
+  // It reads "$1500" as 150, so a correct quote would be held.
+  value = value.replace(amountPattern(symbol), (m) => m.replace(new RegExp(AMOUNT, "g"), (n) =>
+    (/^\d{4,}/.test(n) && amounts.includes(toNumber(n)) ? n.replace(/^\d+/, (d) => Number(d).toLocaleString("en-US")) : n)));
   return { value, amounts: amounts.filter((n) => n > 0) };
 }
+
+export type Service = { name: string; price: string };
+
+/**
+ * The rules for a list of services, shared by /setup and /settings. Problems
+ * go into `errors` beside the field they belong to. A row `asIs` accepts is
+ * already saved and untouched, so it isn't judged again.
+ */
+export function readServices(input: Service[], symbol: string, errors: SetupErrors, asIs: (i: number) => boolean = () => false) {
+  const services: Service[] = [];
+  const amounts: number[] = [];
+  const seen = new Set<string>();
+  input.forEach((s, i) => {
+    const service = asIs(i) ? s.name : squash(s.name);
+    if (!asIs(i) && (service.length < 2 || service.length > 80)) errors[`services.${i}.name`] = "Service name should be 2–80 characters.";
+    else if (seen.has(service.toLowerCase())) errors[`services.${i}.name`] = "That service is already listed.";
+    seen.add(service.toLowerCase());
+    const price = asIs(i) ? { value: s.price, amounts: amountsIn(s.price, symbol).filter((n) => n > 0) } : readPrice(s.price, symbol);
+    if ("error" in price) { errors[`services.${i}.price`] = price.error; return; }
+    amounts.push(...price.amounts);
+    services.push({ name: service, price: price.value });
+  });
+  return { services, amounts };
+}
+
+/**
+ * The agent may only quote inside what the owner typed. With no prices, a
+ * ceiling of 0 holds every figure for a person.
+ */
+export const priceRange = (amounts: number[]): { priceFloor: number | undefined; priceCeiling: number } => ({
+  priceFloor: amounts.length ? Math.min(...amounts) : undefined,
+  priceCeiling: amounts.length ? Math.max(...amounts) : 0,
+});
 
 export function validateSetup(raw: unknown): { ok: true; plan: Plan } | { ok: false; errors: SetupErrors } {
   const parsed = SetupSchema.safeParse(raw);
@@ -138,20 +195,8 @@ export function validateSetup(raw: unknown): { ok: true; plan: Plan } | { ok: fa
   if (!serviceArea.length) errors.serviceArea = "Add at least one town or area.";
   else if (serviceArea.length > 60 || serviceArea.some((a) => a.length > 80)) errors.serviceArea = "Up to 60 areas, separated by commas.";
 
-  const services: Plan["services"] = [];
-  const amounts: number[] = [];
-  const seen = new Set<string>();
   if (!input.services.length) errors.services = "Add at least one service.";
-  input.services.forEach((s, i) => {
-    const service = squash(s.name);
-    if (service.length < 2 || service.length > 80) errors[`services.${i}.name`] = "Service name should be 2–80 characters.";
-    else if (seen.has(service.toLowerCase())) errors[`services.${i}.name`] = "That service is already listed.";
-    seen.add(service.toLowerCase());
-    const price = readPrice(s.price, country ? COUNTRIES[country].symbol : "$");
-    if ("error" in price) { errors[`services.${i}.price`] = price.error; return; }
-    amounts.push(...price.amounts);
-    services.push({ name: service, price: price.value });
-  });
+  const { services, amounts } = readServices(input.services, country ? COUNTRIES[country].symbol : "$", errors);
 
   const people: Plan["staff"] = [];
   const person = (key: "contact" | "onCall", p: z.infer<typeof Person>, role: string, onCall: boolean) => {
@@ -174,10 +219,7 @@ export function validateSetup(raw: unknown): { ok: true; plan: Plan } | { ok: fa
     plan: {
       name, agentName, trade: input.trade, country: country!, timezone: input.timezone,
       hours: [...input.hours].sort((a, b) => a.day - b.day), serviceArea, services, staff: people,
-      // The agent may only quote inside what the owner typed. With no prices,
-      // a ceiling of 0 holds every figure for a person.
-      priceFloor: amounts.length ? Math.min(...amounts) : undefined,
-      priceCeiling: amounts.length ? Math.max(...amounts) : 0,
+      ...priceRange(amounts),
     },
   };
 }
