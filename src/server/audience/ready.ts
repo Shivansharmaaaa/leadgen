@@ -124,7 +124,7 @@ export function reachOf(p: Person): Reach {
   return { ai, person: within ? "You can ring them: they bought from you or asked you recently." : "Too long ago to ring without checking the do-not-call list first." };
 }
 
-export type Ready = { contactId: string; conversationId: string | null; name: string; signs: Sign[]; strength: number; reach: Reach };
+export type Ready = { contactId: string; conversationId: string | null; name: string; phone: string | null; signs: Sign[]; strength: number; reach: Reach };
 
 const PRICE = String.raw`\m(how much|price|prices|pricing|cost|costs|quote|estimate|charge)\M`;
 
@@ -169,7 +169,7 @@ export async function readyToBuy(tenantId: string, limit = 15, now = new Date())
     const signs = signsOf(p).sort((a, b) => strengthOf([b], now) - strengthOf([a], now));
     if (!signs.length) return [];
     return [{
-      contactId: contact.id, name: contact.displayName ?? contact.primaryPhone ?? contact.primaryEmail ?? "No name yet", signs, strength: strengthOf(signs, now), reach: reachOf(p),
+      contactId: contact.id, name: contact.displayName ?? contact.primaryPhone ?? contact.primaryEmail ?? "No name yet", phone: contact.primaryPhone, signs, strength: strengthOf(signs, now), reach: reachOf(p),
       conversationId: signs[0].id === "unanswered" ? p.waiting.find((w) => w.at.getTime() === signs[0].at.getTime())?.conversationId ?? null : null,
     }];
   }).filter((r) => r.strength >= 5).sort((a, b) => b.strength - a.strength || a.name.localeCompare(b.name));

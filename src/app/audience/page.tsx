@@ -226,6 +226,7 @@ function ReadyNow({ people, total, timeZone }: { people: Ready[]; total: number;
           <li key={p.contactId}>
             <Card>
               <strong>{p.name}</strong>
+              {p.phone && p.phone !== p.name && p.reach.person && <span style={{ color: "var(--muted)", fontSize: 14 }}> · {p.phone}</span>}
               {p.signs.map((s) => (
                 <p key={s.id} style={{ margin: "6px 0 0", fontSize: 14 }}>{SIGNS[s.id].name}, {date.format(s.at)}<span style={{ color: "var(--muted)" }}> · {s.detail}</span></p>
               ))}
