@@ -197,6 +197,14 @@ async function main() {
       return new Date(Date.UTC(year, month - 1, 1 + ((7 - first) % 7) + (nth - 1) * 7));
     };
     const oneSlotADay = { ...location, hours: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: "09:00", close: "11:00" })) };
+    const startsOn = async (from_date: string, days: number) => {
+      const r = await executeTool({ ...ctx, location: oneSlotADay }, "check_availability", { service: "Tune-up", from_date, days, duration_minutes: 120 });
+      return ((r as { slots?: { starts_at: string }[] }).slots ?? []).map((s) => s.starts_at).join(" ");
+    };
+    const back = sunday(11, 1).toISOString().slice(0, 10), forward = sunday(3, 2).toISOString().slice(0, 10), plain = `${year}-06-14`;
+    check("asking for one named day gives that day", (await startsOn(plain, 1)) === `${plain}T09:00:00-04:00`, await startsOn(plain, 1));
+    check("…also when the clocks go back that day", (await startsOn(back, 1)) === `${back}T09:00:00-05:00`, await startsOn(back, 1));
+    check("…and when they go forward", (await startsOn(forward, 1)) === `${forward}T09:00:00-04:00`, await startsOn(forward, 1));
     for (const [what, change] of [["back", sunday(11, 1)], ["forward", sunday(3, 2)]] as const) {
       const days = [-1, 0, 1].map((n) => addDays(change, n).toISOString().slice(0, 10));
       const open = await executeTool({ ...ctx, location: oneSlotADay }, "check_availability",
