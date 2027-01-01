@@ -32,6 +32,8 @@ const ENTRIES = [
   "@/server/features/digest", "@/server/jobs/schedule", "@/server/queries/source-roi",
   "@/server/queries/health", "@/app/api/health/route",
   "@/server/features/calendar-feed", "@/app/api/calendar/[token]/route",
+  "@/server/integrations/google", "@/server/integrations/calendar-busy", "@/server/integrations/calendar-sync",
+  "@/app/settings/google/callback/route",
   "@/server/marketing/store", "@/app/prospects/actions",
   "@/server/voice/turn", "@/server/voice/phone/server",
   "@/server/features/demo-request", "@/app/api/demo-request/route",
