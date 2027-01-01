@@ -71,8 +71,9 @@ const FAQ_RULES: FaqRule[] = [
     // "What AC options do you have?" was answered with appointment times.
     // Product questions get the product facts, unless time words make it
     // about scheduling after all.
-    test: /\b(?:options?|types?|kinds?|brands?|makes?|models?|systems?|units?)\b.*\b(?:have|offer|sell|install|do you|available|carry|got)\b|\b(?:what|which) (?:options?|types?|kinds?|brands?|systems?|units?)\b/i,
-    unless: TIME_WORDS,
+    // "How old does a system have to be" has the same words, so it has to ask what or which.
+    test: /\b(?:what|which|any)\b.{0,30}\b(?:options?|types?|kinds?|brands?|makes?|models?|systems?|units?)\b.*\b(?:have|offer|sell|install|do you|available|carry|got)\b|\b(?:what|which) (?:options?|types?|kinds?|brands?|systems?|units?)\b/i,
+    unless: new RegExp(`${TIME_WORDS.source}|\\b(?:services|work|jobs)\\b`, "i"),
     fact: ["products/AC system types", "products/Brands installed", "products/How a system is chosen"],
     say: (types, brands, how) =>
       `We do ${speakable(types)}. ${asSentence(brands)} ${asSentence(how)} ` +

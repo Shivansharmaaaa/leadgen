@@ -69,6 +69,12 @@ async function main() {
     check("'That'd be great, can you do Tuesday instead?' is a new request",
       readAgreement("That'd be great, can you do Tuesday instead?") === "unclear");
 
+    console.log("\nOnly a question about what is sold gets the product list");
+    await db.insert(knowledgeFacts).values(["AC system types", "Brands installed", "How a system is chosen"].map((key) => ({ tenantId: tenant.id, category: "products", key, value: key })));
+    const list = async (q: string) => { const f = await resolveFastPath(tenant.id, q, 0); return f.kind === "full"; };
+    check("'what AC options do you have'", await list("what AC options do you have"));
+    check("'How old does a system have to be before you replace it?' goes to the model", !(await list("How old does a system have to be before you replace it?")));
+
     console.log("\nA business's own prices are answered at once, whatever its trade");
     await db.insert(knowledgeFacts).values([
       ["pricing", "Drain cleaning", "$149"], ["pricing", "Water heater", "$1,200 - $2,500 fitted"], ["pricing", "Consultation", "the first 30 minutes are free"],
