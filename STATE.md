@@ -8,13 +8,10 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 
 | Task | Owner | Where it stands |
 |---|---|---|
-| Personalised demos: a private link where an owner can chat with the AI set up as their business | B | Built and tested with the scripted model; pull request 2 is open. Not tried with a real model |
-| Edit prices after setup (today they can only be set in the wizard) | B | Built and tested with the scripted model; pull request 3 is open, not merged |
-| Automatic checks on every push | B | Built; pull request 4 is open, not merged. Includes a fix for the phone test that A should review |
-| Browser agent: dropdowns, embedded frames, recovery, security pass | B | Written, but failing in a real test copy of Chrome; being fixed. A keeps the real-model and installed-Chrome runs |
-| Audience research agent: review, improve, try in a browser | B | Built and tested; pull request 7 is open for A's review |
-| Website research for prospects (`src/server/marketing/research/`) | B | Built and tested; pull request 6 is open for A's review |
-| Research of new possible customers, kept on B's laptop only | B | Claimed 2027-01-01 21:46 IST. Waiting for A's counts to avoid repeats |
+| Browser agent: dropdowns, embedded frames, recovery, security pass | B | Built; passes in a test copy of Chrome. Pull request 11 is open. A runs it in installed Chrome with a real model |
+| Research of new possible customers, kept on B's laptop only | B | Done: 168 to approach, 45 on hold. Overlap with A's list not checked |
+| Follow-ups from A-3: webhook addresses, Canadian emails, onboarding test | B | Built and tested; pull request 10 is open |
+| Calendar sync, Google first, against a mock server | B | Claimed 2027-01-01 22:45 IST |
 | Browser agent that works in Chrome | A | Chrome control passes its tests in real Chrome. It has not completed a whole task with a real model; the last fixes (page parts, tab numbers) have not been rerun |
 | List of 1,000 possible customers | A | Filtered and saved, on A's Mac only. Checked by a script, not read by a person |
 | Voice reply speed | A | 2027-01-01 22:40 IST: measured 4 to 6 seconds for a real answer on the local model. Most turns run the model twice; being fixed |
@@ -25,7 +22,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 
 | # | Task | Owner |
 |---|---|---|
-| 7 | Calendar sync with Google, Outlook, Jobber and ServiceTitan | B |
+| 7 | Calendar sync with Outlook, Jobber and ServiceTitan, after Google | B |
 | 8 | Billing | B |
 | 9 | Separate user accounts across several businesses | B |
 | 11 | Instagram, Messenger and WhatsApp tested for real | A, after the accounts exist |
