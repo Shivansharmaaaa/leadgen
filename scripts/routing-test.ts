@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { db, knowledgeFacts, tenants } from "@/server/db";
+import { offersCallback } from "@/server/agent/voice-turn";
 import { resolveFastPath } from "@/server/agent/fast-path";
 import { routeTurn } from "@/server/agent/router";
-import { schedulingInPlay } from "@/server/agent/scheduling";
+import { namedDay, schedulingInPlay } from "@/server/agent/scheduling";
 import { readAgreement } from "@/server/core/scope";
 import { testSlug } from "./test-tenant";
 
@@ -58,6 +59,20 @@ async function main() {
     check("'what brands do you install'", !schedulingInPlay(msgs("Okay.", "what brands do you install")));
     check("'what's the earliest model year you service?'", !schedulingInPlay(msgs("Okay.", "what's the earliest model year you service?")));
     check("'is the next one cheaper?'", !schedulingInPlay(msgs("There's the standard and the high-efficiency.", "is the next one cheaper?")));
+
+    console.log("\nThe day a caller names is read from the calendar before the model speaks");
+    const fri = new Date("2027-01-01T17:00:00Z"); // Friday noon in Toronto
+    for (const [q, day] of [["Can someone come out tomorrow?", "2027-01-02"], ["Can you come Saturday morning instead?", "2027-01-02"], ["Is Friday any good?", "2027-01-01"],
+      ["Thursday would be better", "2027-01-07"], ["tonight?", "2027-01-01"], ["next Friday", null], ["Tuesday or Wednesday", null], ["not Monday", null],
+      ["It stopped working Monday", null], ["the 14th", null], ["the week after", null]] as const) {
+      check(`'${q}' → ${day ?? "left to the model"}`, namedDay(q, "America/Toronto", fri) === day, String(namedDay(q, "America/Toronto", fri)));
+    }
+    check("late evening uses the business's date, not UTC's", namedDay("tomorrow", "America/Toronto", new Date("2027-01-02T03:00:00Z")) === "2027-01-02");
+
+    console.log("\nA callback offered in the agent's own words can be accepted");
+    check("'Would you like someone to call you back about that?'", offersCallback("I'm not sure. Would you like someone to call you back about that?"));
+    check("a choice is not an offer a yes can settle", !offersCallback("Shall I book Tuesday, or have someone call you back?"));
+    check("saying it is not asking it", !offersCallback("Someone will call you back. What's the address?"));
 
     console.log("\nAccepting a callback");
     for (const yes of ["Yes please.", "Yeah, that'd be great.", "Sure, that would help.", "That'd be great, thanks.", "Yes, that would be great."]) {
