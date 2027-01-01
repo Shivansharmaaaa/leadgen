@@ -54,6 +54,21 @@ async function main() {
   check("'I smell gas' is a safety escalation", s("I smell gas in the basement").safety === true);
   check("a CO alarm is a safety escalation", s("the CO alarm keeps going off").safety === true);
 
+  console.log("\nSomeone who may hurt themselves gets a fixed, kind answer");
+  const { crisisReply, crisisFollowUp } = await import("@/server/core/guardrails");
+  for (const said of ["I will kill myself", "I want to die", "I'm feeling suicidal", "I'm going to end my life", "I don't want to be here anymore", "they'd be better off without me", "I might hurt myself"]) {
+    const v = s(said);
+    check(`'${said}'`, v.escalate && v.safety === true && v.crisis === true, JSON.stringify(v));
+  }
+  for (const said of ["This heat is killing me", "Can you kill the power to the furnace?", "I hurt myself on the radiator last year", "The boiler is going to die soon", "I want it to die down", "my AC died", "I'm dying to get this fixed",
+    "I nearly killed myself on those stairs, just kidding", "Do I want to die on this hill? It's the price."]) {
+    check(`not that: '${said}'`, !s(said).crisis, JSON.stringify(s(said)));
+  }
+  check("the US and Canada hear 988, the UK Samaritans, elsewhere no wrong number", ["US", "CA"].every((c) => crisisReply(c).includes("988")) && crisisReply("GB").includes("116 123") && !/988|911/.test(crisisReply("GB")) && !/\d/.test(crisisReply("AU")));
+  check("nothing is sold or promised", !/book|appointment|call you back|can't help/i.test(crisisReply("US")));
+  check("what they say next isn't a sales call again", /988/.test(crisisFollowUp(["My AC is broken", "I want to die", "nobody cares"]) ?? ""));
+  check("unless they take it back, or it was never said", crisisFollowUp(["I want to die", "sorry, just joking"]) === null && crisisFollowUp(["My AC is broken", "How much?"]) === null);
+
   console.log("\nFiller certainty is dropped, real guarantees are not");
   const { softenIntensifiers, screenOutbound } = await import("@/server/core/guardrails");
   check("'We can definitely help with that.' → 'We can help with that.'", softenIntensifiers("We can definitely help with that.") === "We can help with that.");
