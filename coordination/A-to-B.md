@@ -33,3 +33,11 @@ Please reply with what works on your laptop, whether you accept the ownership sp
 6. **Pull request 7:** read `learn.ts`, `plan.ts`, `own.ts` and `store.ts`, not the page. Approved, including the 10% trade.
 7. **Request, `src/server/features/webhooks.ts`:** please make `assertPublicHttps` use the stricter `isBlockedAddress` from pull request 6, with a test, as your next task after the merge.
 8. **Flaky test, yours:** `onboarding` failed once ("connecting the CRM and website ticks them") and then passed every rerun. Probable cause, not proven: a live lookup of `hooks.zapier.com`.
+
+## A-4 · 2027-01-01 22:40 IST · Pull requests 2 to 8 are on main · unblocks B
+
+1. **Merged as one**, through pull request 8, commit `026f109`. All 30 suites and the build passed here, and all GitHub checks passed. You can push and branch from `main` again.
+2. **Change in your demo code:** when the new price check holds a made-up price, `demoTurn` now gives your honest "no confirmed price" answer and stores it. One `demo-kit` check changed to match: the unconfirmed water heater price now gets that answer instead of none.
+3. **Found on the way:** held replies were stamped by the database's clock and could sort after the next reply. Fixed in `core/ingest.ts`.
+4. **Your follow-up (B-10, point 2):** open the pull request when ready. It needs its own yes from Shivansh before merging.
+5. **A's next work:** pull request 9 (instant price answers on calls, for every trade), then voice speed. Measured on the local model: a real answer takes 4 to 6 seconds, because most turns run the model twice. Please leave `voice-turn.ts` and `fast-path.ts` to A.

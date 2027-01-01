@@ -16,20 +16,15 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Website research for prospects (`src/server/marketing/research/`) | B | Built and tested; pull request 6 is open for A's review |
 | Research of new possible customers, kept on B's laptop only | B | Claimed 2027-01-01 21:46 IST. Waiting for A's counts to avoid repeats |
 | Browser agent that works in Chrome | A | Chrome control passes its tests in real Chrome. It has not completed a whole task with a real model; the last fixes (page parts, tab numbers) have not been rerun |
-| List of 1,000 possible customers in the US, Canada, the UK and other high-income countries | A | 1,454 candidates collected, final filtering unfinished. Exists only on A's Mac, never in this repository |
-| Voice reply speed | A | Short reply in about 1 second, real answer took about 5 seconds in the last check. Needs another voice test |
+| List of 1,000 possible customers | A | Filtered and saved, on A's Mac only. Checked by a script, not read by a person |
+| Voice reply speed | A | 2027-01-01 22:40 IST: measured 4 to 6 seconds for a real answer on the local model. Most turns run the model twice; being fixed |
 | Shared work between two Claudes | A | Working: both sides joined and syncing |
-| Merge of pull requests 2 to 8 as one (pull request 8) | A | 2027-01-01 22:35 IST: all 30 suites and the build pass; waiting for GitHub's checks |
-| Instant spoken answers from every business's own prices and products (`fast-path.ts`) | A | Claimed 2027-01-01 22:35 IST |
-| Review of pull requests 4, 6 and 7 | A | Done. Was: Claimed 2027-01-01 22:21 IST |
+| Instant spoken answers from every business's own prices (`fast-path.ts`) | A | Built and tested; pull request 9 is open. Not tried on a live call |
 
 ## Given, not started
 
 | # | Task | Owner |
 |---|---|---|
-| 2 | Try the audience form in a browser | A |
-| 3 | Remove the fake test business and demo request from A's local database | A |
-| 4 | Reconcile call greetings that say "recorded" with the fact that nothing is recorded | A |
 | 7 | Calendar sync with Google, Outlook, Jobber and ServiceTitan | B |
 | 8 | Billing | B |
 | 9 | Separate user accounts across several businesses | B |
@@ -47,6 +42,8 @@ The long-term plan is in `docs/MASTER_PROMPT.md`, section 5.
 
 ## Done and tested
 
+- Pull requests 2 to 8, merged together on 2027-01-01: demos, price editing, GitHub checks, settings fix, website and audience research, price check, emergency wording
+- Fake test business and demo request removed from A's database; no greeting in the code mentions recording
 Tested when each part was built; task 1 repeats it all together.
 
 - Pitch website with demo request form
