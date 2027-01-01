@@ -53,6 +53,7 @@
     "browser:test": "tsx --env-file=.env scripts/browser-test.ts",
     "browser:test:chrome": "tsx scripts/browser-chrome-test.ts",
     "discard:test": "tsx --env-file=.env scripts/discard-test.ts",
+    "ready:test": "tsx --env-file=.env scripts/ready-test.ts",
     "audience:test": "tsx --env-file=.env scripts/audience-test.ts",
     "plays:test": "tsx scripts/plays-test.ts",
     "prospects:test": "tsx --env-file=.env scripts/prospects-test.ts",

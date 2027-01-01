@@ -4,6 +4,7 @@ import { buildPlan, campaignBrief, money, STOP_MULTIPLE, testName, testTitle, ty
 import { KINDS } from "@/server/audience/playbook";
 import { FORMATS, recommendedAdConsent, SEEDS } from "@/server/audience/seeds";
 import { getOwnJobs, MIN_GROUP, SITUATIONS, type OwnJobs } from "@/server/audience/own";
+import { readyToBuy, SIGNS, type Ready } from "@/server/audience/ready";
 import { CSV_HEADER, getAdvice, getBrief, loadResults } from "@/server/audience/store";
 import { canSuggest } from "@/server/audience/suggest";
 import { getTenant } from "@/server/settings";
@@ -33,14 +34,17 @@ export default async function AudiencePage() {
   // Entered before late sales could have come in, and old enough that they now have.
   const stale = results.filter((r) => r.entered - Date.parse(r.end) < LATE && now - Date.parse(r.end) >= LATE).length;
   const advice = brief && plan && await getAdvice(tenant.id, brief, plan, results);
+  const ready = await readyToBuy(tenant.id);
 
   return (
     <main style={{ maxWidth: 900, margin: "0 auto", padding: "40px 20px 100px", overflowWrap: "anywhere" }}>
       <Link href="/dashboard" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← dashboard</Link>
       <h1 style={{ fontSize: 26, margin: "8px 0 2px" }}>Find your customers</h1>
       <p style={{ color: "var(--muted)", margin: "0 0 28px", fontSize: 14 }}>
-        {businessName}. Who may buy, where to reach them and what to test. Leadgen plans and measures; you run the ads.
+        {businessName}. Who is ready now, who may buy next, where to reach them and what to test. Leadgen plans and measures; you run the ads.
       </p>
+
+      <ReadyNow people={ready.people} total={ready.total} timeZone={tenant.timezone} />
 
       {brief && plan && advice
         ? <Planned brief={brief} plan={plan} advice={advice} currency={currency} own={own} stale={stale} older={other + current.length - results.length} />
@@ -210,6 +214,34 @@ function Planned({ brief, plan, advice, currency, own, stale, older }: { brief: 
 }
 
 const under = (t: Test) => (t.channel.noCopy ? "Google writes the advert and you pay per lead" : `${t.segment.name} · ${t.channel.name}`);
+
+/** People already in the records who look ready to buy. This page contacts nobody. */
+function ReadyNow({ people, total, timeZone }: { people: Ready[]; total: number; timeZone: string }) {
+  const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone });
+  return (
+    <Section title="Ready to buy now" hint={`People who already came to you, strongest sign first. ${total > people.length ? `The top ${people.length} of ${total}. ` : ""}Nobody is contacted from this page.`}>
+      {people.length === 0 && <Card>Nobody stands out right now. This fills up as enquiries, visits and finished jobs are recorded in Leadgen.</Card>}
+      <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
+        {people.map((p) => (
+          <li key={p.contactId}>
+            <Card>
+              <strong>{p.name}</strong>
+              {p.phone && p.phone !== p.name && p.reach.person && <span style={{ color: "var(--muted)", fontSize: 14 }}> · {p.phone}</span>}
+              {p.signs.map((s) => (
+                <p key={s.id} style={{ margin: "6px 0 0", fontSize: 14 }}>{SIGNS[s.id].name}, {date.format(s.at)}<span style={{ color: "var(--muted)" }}> · {s.detail}</span></p>
+              ))}
+              <p style={small}>
+                {p.conversationId && <><Link href={`/inbox?c=${p.conversationId}`} style={{ color: "var(--accent)" }}>Answer them in the inbox</Link>. </>}
+                {p.reach.ai.length ? `They agreed to ${p.reach.ai.join(" and ")} messages, so the assistant may write. ` : "The assistant may not write first: no agreement to messages is recorded. "}
+                {p.reach.person}
+              </p>
+            </Card>
+          </li>
+        ))}
+      </ol>
+    </Section>
+  );
+}
 
 /** What the business's own jobs say, or how close it is to having enough to say. */
 function Own({ own, brief, currency }: { own: OwnJobs | null; brief: Brief; currency: string }) {
