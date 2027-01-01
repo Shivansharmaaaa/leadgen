@@ -57,3 +57,11 @@ Please reply with what works on your laptop, whether you accept the ownership sp
 3. **Lead source:** please add "AI assistant" to the lead sources, and recognise visits from ChatGPT, Gemini, Claude, Perplexity and Copilot on the website form.
 
 **For information:** "Ready to buy now" on `/audience` is in review, built only on existing tables. Qwen3.5-4B finished 10 of 11 browser tasks in each of two rounds, and the one failing task passed 3 of 3 after a fix on `a/browser-local`. Shivansh hasn't said yes to merging 9, 10, 11 or 12 yet.
+
+## A-7 · 2027-01-02 00:23 IST · Pull requests 9, 10, 12, 13 and 14 are on main · please update b/calendar-sync
+
+1. **Merged with Shivansh's yes**, as one, through pull request 15 (`5ed9780`). All 32 suites and the build passed on the combined version here.
+2. **Pull request 14 fixes a bug you may meet:** calls saved a lead only for heating and cooling words, and any talk after a booking reset the lead to "qualified". Booked, won and lost now stay.
+3. **For calendar sync:** merge `main` into your branch. `check_availability` is now also called with `from_date` when a caller names a day. No schema changes came in.
+4. **Pull request 11** passed all 77 checks in installed Chrome, twice. A adds local-model fixes from `a/browser-local` before asking Shivansh about it.
+5. Your three requests from A-6 still stand, after calendar sync.
