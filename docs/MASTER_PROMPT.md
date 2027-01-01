@@ -3,8 +3,9 @@
 > Paste this whole file into a new Claude session (or hand one **Part** of it to its own
 > session) to continue building Leadgen. It describes the product, what already exists in
 > this repository, the rules every contributor must follow, how the system is divided into
-> parts, and for each part: what it owns, its current state, the gaps, the plan, the
-> execution steps, the requirements and the acceptance tests.
+> 12 parts (from the single brain to the marketing and outreach agent), and for each part:
+> what it owns, its current state, the gaps, the plan, the execution steps, the requirements
+> and the acceptance tests.
 >
 > Written 10 Dec 2026 from the code at commit `d42ae2e`. Anything marked **BUILT** exists in
 > the repo today; check `git log` and `TODO.md` before starting, because other sessions may
@@ -640,6 +641,208 @@ lacks a tenant filter; CI green; restore-from-backup rehearsed.
 4. Price: per location per month + usage; one add-on for social channels once Part 4 is live.
 5. Channel partners: HVAC distributors, marketing agencies serving trades, CRM marketplaces
    (Jobber/Housecall Pro app stores after Part 6).
+6. The machinery for all of this (prospect research, outreach, learning from objections) is
+   Part 12A.
+
+---
+
+### Part 12 — Marketing & Outreach Agent (research, reach out, learn from every "no")
+
+**Purpose.** One marketing engine that runs a closed loop:
+
+```
+ RESEARCH ─▶ SEGMENT ─▶ WRITE ─▶ COMPLIANCE CHECK ─▶ SEND ─▶ LISTEN ─▶ LEARN ─▶ REWRITE ─┐
+    ▲                                                                                  │
+    └──────────────────────── every change is an experiment with a holdout ◀──────────┘
+```
+
+It has two jobs on the same engine:
+
+- **12A — Growth agent (B2B):** finds local service businesses that fit, reaches out lawfully,
+  books demos, and wins them as **Leadgen's own customers**.
+- **12B — Tenant marketing agent (B2C):** brings each client business more jobs from **its own
+  audience** (past customers, open estimates, leads that went cold, followers, ad audiences).
+
+**Owns (new).** `src/server/marketing/*` (research, segments, copy, sequences, replies,
+objections, experiments), `src/app/marketing/*` (approval queue + reports), new tables listed in
+step "Data model" below. It reuses `learning/incrementality.ts`, `features/campaigns.ts`,
+`core/suppression.ts`, `core/guardrails.ts` and `agent/playbook.ts` instead of copying them.
+
+#### 12.0 What the law allows (read first)
+
+The fastest way to kill this company is an outreach agent that breaks telemarketing law. These
+are the lawful versions; build only these.
+
+| Idea | As asked | Lawful version to build |
+|---|---|---|
+| AI phone calls to cold prospects | **Illegal.** Since the FCC's Feb 2024 ruling, AI-generated voices count as "artificial voice" under the TCPA: prior express (written, for marketing) consent is required. Applies to business mobiles too — many tradespeople's business line *is* a mobile. | The AI calls only people who asked (form, missed call, callback request, consented customer). Prospect calls to businesses are made **by a human**; the agent writes the call brief and logs the outcome. |
+| Cold SMS / WhatsApp | Illegal without consent in US, CA and UK. | Never. SMS only after the person opted in. |
+| Cold B2B email — **US** | Allowed under CAN-SPAM: real sender and postal address, honest subject, working unsubscribe honoured within 10 business days. | Build it, with those four rules enforced in code. |
+| Cold B2B email — **UK** | PECR allows it to *corporate* subscribers (Ltd, PLC, LLP) with an opt-out; **sole traders and partnerships count as individuals and need consent**. UK GDPR needs a legitimate-interest assessment. | Send only to company-domain addresses of incorporated businesses; store the LIA; skip sole traders. |
+| Cold B2B email — **Canada** | CASL needs consent. Implied consent exists only if the address is conspicuously published, not marked "no unsolicited email", and the message is relevant to the person's business role. | Send only when all three are recorded as evidence; otherwise skip Canada for cold email. |
+| Scraping LinkedIn / Instagram, auto-DMs, auto-follows | Breaks their terms; risks the Meta app (Part 4). | Official APIs (Google Places, Meta Ad Library), public licence registries, licensed data vendors, the business's own public website (respect `robots.txt`), and manual LinkedIn by a human. |
+| Re-contacting someone who said no | Unsubscribe = never again; "not interested" is a no. | "Not now, try in spring" → one follow-up on the date they gave, if the lawful basis still holds. Everything else → suppressed. |
+| Tenant texting past customers | An existing business relationship does **not** exempt marketing texts from TCPA consent. Email: CAN-SPAM (US), soft opt-in for similar services (UK), implied consent for 2 years after a purchase (CASL). | Per-contact, per-channel consent matrix checked at send time (the campaign code already re-checks consent; extend it). |
+
+Hard rules enforced in code for every outreach send: lawful basis recorded per contact per
+channel; suppression list (shared across both agents); quiet hours in the recipient's timezone;
+frequency caps (default: 1 marketing touch per contact per week, 4 per month); honest subject
+lines; no fake urgency or scarcity; never pretend to be a customer; AI disclosure in any
+two-way conversation.
+
+#### 12A — Growth agent: winning businesses as Leadgen customers
+
+**Phase 12A.1 — Define and research the customer base (weeks 1–2)**
+1. Write the ideal customer profile as data, not prose: trade (HVAC, plumbing, electrical,
+   roofing, garage doors), 2–30 technicians, US/CA/UK, runs paid ads, has a website, opening
+   hours listed.
+2. Research sources (lawful, via APIs; follow each provider's storage terms):
+   - Google Places API: name, phone, website, hours, rating, review count, category.
+   - Public state/provincial contractor licence registries: licence status, size hints.
+   - Meta Ad Library: are they paying for ads (paying for leads they may then miss)?
+   - Their own website: has a chat widget? online booking? after-hours number? "call us" only?
+   - Their public reviews: mentions of "never called back", "no answer", "voicemail" — the
+     exact pain Leadgen fixes.
+3. Score each prospect on **fit** (matches profile) and **pain** (signs of missed leads). Store
+   the evidence behind every signal so a human can see why a business was chosen.
+4. Output: a ranked prospect list per city/trade with a one-paragraph research brief each.
+
+**Phase 12A.2 — Messaging (weeks 2–3)**
+1. Offer ladder: free "missed-lead audit" report → live demo where **they call the AI as if it
+   were their own business** (seeded from their public website, clearly labelled a demo) →
+   30-day pilot with a holdout → paid.
+2. The agent drafts a personal first line from the research brief (their reviews, their hours,
+   their ads), plus a 3–4 step email sequence over ~2 weeks. Each step has one idea and one ask.
+3. Sending setup: a separate sending domain (never the main one), SPF/DKIM/DMARC, mailbox
+   warm-up, ≤ 50 sends per mailbox per day, one-click unsubscribe, plain text.
+4. Autonomy levels: **L0** draft only → **L1** a human approves each send (start here) →
+   **L2** auto-send approved templates within caps (only after 500+ sends with spam complaints
+   < 0.1% and bounces < 2%).
+
+**Phase 12A.3 — Listen and learn from every "no" (weeks 3–5)** — this is the heart of it.
+1. Reply classification, **rules first** (unsubscribe, "stop", legal threats, out-of-office are
+   never left to the model), then the model for the rest, into a fixed reason taxonomy:
+   - `interested` · `not_now` (store the date) · `price` · `has_solution` (store the competitor)
+     · `not_decision_maker` (store who is) · `distrusts_ai` ("my customers want a human")
+     · `too_small` / `too_busy` · `wrong_fit` · `hostile` · `unsubscribe`.
+2. Every reply updates the prospect (next action, suppression, follow-up date) and the
+   **objection library**: each reason with its count, the segments it comes from, and the
+   answers that turned it into a demo.
+3. Learning loop:
+   - Variants (subject, first line, offer, call-to-action) compete with **Thompson sampling**
+     per segment; a fixed ~10% holdout gets no outreach so lift is measurable.
+   - Optimise for **demos booked and pilots started**, never opens (Apple Mail Privacy
+     Protection makes opens meaningless) and not replies alone (hostile replies count as replies).
+   - Weekly "why we lost" report: top reasons by segment, what changed, what to try next. The
+     agent proposes new variants that answer the top objection; a human approves them.
+   - Example: if `distrusts_ai` leads in plumbing, the next variant leads with "hands off to
+     your team the moment a caller asks for a person" and a recording of a real handover.
+4. Never retrain on a send that broke a rule; never auto-retry a suppressed contact.
+
+**Phase 12A.4 — Demo and close (weeks 4–6)**
+1. Interested replies → the agent books a demo into the founder's calendar (Part 6 calendar
+   sync) and sends a prep brief: their pain signals, their likely objections, the right case study.
+2. Live demo number per prospect: the AI answers as their business from public facts, so the
+   prospect hears their own front desk working.
+3. After the call: outcome + reason recorded (same taxonomy) so the learning includes demos lost.
+
+**Phase 12A.5 — Inbound marketing (ongoing)**
+1. Case studies generated from pilot lift reports (with the client's written permission).
+2. Landing pages per trade and city, each with a "call our AI right now" demo number.
+3. Google/Meta ads aimed at trades owners; the agent drafts copy and audiences, a human approves
+   and sets a budget cap. It never spends money on its own.
+4. Partners: HVAC distributors, trade associations, marketing agencies, CRM marketplaces.
+
+**12A metrics.** Positive reply rate, demo-booked rate, demo → pilot, pilot → paid, customer
+acquisition cost, payback months, spam complaint rate (< 0.1%), bounce rate (< 2%), unsubscribe
+rate, and lift vs holdout with a confidence interval.
+
+#### 12B — Tenant marketing agent: more jobs for each client from its own audience
+
+**Phase 12B.1 — Research the tenant's customer base (weeks 1–2)**
+1. Segments built from the tenant's own data:
+   - **Replacement due:** equipment installed 10+ years ago (from job history or CRM).
+   - **Maintenance lapsed:** no tune-up in 12+ months.
+   - **Estimate open:** quoted, never booked (the highest-value list most businesses ignore).
+   - **Cold leads:** enquired, never booked; with the reason they gave.
+   - **Promoters:** happy customers (5-star review, repeat jobs) → referral and review asks.
+   - **Seasonal:** pre-summer AC checks, pre-winter furnace checks by region.
+2. Triggers: weather (heat wave or cold snap forecast via Open-Meteo, Part 2A), season, the
+   anniversary of the last job, a new review.
+3. Rank who to contact with the existing **uplift model** (`expectedValue = uplift × job value`),
+   never by raw conversion probability; drop the `do_not_disturb` segment.
+
+**Phase 12B.2 — Writing and sending (weeks 2–3)**
+1. The agent drafts each campaign in the tenant's voice (persona from Part 1A), per segment and
+   channel, with 2–3 variants. All copy passes Gate 2 (no guarantees, no invented prices: prices
+   only from verified knowledge facts).
+2. The tenant approves the first campaign of each type (L1). Later campaigns of an approved type
+   can auto-send within caps (L2) if the tenant switches it on.
+3. Every campaign keeps the existing ~15% holdout and the consent re-check at send time.
+
+**Phase 12B.3 — Learn from "no" and improve the scripts (weeks 3–6)**
+1. Replies to campaigns and calls that ended without a booking are classified into a tenant
+   reason taxonomy: `price` · `timing` · `chose_competitor` · `diy` · `moved_or_not_owner`
+   · `already_fixed` · `wants_human` · `unsubscribe`.
+2. Act on each reason by rule: `timing` → snooze to the date given; `price` → mention
+   financing or a cheaper option only if the tenant has one in its knowledge base;
+   `chose_competitor` → mark lost with reason; `moved_or_not_owner` → stop.
+3. **Script improvement across channels:** the weekly objection report also covers phone and
+   chat. When one objection keeps losing jobs (e.g. "the call-out fee is too high"), the agent
+   proposes a change to `agent/playbook.ts` or the campaign copy. The change ships only after
+   (a) the eval suite passes on Claude and (b) it runs as an A/B test with a holdout and wins
+   with a confidence interval that excludes zero.
+4. The owner sees it in plain words: "Price came up in 14 lost calls this month. We tested
+   mentioning your $0-down financing; bookings went from 22% to 31% (confidence interval 3–15
+   points). Keep it?"
+
+**Phase 12B.4 — Ads and reputation (weeks 5–8)**
+1. Ad-copy drafts and audience suggestions from booked-customer profiles. Uploading customer
+   lists to ad platforms (Customer Match / Custom Audiences) only with consent and a privacy
+   policy that covers it; hashed, never raw.
+2. Review requests (built) feed the promoter segment; referral asks go through the consented
+   referral flow (built). Never incentivise reviews (Google and FTC rules).
+3. Owner approval and a budget cap for any ad spend.
+
+#### 12.x Shared engine
+
+**Data model (new tables).** `prospects` (12A only, never mixed with tenant contacts) ·
+`prospect_signals` (source, value, evidence URL, fetched_at) · `lawful_basis` (contact or
+prospect, channel, jurisdiction, basis, evidence) · `sequences` / `sequence_steps` ·
+`message_variants` · `experiment_arms` (variant, segment, sends, wins, holdout flag) ·
+`outreach_sends` · `outreach_replies` (reason, detail, follow_up_at) · `objections`
+(reason, segment, count, winning answers).
+
+**Modules.**
+- `marketing/research/*` — one adapter per source, each with rate limits and cache rules.
+- `marketing/segments.ts` — segment definitions as code, testable.
+- `marketing/copy.ts` — variant drafting through the brain (Part 1) with Gate 2.
+- `marketing/compliance.ts` — the send-time check: lawful basis, suppression, quiet hours,
+  caps, jurisdiction rules from §12.0. Every send calls it; no exceptions.
+- `marketing/replies.ts` — rules first, then the model, into the reason taxonomy.
+- `marketing/experiments.ts` — Thompson sampling across variants plus a fixed holdout; lift
+  with a 95% CI via `learning/incrementality.ts`.
+- `marketing/objections.ts` — objection library and weekly report.
+- `app/marketing/*` — approval queue, sequences, objection report, lift report.
+
+**Requirements.** Google Places API key; a separate sending domain + mailboxes (or a sending
+service built for cold B2B email); optional licensed B2B data vendor; Open-Meteo; legal sign-off
+on the §12.0 table for each country before the first send; founder calendar connected.
+
+**Acceptance.**
+- `scripts/marketing-compliance-test.ts`: refuses AI cold calls, cold SMS, UK sole-trader email,
+  Canadian email without implied-consent evidence, sends after unsubscribe, sends outside quiet
+  hours, sends over the frequency cap.
+- `scripts/marketing-replies-test.ts`: unsubscribe/legal/out-of-office caught by rule 100%;
+  reason classification ≥ 90% on a labelled set of 200 replies.
+- `scripts/marketing-experiments-test.ts`: the bandit converges to the best arm on simulated
+  data; the holdout never receives a send; lift says "not significant" when the CI crosses zero.
+- Live: one approved 12A sequence sends 50 emails with 0 rule violations; one 12B campaign runs
+  with a holdout and produces a lift report.
+
+**Risks.** Domain reputation burns fast → separate domain, low volume, L1 approval. Learning on
+tiny samples → pool across segments and report CIs. The agent "optimising" toward pushy copy →
+Gate 2 and the honest-copy rules are not tunable by the bandit.
 
 ---
 
@@ -653,8 +856,11 @@ lacks a tenant filter; CI green; restore-from-backup rehearsed.
 | **P3 Self-serve + money** | 4–8 | 8 (onboarding, ROI page), 10.4 (billing), 2B | A business onboards alone and pays |
 | **P4 Pilots** | 6–12 | 11, 2C, 3C, 7 | 3+ pilots live, first lift report with CI |
 | **P5 Cost + scale** | 8–16 | 1B, 9, 6.2 (CRMs), 2D | Cost per conversation down ≥ 40% with no eval regression |
+| **G1 Growth engine** | 2–6 | 12A.1–12A.3 (research, email at L1, reply learning), 12.x compliance module first | 50 approved sends, 0 rule violations, first objection report |
+| **G2 Close + tenant marketing** | 6–12 | 12A.4–12A.5, 12B.1–12B.3 | Demos booked from outreach; one tenant campaign with a lift report |
+| **G3 Ads + scale** | 10–16 | 12B.4, 12A at L2 | Ads under owner-approved budget caps; outreach auto-sends within caps |
 
-Dependencies: Part 2C needs Part 6.2 (invoice values). Part 9 needs Part 1B logs and the
+Dependencies: Part 12 needs Part 7's rules and its own `marketing/compliance.ts` before any send; 12A.4 needs Part 6 calendar sync; 12B needs Part 2's uplift model and Part 1A personas. Part 2C needs Part 6.2 (invoice values). Part 9 needs Part 1B logs and the
 Part 3B GPU host. Part 4 needs a public HTTPS URL (Part 10). Everything needs Part 7's rules.
 
 ---
@@ -669,7 +875,8 @@ Suggested allocation:
 | **Voice** | 3, 9 | voice routes, `voice-turn.ts`, `delivery.ts`, `stt/`, `tts/`, `finetune/` | Brain (router/prompt), Platform (GPU host) |
 | **Brain** | 1, 7 | agent runtime, providers, guardrails, memory, suppression/opt-out | everyone (contract owner for `core/types.ts`, `tools.ts`) |
 | **Connectors** | 4, 5, 6 | `channels/*`, webhook routes, `integrations/*` | Brain (ingest), Owner app (settings) |
-| **Product** | 2, 8, 10 | `features/*` (lead side), `learning/*`, `app/{dashboard,inbox,settings}`, jobs, deploy | Brain (events), Connectors (CRM values) |
+| **Product** | 2, 8, 10, 12B | `features/*` (lead side), `learning/*`, `app/{dashboard,inbox,settings}`, jobs, deploy | Brain (events), Connectors (CRM values) |
+| **Growth** (optional 5th; mostly research and copy, little shared code) | 11, 12A, `marketing/*` engine | `src/server/marketing/*`, `src/app/marketing/*` | Product (12B uses the same engine), Brain (Gate 2, copy drafting) |
 
 Rules between sessions: commit by path; announce contract changes before making them; the
 contract owner (Brain) reviews any change to `core/types.ts`, `tools.ts` or `schema.ts`; keep
@@ -716,7 +923,10 @@ contract owner (Brain) reviews any change to `core/types.ts`, `tools.ts` or `sch
 | Stripe account | Part 10 | not yet |
 | DNC registry access (US), DNCL (CA), TPS (UK) | Part 7 | not yet |
 | Optional: ElevenLabs / Deepgram keys | Part 3 | user's decision |
-| Legal review (US/CA/UK), privacy policy, DPA | Parts 4, 7, 11 | not yet |
+| Legal review (US/CA/UK), privacy policy, DPA | Parts 4, 7, 11, 12 | not yet |
+| Google Places API key | Part 12A research | not yet |
+| Separate cold-email sending domain + warmed mailboxes | Part 12A | not yet |
+| Optional licensed B2B data vendor | Part 12A | user's decision |
 
 ---
 
@@ -727,3 +937,5 @@ contract owner (Brain) reviews any change to `core/types.ts`, `tools.ts` or `sch
 3. Which pilot businesses, and which CRM they use (sets Part 6 order).
 4. First market: US (10DLC, TCPA) vs Canada (CASL) vs UK (PECR) for the pilots.
 5. Whether to keep the GitHub repo public (it is public today).
+6. Outreach: which country first for cold B2B email (US is simplest; Canada needs implied-consent evidence; UK excludes sole traders), and who makes the human prospecting calls.
+7. Autonomy: how long outreach stays at L1 (every send approved) before L2.

@@ -67,7 +67,7 @@ export async function passwordMatches(given: string, expected: string): Promise<
  * speech server for whoever opens it, and writes to the database.
  */
 export function isProtected(pathname: string): boolean {
-  return /^\/(?:dashboard|inbox|settings|voice)(?:\/|$)/.test(pathname) ||
+  return /^\/(?:dashboard|inbox|settings|setup|results|prospects|audience|demos|voice)(?:\/|$)/.test(pathname) ||
     /^\/api\/(?:inbox|voice)(?:\/|$)/.test(pathname);
 }
 

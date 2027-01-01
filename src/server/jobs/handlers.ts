@@ -104,7 +104,7 @@ export const HANDLERS: Record<string, JobHandler> = {
     if (!tenantId) return { skipped: "no tenant" };
     const built = await buildConversionEvent(String(payload.appointmentId), "Schedule");
     if (!built) return { skipped: "appointment not found" };
-    return sendToMetaCapi(built.tenantId, built.event);
+    return sendToMetaCapi(built.tenantId, built.contactId, built.event);
   },
 
   async extract_features(payload) {

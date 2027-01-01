@@ -24,9 +24,13 @@ export default async function DashboardPage() {
           reminders, team alerts, CRM updates and campaigns aren't going out. Is <code>npm run worker</code> running?
         </div>
       )}
-      <nav style={{ display: "flex", gap: 16, margin: "-20px 0 28px", fontSize: 13 }}>
+      <nav style={{ display: "flex", gap: 16, flexWrap: "wrap", margin: "-20px 0 28px", fontSize: 13 }}>
         <Link href="/inbox" style={{ color: "var(--accent)" }}>Inbox</Link>
         <Link href="/settings" style={{ color: "var(--accent)" }}>Settings</Link>
+        <Link href="/results" style={{ color: "var(--accent)" }}>Results</Link>
+        <Link href="/audience" style={{ color: "var(--accent)" }}>Find customers</Link>
+        <Link href="/prospects" style={{ color: "var(--accent)" }}>Businesses to pitch</Link>
+        <Link href="/setup" style={{ color: "var(--accent)" }}>Set up a business</Link>
       </nav>
 
       <Section title="What the AI captured">

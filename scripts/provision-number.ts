@@ -41,7 +41,7 @@ async function main() {
   console.log(`   sms    → ${number.smsUrl}`);
 
   // Route inbound traffic on this number to the demo tenant.
-  const tenant = await db.query.tenants.findFirst({ where: eq(tenants.slug, "northside-hvac") });
+  const tenant = await db.query.tenants.findFirst({ where: eq(tenants.slug, process.env.TENANT_SLUG ?? "northside-hvac") });
   if (tenant) {
     for (const channel of ["voice", "sms"] as const) {
       await db.insert(channelAccounts).values({

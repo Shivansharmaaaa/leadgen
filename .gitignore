@@ -25,3 +25,7 @@ models/parakeet/
 finetune/.venv/
 .vercel
 .env*
+
+# Second checkout used by the collab-sync skill, and temp folders from imports:test
+.collab/
+scripts/.imports-*/

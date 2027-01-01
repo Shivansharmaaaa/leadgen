@@ -90,7 +90,7 @@ export async function runAgentTurn(opts: {
       // silence with the AI paused; on a gas leak it must say what to do.
       const businessName = tenant.settings?.businessName ?? tenant.name;
       const outcome: AgentOutcome = {
-        reply: verdict.safety ? safetyReply(businessName) : handoffReply(businessName),
+        reply: verdict.safety ? safetyReply(businessName, tenant.country) : handoffReply(businessName),
         escalated: true,
         toolCalls: [{ name: "escalate_to_human", input: verdict, output: { ok: true }, ms: 0 }],
         costUsd: 0,

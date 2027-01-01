@@ -48,6 +48,8 @@ export type CompleteRequest = {
   history: LlmHistory;
   tools: ToolSpec[];
   maxTokens?: number;
+  /** The caller moved on: stop generating, so the next turn is not queued behind this one. */
+  signal?: AbortSignal;
 };
 
 export interface LlmProvider {

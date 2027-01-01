@@ -209,6 +209,9 @@ function choseATime(ordered: { direction: string; body: string }[]): boolean {
 /** The caller can't talk now: the only time a callback is offered on a call the agent placed. */
 const BUSY = /\b(?:busy|bad time|not (?:a good time|now|right now)|call (?:me )?(?:back|later)|later|driving|at work|in a meeting|can'?t talk)\b/i;
 
+/** The preloaded slots cover the next few days at most. */
+const NAMES_A_DAY = /\b(?:today|tomorrow|tonight|weekend|weeks?|months?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|june|july|august|september|october|november|december)\b|\d/i;
+
 /** The caller says it is urgent, in so many words. */
 const URGENT = /\b(?:emergency|urgent(?:ly)?|asap|as soon as possible|right away|straight away|immediately)\b/i;
 /** Someone at home a fault is dangerous for: with FAULT, that makes it urgent. */
@@ -233,6 +236,9 @@ export function screenSentence(raw: string, booked: boolean): string | null {
   // "[laughs]", "(sighs)", "*chuckles*": Kokoro and Twilio <Say> read them aloud.
   const sentence = stripStageDirections(raw);
   if (!booked && BOOKING_CLAIM.test(sentence)) return null;
+  // The 3B grading the caller out loud: "This response doesn't seem related to heating".
+  if (/^(?:this|that|your) (?:response|statement|message|input|question) (?:does|is|appears|seems)/i.test(sentence) ||
+      /\b(?:isn't|is not|not) relevant to (?:our|this) conversation\b/i.test(sentence)) return null;
   // A template slot the model left unfilled: "with Technician [Name]".
   const filled = sentence.replace(
     /\s*(?:with\s+)?(?:(?:our\s+)?(?:technician|tech|engineer|mr\.?|ms\.?|mrs\.?|dr\.?)\s+)?\[[^\]]*\]/gi, "",
@@ -293,6 +299,8 @@ export async function* runVoiceTurn(opts: {
    * guess was saving.
    */
   speculative?: boolean;
+  /** Aborted when the caller talks over the reply or hangs up. Ignored once a booking is made. */
+  signal?: AbortSignal;
 }): AsyncGenerator<VoiceEvent> {
   const started = Date.now();
   let firstWordMs: number | null = null;
@@ -307,6 +315,14 @@ export async function* runVoiceTurn(opts: {
     db.query.contacts.findFirst({ where: eq(contacts.id, conversation.contactId) }),
   ]);
   if (!tenant || !contact) { yield { type: "error", message: "tenant or contact missing" }; return; }
+
+  /**
+   * The caller carried on and this turn was replaced by the joined one, which
+   * deletes its inbound message. Half a sentence must not book or be answered.
+   */
+  const discarded = async () => Boolean(opts.inboundMessageId) && !(await db.query.messages.findFirst({
+    columns: { id: true }, where: eq(messagesTable.id, opts.inboundMessageId!),
+  }));
 
   const location = await db.query.locations.findFirst({ where: eq(locations.tenantId, tenant.id) });
 
@@ -330,7 +346,7 @@ export async function* runVoiceTurn(opts: {
     .find(Boolean);
   const schedulingInPlay = inPlay(ordered) || Boolean(outboundCall);
   const latestText = latestInbound?.body ?? "";
-  const activeTools = toolsFor({
+  let activeTools = toolsFor({
     hasName: Boolean(contact.displayName),
     hasPhone: Boolean(contact.primaryPhone),
     offeredSlot,
@@ -356,7 +372,7 @@ export async function* runVoiceTurn(opts: {
       // caller needs to hear "leave the house" first, and nobody should be
       // left in silence with the AI paused.
       const businessName = tenant.settings?.businessName ?? tenant.name;
-      const text = verdict.safety ? safetyReply(businessName) : handoffReply(businessName);
+      const text = verdict.safety ? safetyReply(businessName, tenant.country) : handoffReply(businessName);
       for (const sentence of text.split(/(?<=[.!?])\s+/)) {
         yield { type: "sentence", text: sentence, msSinceStart: Date.now() - started };
       }
@@ -586,6 +602,7 @@ export async function* runVoiceTurn(opts: {
           history: llmHistoryFrom(ordered),
           tools: [],
           maxTokens: 90,
+          signal: opts.signal,
         });
         while (true) {
           const step = await iter.next();
@@ -602,7 +619,7 @@ export async function* runVoiceTurn(opts: {
         }
       } else {
         const turn = await chatProvider.complete({
-          system: leanSystem, history: llmHistoryFrom(ordered), tools: [], maxTokens: 90,
+          system: leanSystem, history: llmHistoryFrom(ordered), tools: [], maxTokens: 90, signal: opts.signal,
         });
         chatText = turn.text;
         chatIn += turn.usage.inputTokens;
@@ -612,6 +629,7 @@ export async function* runVoiceTurn(opts: {
       const rest = sentencer.flush();
       if (rest) yield { type: "sentence", text: rest, msSinceStart: Date.now() - started };
     } catch {
+      if (opts.signal?.aborted) return;
       chatText = "";
     }
 
@@ -622,6 +640,7 @@ export async function* runVoiceTurn(opts: {
       firstWordMs ??= Date.now() - started;
     }
 
+    if (await discarded()) return;
     await db.insert(messagesTable).values({
       tenantId: tenant.id, conversationId: conversation.id,
       direction: "outbound", channel: "voice", authorType: "ai",
@@ -701,6 +720,9 @@ export async function* runVoiceTurn(opts: {
     const slots = await openSlotsNote(ctx);
     if (slots) {
       toolRecords.push(slots.record);
+      // The model asked for the same list again, a second generation of silence.
+      // Only a caller naming a day may need dates beyond it.
+      if (!NAMES_A_DAY.test(latestText)) activeTools = activeTools.filter((t) => t.name !== "check_availability");
       yield { type: "tool", name: "check_availability", ok: true, ms: slots.record.ms };
       notes.push(slots.note);
     }
@@ -738,12 +760,26 @@ export async function* runVoiceTurn(opts: {
   const generated: string[] = [];
   const speak = (sentence: string): string | null => {
     generated.push(sentence);
-    const booked = toolRecords.some(
-      (t) => t.name === "book_appointment" && (t.output as { ok?: boolean } | null)?.ok !== false,
-    );
-    const out = screenSentence(sentence, booked);
+    const out = screenSentence(sentence, madeBooking());
     if (out) said.push(out);
     return out;
+  };
+
+  const madeBooking = () => toolRecords.some(
+    (t) => t.name === "book_appointment" && (t.output as { ok?: boolean } | null)?.ok !== false,
+  );
+  // A booking that exists must still be announced, so from then on nothing stops the turn.
+  const signal = () => (madeBooking() ? undefined : opts.signal);
+  const stopped = async () => !madeBooking() && (Boolean(opts.signal?.aborted) || await discarded());
+  /** Talked over partway: history keeps what was said so far, or the agent forgets it spoke. */
+  const keepPartial = async () => {
+    const partial = [spokenPrefix, ...said].filter(Boolean).join(" ");
+    if (!partial || opts.speculative || await discarded()) return;
+    await db.insert(messagesTable).values({
+      tenantId: tenant.id, conversationId: conversation.id,
+      direction: "outbound", channel: "voice", authorType: "ai",
+      body: partial, status: "sent", meta: { interrupted: true },
+    });
   };
 
   try {
@@ -753,7 +789,7 @@ export async function* runVoiceTurn(opts: {
 
       if (!provider.stream) {
         // Provider cannot stream — fall back to one blocking call.
-        const turn = await provider.complete({ system, context, history: llmHistory, tools: activeTools });
+        const turn = await provider.complete({ system, context, history: llmHistory, tools: activeTools, signal: signal() });
         turnText = turn.text;
         if (turn.text) {
           firstWordMs ??= Date.now() - started;
@@ -767,6 +803,7 @@ export async function* runVoiceTurn(opts: {
         if (turn.toolCalls.length === 0) { fullText += turnText; break; }
         llmHistory.push({ role: "assistant", content: turn.text, toolCalls: turn.toolCalls });
         for (const call of turn.toolCalls) {
+          if (await stopped()) return;
           const t0 = Date.now();
           const result = await executeTool(ctx, call.name, call.input).catch((e) => ({ ok: false, error: String(e) }));
           const ms = Date.now() - t0;
@@ -778,7 +815,7 @@ export async function* runVoiceTurn(opts: {
         continue;
       }
 
-      const iter = provider.stream({ system, context, history: llmHistory, tools: activeTools });
+      const iter = provider.stream({ system, context, history: llmHistory, tools: activeTools, signal: signal() });
       let final: Awaited<ReturnType<typeof provider.complete>> | undefined;
 
       while (true) {
@@ -811,6 +848,7 @@ export async function* runVoiceTurn(opts: {
 
       llmHistory.push({ role: "assistant", content: spoken, toolCalls: calls });
       for (const call of calls) {
+        if (await stopped()) return;
         const t0 = Date.now();
         const result = await executeTool(ctx, call.name, call.input).catch((e) => ({ ok: false, error: String(e) }));
         const ms = Date.now() - t0;
@@ -840,6 +878,7 @@ export async function* runVoiceTurn(opts: {
       }
     }
   } catch (err) {
+    if (await stopped()) { await keepPartial(); return; }
     yield { type: "error", message: err instanceof Error ? err.message : String(err) };
     return;
   }
@@ -853,9 +892,7 @@ export async function* runVoiceTurn(opts: {
    * calendar. So when the agent claims a booking, or the caller asks for one
    * outright, and the time agreed on is one of the open slots, book it here.
    */
-  const bookedThisTurn = toolRecords.some(
-    (t) => t.name === "book_appointment" && (t.output as { ok?: boolean } | null)?.ok !== false,
-  );
+  const bookedThisTurn = madeBooking();
   if (!bookedThisTurn && !opts.speculative && contact.displayName && contact.primaryPhone &&
       (claimsBooking(generated.join(" ")) || BOOK_REQUEST.test(latestText))) {
     const availability = [...toolRecords].reverse().find((t) => t.name === "check_availability");
@@ -863,6 +900,7 @@ export async function* runVoiceTurn(opts: {
     const recentOutbound = [...ordered].reverse().filter((m) => m.direction === "outbound").slice(0, 4).map((m) => m.body);
     const slot = slots.length ? agreedSlot(slots, latestText, [generated.join(" "), latestText, ...recentOutbound]) : null;
     if (slot) {
+      if (await stopped()) return;
       const lead = await db.query.leads.findFirst({
         where: eq(leads.conversationId, conversation.id), orderBy: desc(leads.createdAt),
       });
@@ -902,7 +940,7 @@ export async function* runVoiceTurn(opts: {
       fullText = "Let me get a colleague to help you with that — someone will call you right back.";
     } else {
       try {
-        const retry = await provider.complete({ system, history: llmHistory, tools: [] });
+        const retry = await provider.complete({ system, history: llmHistory, tools: [], signal: signal() });
         fullText = retry.text.trim();
         totalIn += retry.usage.inputTokens;
         totalOut += retry.usage.outputTokens;
@@ -933,6 +971,9 @@ export async function* runVoiceTurn(opts: {
     yield { type: "held", reason: verdict.holdReason ?? "guardrail" };
   }
 
+  // After a booking the confirmation stays on record, whatever came next.
+  if (!madeBooking() && await discarded()) return;
+
   const storedText = spokenPrefix ? `${spokenPrefix} ${fullText}`.trim() : fullText;
   if (storedText.trim()) {
     await db.insert(messagesTable).values({
@@ -950,7 +991,7 @@ export async function* runVoiceTurn(opts: {
 
   await db.insert(agentRuns).values({
     tenantId: tenant.id, conversationId: conversation.id,
-    inboundMessageId: opts.inboundMessageId ?? null,
+    inboundMessageId: await discarded() ? null : opts.inboundMessageId ?? null,
     model: `${provider.id}:${provider.model}`,
     toolCalls: toolRecords,
     inputTokens: totalIn, outputTokens: totalOut, cacheReadTokens: 0,

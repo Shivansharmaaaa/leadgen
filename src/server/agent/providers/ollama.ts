@@ -43,7 +43,7 @@ export class OllamaProvider implements LlmProvider {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.any([AbortSignal.timeout(120_000), ...(req.signal ? [req.signal] : [])]),
       });
     } catch (err) {
       throw new LlmError(
@@ -119,7 +119,7 @@ export class OllamaProvider implements LlmProvider {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.any([AbortSignal.timeout(120_000), ...(req.signal ? [req.signal] : [])]),
       });
     } catch (err) {
       throw new LlmError(

@@ -32,6 +32,9 @@ const ENTRIES = [
   "@/server/features/digest", "@/server/jobs/schedule", "@/server/queries/source-roi",
   "@/server/queries/health", "@/app/api/health/route",
   "@/server/features/calendar-feed", "@/app/api/calendar/[token]/route",
+  "@/server/marketing/store", "@/app/prospects/actions",
+  "@/server/voice/turn", "@/server/voice/phone/server",
+  "@/server/features/demo-request", "@/app/api/demo-request/route",
 ];
 
 const dir = mkdtempSync(join(process.cwd(), "scripts", ".imports-"));

@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
-import { db, calls, conversations } from "@/server/db";
+import { and, desc, eq } from "drizzle-orm";
+import { db, calls, conversations, messages } from "@/server/db";
 import { handleInbound } from "@/server/core/ingest";
 import { tenantForNumber, verifyTwilioSignature } from "@/server/channels/twilio";
-import { recordingDisclosureRequired } from "@/server/core/guardrails";
 import { resolveContact } from "@/server/core/identity";
+import { AGENT_HUNG_UP, openingLine, phoneStreamUrl, SAY_AGAIN, streamToken } from "@/server/voice/phone/link";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,12 +37,14 @@ function speak(text: string): string {
 /**
  * Live inbound phone call, answered by the agent.
  *
- * Uses TwiML <Gather input="speech">: Twilio performs the speech-to-text and
- * posts the transcript here, we run the normal agent turn, and reply with
- * <Say>. Round-trip lands around 2-3s — not the sub-second target, but it is
- * REAL, needs no media-streaming infrastructure, and works with any phone.
- * The low-latency path (ConversationRelay or a raw media stream into
- * Kokoro/Parakeet) swaps in behind the same ingest pipeline later.
+ * When the phone server is up (scripts/phone-server.ts), the call is handed to
+ * it as a media stream, which answers in under a second.
+ *
+ * Otherwise TwiML <Gather input="speech">: Twilio performs the speech-to-text
+ * and posts the transcript here, we run the normal agent turn, and reply with
+ * <Say>. Round-trip lands around 2-3s, but it needs no media-streaming
+ * infrastructure and works with any phone. It also picks up a call whose
+ * stream broke off part-way.
  */
 export async function POST(req: Request) {
   const raw = await req.text();
@@ -73,7 +75,7 @@ export async function POST(req: Request) {
   if (!speech) {
     const contact = await resolveContact(tenant.id, { channel: "voice", externalId: from });
 
-    await db.insert(calls).values({
+    const [started] = await db.insert(calls).values({
       tenantId: tenant.id,
       contactId: contact.id,
       direction: "inbound",
@@ -81,29 +83,23 @@ export async function POST(req: Request) {
       fromNumber: from,
       toNumber: to,
       answeredByAi: true,
-    }).onConflictDoNothing();
+    }).onConflictDoNothing().returning({ id: calls.id });
 
-    // Disclosure is not optional: CA SB 1001, the EU AI Act, and recording
-    // consent in two-party states all land in this opening line.
-    const needsRecordingNotice =
-      tenant.settings?.recordCalls && recordingDisclosureRequired(tenant.country, null);
+    // Already answered once: its stream has ended and Twilio is asking what next.
+    if (!started) return afterStream(tenant, callSid);
 
-    // Disclosure first — legally required — but phrased the way a person
-    // would say it, not as a compliance notice bolted onto the front.
-    const greeting =
-      `Hi, thanks for calling ${businessName}. You're through to an AI assistant` +
-      (needsRecordingNotice ? `, and just so you know, this call's recorded` : "") +
-      `. What can I help you with?`;
+    const streamUrl = await phoneStreamUrl();
+    if (streamUrl) {
+      const claim = { callSid, tenantId: tenant.id, from };
+      const parameters = Object.entries({ token: streamToken(claim), tenantId: tenant.id, from })
+        .map(([name, value]) => `<Parameter name="${name}" value="${escapeXml(value)}"/>`).join("");
+      return twiml(`
+        <Connect><Stream url="${escapeXml(streamUrl)}">${parameters}</Stream></Connect>
+        <Redirect method="POST">/api/webhooks/twilio/voice</Redirect>
+      `);
+    }
 
-    return twiml(`
-      <Say voice="${VOICE}">${speak(greeting)}</Say>
-      <Gather input="speech" speechTimeout="auto" language="en-US"
-              action="/api/webhooks/twilio/voice" method="POST">
-        <Pause length="3"/>
-      </Gather>
-      <Say voice="${VOICE}">${speak("Sorry, I didn't catch that. Give us a call back and we'll get you sorted.")}</Say>
-      <Hangup/>
-    `);
+    return greet(openingLine(tenant));
   }
 
   // ── Subsequent legs: run a real agent turn on the transcript ─────────────
@@ -132,9 +128,26 @@ export async function POST(req: Request) {
     `);
   }
 
-  const reply = outcome?.reply
-    ?? "Sorry, I didn't quite get that. Could you say it another way?";
+  const reply = outcome?.reply ?? SAY_AGAIN;
 
+  return converse(reply, businessName);
+}
+
+/** Speak, then listen for the caller's first words. */
+function greet(greeting: string) {
+  return twiml(`
+    <Say voice="${VOICE}">${speak(greeting)}</Say>
+    <Gather input="speech" speechTimeout="auto" language="en-US"
+            action="/api/webhooks/twilio/voice" method="POST">
+      <Pause length="3"/>
+    </Gather>
+    <Say voice="${VOICE}">${speak("Sorry, I didn't catch that. Give us a call back and we'll get you sorted.")}</Say>
+    <Hangup/>
+  `);
+}
+
+/** Speak, then listen for the next turn. */
+function converse(reply: string, businessName: string) {
   return twiml(`
     <Say voice="${VOICE}">${speak(reply)}</Say>
     <Gather input="speech" speechTimeout="auto" language="en-US"
@@ -144,6 +157,32 @@ export async function POST(req: Request) {
     <Say voice="${VOICE}">${speak(`Thanks for calling ${businessName}. Take care.`)}</Say>
     <Hangup/>
   `);
+}
+
+/**
+ * The media stream ended. Either the agent finished the call, or the phone
+ * server failed mid-call and the caller is still there: carry on here from the
+ * last thing the agent wrote, which may never have been spoken.
+ */
+async function afterStream(tenant: NonNullable<Awaited<ReturnType<typeof tenantForNumber>>>, callSid: string) {
+  const call = await db.query.calls.findFirst({ where: eq(calls.providerCallId, callSid) });
+  if (call?.outcome === AGENT_HUNG_UP) return twiml(`<Hangup/>`);
+
+  const conversation = await db.query.conversations.findFirst({
+    where: and(
+      eq(conversations.tenantId, tenant.id), eq(conversations.channel, "voice"),
+      eq(conversations.externalThreadId, callSid),
+    ),
+  });
+  if (!conversation) return greet(openingLine(tenant));
+
+  const last = await db.query.messages.findFirst({
+    where: eq(messages.conversationId, conversation.id), orderBy: desc(messages.createdAt),
+  });
+  const reply = last?.direction === "outbound" ? last.body : SAY_AGAIN;
+  // Escalated: on a gas leak this is what to do right now.
+  if (conversation.aiPaused) return twiml(`<Say voice="${VOICE}">${speak(reply)}</Say><Hangup/>`);
+  return converse(reply, tenant.settings?.businessName ?? tenant.name);
 }
 
 /** Twilio also probes with GET when you click "Test" in the console. */

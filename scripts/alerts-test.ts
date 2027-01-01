@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { formatInTimeZone } from "date-fns-tz";
 import { db, tenants, locations, staff, events, jobs, messages, conversations, contacts } from "@/server/db";
 import { handleInbound } from "@/server/core/ingest";
-import { screenInbound } from "@/server/core/guardrails";
+import { safetyReply, screenInbound } from "@/server/core/guardrails";
 import { alertStaff, alertText, isOpen, nextOpening, pickRecipients } from "@/server/features/staff-alerts";
 import { executeTool } from "@/server/agent/tools";
 import { ScriptedProvider } from "@/server/agent/providers";
@@ -126,6 +126,8 @@ async function main() {
     check("no second alert for the same thread within 30 minutes", again.skipped?.startsWith("already alerted") === true, again.skipped);
 
     const gas = await inbound(3, "I smell gas in the basement", "+16175550192");
+    const uk = safetyReply("Test", "GB");
+    check("gas in the UK: 999 and the UK gas line, never 911", uk.includes("999") && uk.includes("0800 111 999") && !uk.includes("911"), uk);
     check("gas: told to leave and call 911 first", Boolean(gas.outcome?.reply?.includes("leave the house now")) && Boolean(gas.outcome?.reply?.includes("911")), gas.outcome?.reply ?? "");
     const gasAlert = (await alertsFor(gas.conversationId))[0]?.payload as { emergency?: boolean; recipients?: { staffId: string }[]; body?: string };
     const sam = await db.query.staff.findFirst({ where: and(eq(staff.tenantId, tenant.id), eq(staff.name, "Sam")) });

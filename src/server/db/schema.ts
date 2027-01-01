@@ -1,6 +1,6 @@
 import {
   pgTable, pgEnum, uuid, text, timestamp, jsonb, integer, boolean,
-  numeric, index, uniqueIndex, primaryKey, vector,
+  numeric, index, uniqueIndex, primaryKey, vector, serial,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -656,3 +656,74 @@ export const outreachAssignments = pgTable("outreach_assignments", {
   index("outreach_campaign_idx").on(t.tenantId, t.campaign, t.cohort),
   uniqueIndex("outreach_unique_idx").on(t.campaign, t.contactId),
 ]);
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Prospects: businesses that might become Leadgen customers
+ *
+ * These belong to Leadgen itself, so they have no tenant_id and never mix with
+ * the tenants' contacts. Nothing here contacts anyone.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const prospects = pgTable("prospects", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  /** As researched, e.g. "Plumbing/HVAC". */
+  trade: text("trade"),
+  city: text("city"),
+  country: text("country").notNull().default("US"),
+  website: text("website"),
+  /** Dedupe key. Null when the business has no site of its own. */
+  domain: text("domain").unique(),
+  /** E.164. The dedupe key when there is no domain match. */
+  phone: text("phone"),
+  publicEmail: text("public_email"),
+  /** The find-customers skill's 0-5 scores. */
+  fit: integer("fit"),
+  pain: integer("pain"),
+  evidence: text("evidence"),
+  evidenceUrls: jsonb("evidence_urls").$type<string[]>().notNull().default([]),
+  /** The rule a person recorded for contacting them. Null = none, so don't. Never set by the model. */
+  lawfulBasis: text("lawful_basis"),
+  nextAction: text("next_action"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("prospects_phone_idx").on(t.phone)]);
+
+/** What a source showed. A signal with no row is unknown, never "no". */
+export const prospectSignals = pgTable("prospect_signals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }),
+  key: text("key").notNull(),
+  value: text("value").notNull(),
+  source: text("source").notNull(),
+  evidenceUrl: text("evidence_url"),
+  /** When it was seen. For a "why now" signal, the day it happened. */
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+  /** "Why now" signals only: after this it no longer counts. */
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  note: text("note"),
+}, (t) => [uniqueIndex("prospect_signals_unique_idx").on(t.prospectId, t.key, t.source)]);
+
+/** Append-only. No cascade: deleting a prospect must not quietly lose a do_not_contact. */
+export const prospectOutcomes = pgTable("prospect_outcomes", {
+  /** Serial, so the order events were recorded in is never ambiguous. */
+  id: serial("id").primaryKey(),
+  prospectId: uuid("prospect_id").notNull().references(() => prospects.id),
+  /** contacted | replied | demo | won | lost | do_not_contact | undo */
+  kind: text("kind").notNull(),
+  /** Why they said no, when kind is "lost". */
+  reason: text("reason"),
+  /** The outreach approach used, as "id@version". */
+  play: text("play"),
+  source: text("source").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("prospect_outcomes_prospect_idx").on(t.prospectId, t.id)]);
+
+/**
+ * Places Google returned that still need researching. Only the place ID is
+ * kept: Google's terms forbid storing the name, phone, rating or website.
+ */
+export const prospectPlaces = pgTable("prospect_places", {
+  placeId: text("place_id").primaryKey(),
+  foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
+});

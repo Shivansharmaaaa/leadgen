@@ -57,7 +57,7 @@ export class AnthropicProvider implements LlmProvider {
         output_config: { effort: this.effort },
         tools,
         messages: toAnthropicMessages(req.history),
-      });
+      }, { signal: req.signal });
 
       if (res.stop_reason === "refusal") {
         return {

@@ -103,7 +103,12 @@ sign-in), and each piece has its own test suite that runs without a model
 | **Morning summary** | email, 8am local | What happened in the last day and what needs the owner, with links. |
 | **Calendar feed** | `/settings` → Jobs in your calendar | A private iCalendar link: every booking, with the customer's name and number, in Google, Apple or Outlook calendar. |
 | **Erasure** | `/inbox` → erase | Deletes everything about a person on request (UK GDPR Art. 17, CCPA, PIPEDA), and keeps a hashed do-not-contact entry so they're never contacted again. |
-| **Owner sign-in** | `/login` | `/dashboard`, `/inbox`, `/settings`, the `/voice` demo and their APIs need `ADMIN_PASSWORD`. Open in development; refused in production until it is set. |
+| **Set up a business** | `/setup` | Name, hours, services, prices, area and who is on call, in a few minutes. Prices are saved only after the owner confirms them. Ends with what is still missing before going live. |
+| **Results** | `/results` | 30 days of what the AI won, to print for the owner. Estimates are labelled as estimates; campaign lift says "not enough data yet" when that's true. |
+| **Find customers** | `/audience` | Plans who may buy, where to reach them and what to test, then moves the suggested budget towards what sells. It never runs ads or contacts anyone. Research: [`docs/AUDIENCE_RESEARCH.md`](docs/AUDIENCE_RESEARCH.md). |
+| **Businesses to pitch** | `/prospects` | Ranks businesses that could become Leadgen customers, suggests an approach, and learns from recorded outcomes. `npm run prospects:import` loads the find-customers CSV. It never contacts anyone. Playbook: [`docs/OUTREACH_PLAYBOOK.md`](docs/OUTREACH_PLAYBOOK.md). |
+| **Public site** | `/`, `/privacy` | What Leadgen does, for a business owner, with a demo request form. Requests are saved first, then emailed to you if SMTP is set. Nothing automatic contacts the person. |
+| **Owner sign-in** | `/login` | `/dashboard`, `/inbox`, `/settings`, `/setup`, `/results`, `/audience`, `/prospects`, the `/voice` demo and their APIs need `ADMIN_PASSWORD`. Open in development; refused in production until it is set. |
 
 ### Setting them up
 
@@ -145,6 +150,10 @@ the morning summary and the nightly retrain go out.
 | `npm run intake:test` | Lead intake, consent wording, STOP handling, SLA (no model, no sends) |
 | `npm run reminders:test` | Reminder scheduling, sending hours, C/R replies, double-booking guard |
 | `npm run alerts:test` | Gate 1 matching, safety replies, who gets alerted when |
+| `npm run phone` | Real-time phone line on :3101 (needs `npm run stt` and `npm run tts`). Expose it with a second tunnel, `bash scripts/tunnel.sh 3101`, and set `PHONE_STREAM_URL` to that address as `wss://…`. Without it, calls use the slower `<Gather>` flow |
+| `npm run browser -- "task"` | Agent that works in your own Chrome, asking before it acts. Set up first: `browser/README.md` |
+| `npm run browser:test` / `browser:test:chrome` | Its approval rules and native host / the whole path in real Chrome |
+| `npm run site:test` | Demo request validation, honeypot, rate limit, storage, no sends |
 | `npm run scoring:test` | Every missed-opportunity flag on its case and its look-alike |
 | `npm run webchat:test` | Chat API, polling, rate limits, CORS |
 | `npm run webhooks:test` | Signing, the private-network guard, delivery to a real receiver |

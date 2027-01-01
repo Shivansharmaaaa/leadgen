@@ -43,10 +43,14 @@ function containsPhrase(text: string, phrase: string): boolean {
  * standard utility instruction. Not left to the model, and never replaced
  * by "someone will call you back".
  */
-export function safetyReply(businessName: string): string {
+export function safetyReply(businessName: string, country = "US"): string {
+  // 911 doesn't reach help in the UK; 0800 111 999 is its national gas emergency line.
+  const help = country === "GB" || country === "UK"
+    ? "call 999 or the gas emergency line on 0800 111 999"
+    : "call 911 or your gas company";
   return "If you can smell gas or a carbon monoxide alarm is going off, please leave the house now " +
-    "with everyone in it, don't switch anything on or off, and once you're outside call 911 or " +
-    `your gas company. I'm alerting the ${businessName} team now and someone will call you straight back.`;
+    "with everyone in it, don't switch anything on or off, and once you're outside " +
+    `${help}. I'm alerting the ${businessName} team now and someone will call you straight back.`;
 }
 
 /** Sent whenever Gate 1 hands a conversation over, so nobody is left in silence. */

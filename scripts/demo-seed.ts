@@ -1,5 +1,5 @@
-import { eq } from "drizzle-orm";
-import { db, tenants, locations, staff, knowledgeFacts, jobs, leads, contacts, appointments } from "@/server/db";
+import { and, eq } from "drizzle-orm";
+import { db, tenants, locations, staff, knowledgeFacts, jobs, leads, contacts, appointments, messages } from "@/server/db";
 import { handleInbound } from "@/server/core/ingest";
 import { intakeLead } from "@/server/features/lead-intake";
 import { sendMissedCallTextBack } from "@/server/features/missed-call";
@@ -109,6 +109,10 @@ async function main() {
       service: i % 3 ? "AC tune-up" : "Duct cleaning", estimatedValue: String(150 + i * 40),
       createdAt: new Date(Date.now() - 45 * 86400_000), updatedAt: new Date(Date.now() - 40 * 86400_000) });
   }
+
+  // With sending off every reply is stored as failed, which the results page rightly leaves out.
+  await db.update(messages).set({ status: "delivered" })
+    .where(and(eq(messages.tenantId, tenant.id), eq(messages.direction, "outbound"), eq(messages.status, "failed")));
 
   // Nothing this demo scheduled may ever run: no worker should text these numbers.
   const removed = await db.delete(jobs).where(eq(jobs.tenantId, tenant.id)).returning({ id: jobs.id });

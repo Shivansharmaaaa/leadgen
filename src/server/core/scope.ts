@@ -34,7 +34,7 @@ const OFF_TOPIC_PATTERNS = [
   /\bwho (?:is|was) the (?:president|prime minister|king|queen)\b/i,
   /\b(?:python|javascript|sql|code|function|algorithm)\b.*\b(?:write|fix|debug|explain)\b/i,
   /\bwhat(?:'s| is) \d+\s*[-+*/x]\s*\d+/i,
-  /\b(?:recipe|football|cricket|movie|song|horoscope)\b/i,
+  /\b(?:recipe|football|cricket|movies?|songs?|singers?|musicians?|artists?|celebrit(?:y|ies)|hip[- ]?hop|horoscope)\b/i,
   // General advice the business has no standing to give.
   /\bwhat (?:should|do) i (?:wear|eat|watch|read|buy)\b/i,
   /\b(?:recommend|suggest) (?:a|an|some)\b(?!.*\b(?:technician|engineer|time|slot|appointment|service|unit|system|filter)\b)/i,
@@ -71,7 +71,7 @@ export function screenScope(body: string, businessName: string): ScopeVerdict {
       kind: "meta",
       reply:
         `I'm the AI assistant for ${businessName}, so I'll stick to what we do here. ` +
-        `What's going on with your system?`,
+        `What can I help you with today?`,
     };
   }
 
@@ -83,7 +83,7 @@ export function screenScope(body: string, businessName: string): ScopeVerdict {
       kind: "off_topic",
       reply:
         `That's outside what I can help with — I'm here for ${businessName}. ` +
-        `Is there something I can sort out with your heating or cooling?`,
+        `Is there a job I can help you with?`,
     };
   }
 

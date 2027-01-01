@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { classifyInterruption, endpointDelayMs } from "./turn-taking";
+import {
+  classifyInterruption, continuesTurn, endpointDelayMs, holdReply, isLasting, joinTurn, keepsOpening, newVoice, trackVoice, turnEndWaitMs,
+} from "./turn-taking";
 
 /** Kept in step with WARM_PHRASES in tts/server.py so these are pre-rendered. */
 const FILLERS = [
@@ -16,6 +18,7 @@ const SIGNAL_COLOUR: Record<string, string> = {
   "backchannel": "var(--accent)",
   "barge-in": "var(--warn)",
   "endpointing": "var(--muted)",
+  "continued": "var(--accent)",
   "filler": "var(--warn)",
 };
 
@@ -90,9 +93,33 @@ export default function VoicePage() {
    * still speaking, and the rest of that reply went back into hiding.
    */
   /** `declined`: the server would not act on this guess (an opt-out). */
-  type SpecState = { confirmed: boolean; held: { text: string; plan?: SpeechPlan; opener?: boolean }[]; declined: boolean; inboundId?: string };
-  const currentSpec = useRef<SpecState | null>(null);
-  const speculationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  type TurnState = {
+    confirmed: boolean; held: { text: string; plan?: SpeechPlan; opener?: boolean }[]; declined: boolean; inboundId?: string;
+    text: string;
+    /** When the caller's turn was taken; absent if typed or an outbound call, which no speech continues. */
+    at?: number;
+    /** Where its audio starts in the ring. */
+    start: number | null;
+    /** When the first sentence of substance is heard. */
+    answeredAt?: number;
+    /** A tool with a lasting effect ran (a booking). */
+    acted: boolean;
+    /** The caller took the floor: the rest of this reply is not spoken. */
+    muted: boolean;
+    /** Its bubble, or that of the turn it continues, is on screen. */
+    shown: boolean;
+    /** Started as a guess, so the server withheld booking from it. */
+    guessed: boolean;
+    /** An earlier inbound message this turn replaces. */
+    replaces?: string;
+  };
+  const newTurn = (text: string, over: Partial<TurnState> = {}): TurnState =>
+    ({ confirmed: true, held: [], declined: false, text, start: null, acted: false, muted: false, shown: false, guessed: false, ...over });
+  const currentSpec = useRef<TurnState | null>(null);
+  /** The latest confirmed turn. */
+  const live = useRef<TurnState | null>(null);
+  /** A turn the caller is still adding to: the next commit sends both parts as one. */
+  const reopened = useRef<TurnState | null>(null);
   const fillerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Bumped by stopSpeaking; speech queued under an older value is dropped. */
   const speechEpoch = useRef(0);
@@ -120,6 +147,10 @@ export default function VoicePage() {
   const lastPending = useRef("");
   const lastSpeechAt = useRef(0);
   const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** A final heard over the agent and not acted on, in case it opens a real interruption. */
+  const passedOver = useRef<{ text: string; at: number } | null>(null);
+  /** This utterance began while the agent was audible. */
+  const beganOverAgent = useRef(false);
 
   /**
    * Raw microphone audio for Parakeet, kept in a 60s ring at 16 kHz.
@@ -143,6 +174,10 @@ export default function VoicePage() {
    * "Let's see." before this.
    */
   const agentAudibleUntil = useRef(0);
+  const voice = useRef(newVoice());
+  /** On the page clock: the last frame captured, and the last with the agent audible. */
+  const lastFrameAt = useRef(-Infinity);
+  const agentHeardAt = useRef(-Infinity);
   /** Kokoro's default speed (its TTS_SPEED); a sentence's planned rate multiplies it. */
   const engineSpeed = useRef(0.85);
   const spokenLog = useRef<{ text: string; at: number }[]>([]);
@@ -259,6 +294,9 @@ export default function VoicePage() {
   const nextStartAt = useRef(0);
   const scheduled = useRef<AudioBufferSourceNode[]>([]);
   const chain = useRef<Promise<void>>(Promise.resolve());
+  /** Sentences queued but not yet on the timeline. */
+  const pendingClips = useRef(0);
+  const lastClip = useRef<{ text: string; endAt: number } | null>(null);
 
   const ctx = useCallback(() => {
     audioCtx.current ??= new (window.AudioContext ?? (window as any).webkitAudioContext)();
@@ -297,7 +335,7 @@ export default function VoicePage() {
    * clips are appended to the timeline in the order they were spoken, however
    * the network returns them.
    */
-  const enqueueSpeech = useCallback((text: string, plan?: SpeechPlan, opener = false) => {
+  const enqueueSpeech = useCallback((text: string, plan?: SpeechPlan, opener = false, turn?: TurnState) => {
     // Audio still being synthesised when the caller cut in belongs to a reply
     // that was stopped; it must not play over the next one when it arrives.
     const epoch = speechEpoch.current;
@@ -312,12 +350,23 @@ export default function VoicePage() {
     // Same for emotion: Chatterbox pre-renders the openers at the user's own
     // setting (0.7), and a planned 0.75 would miss that cache too.
     const pending = fetchSpeech(text, speed, opener ? undefined : plan?.exaggeration);
+    const answers = (inMs: number) => {
+      if (turn && !opener) turn.answeredAt ??= performance.now() + inMs;
+    };
+    pendingClips.current += 1;
     let synthMs = 0;
     void pending.then(() => { synthMs = Math.round(performance.now() - queuedAt); });
     chain.current = chain.current.then(async () => {
       const bytes = await pending;
+      // The caller carried on after the turn was taken: don't start over them.
+      const heldFrom = performance.now();
+      while (epoch === speechEpoch.current && holdReply({
+        resumed: voice.current.lastAt > (live.current?.at ?? -Infinity),
+        quietMs: performance.now() - voice.current.lastAt,
+        heldMs: performance.now() - heldFrom,
+      })) await new Promise((r) => setTimeout(r, 50));
       if (epoch !== speechEpoch.current) return;
-      if (!bytes) { fallbackSpeak(text); return; }
+      if (!bytes) { answers(0); fallbackSpeak(text); return; }
       try {
         const ac = ctx();
         const buffer = await ac.decodeAudioData(bytes);
@@ -332,6 +381,8 @@ export default function VoicePage() {
         // How long after the text arrived this sentence is actually heard.
         const audibleIn = Math.round(performance.now() - queuedAt + (startAt - ac.currentTime) * 1000);
         note("voice", `"${text.slice(0, 22)}" heard after ${audibleIn}ms (synthesis ${synthMs}ms${speed ? `, speed ${speed}` : ""}${plan ? `, ${plan.style}` : ""})`);
+        answers((startAt - ac.currentTime) * 1000);
+        lastClip.current = { text, endAt: startAt + buffer.duration };
         nextStartAt.current = startAt + buffer.duration + (plan ? plan.pauseAfterMs / 1000 : PAUSE_AFTER(text));
 
         scheduled.current.push(src);
@@ -339,8 +390,11 @@ export default function VoicePage() {
           scheduled.current = scheduled.current.filter((x) => x !== src);
         };
       } catch {
+        answers(0);
         fallbackSpeak(text);
       }
+    }).finally(() => {
+      if (epoch === speechEpoch.current) pendingClips.current -= 1;
     });
   }, [ctx, fetchSpeech, fallbackSpeak, note]);
 
@@ -360,6 +414,28 @@ export default function VoicePage() {
     scheduled.current = [];
     nextStartAt.current = 0;
     chain.current = Promise.resolve();
+    pendingClips.current = 0;
+    lastClip.current = null;
+  }, []);
+
+  /** Stop the agent and keep the rest of its reply unspoken. */
+  const yieldFloor = useCallback(() => {
+    stopSpeaking();
+    if (fillerTimer.current) { clearTimeout(fillerTimer.current); fillerTimer.current = null; }
+    // Muted, not aborted: a booking already under way must still be seen.
+    if (live.current) live.current.muted = true;
+    setThinking(false);
+  }, [stopSpeaking]);
+
+  /** Put the caller's words on screen, in place of the part they continue. */
+  const showCaller = useCallback((turn: TurnState, text: string) => {
+    const replace = turn.shown;
+    turn.shown = true;
+    setTurns((t) => {
+      const i = replace ? t.map((x) => x.who).lastIndexOf("you") : -1;
+      const kept = i < 0 ? t : [...t.slice(0, i), ...t.slice(i + 1).filter((x) => x.who === "system")];
+      return [...kept, { who: "you", text }];
+    });
   }, []);
 
   const send = useCallback(async (
@@ -370,6 +446,7 @@ export default function VoicePage() {
       speculative?: boolean; alternatives?: string[]; rerun?: boolean; discard?: string;
       /** The agent places the call and speaks first; `text` is unused. */
       outbound?: { name: string; interest: string };
+      turn?: TurnState;
     } = {},
   ) => {
     const controller = new AbortController();
@@ -386,12 +463,15 @@ export default function VoicePage() {
     // A guess that was answered but never confirmed must not stay in the
     // history: the model then sees itself replying twice to one turn.
     const prior = currentSpec.current;
-    const discard = opts.discard ?? (opts.speculative && prior && !prior.confirmed ? prior.inboundId : undefined);
-    const spec: SpecState | null = opts.speculative ? { confirmed: false, held: [], declined: false } : null;
+    const discard = (opts.speculative && prior && !prior.confirmed ? prior.inboundId : undefined) ?? opts.discard;
+    const turn = opts.turn ?? newTurn(text, { confirmed: !opts.speculative, guessed: Boolean(opts.speculative) });
+    const spec = opts.speculative ? turn : null;
     if (spec) currentSpec.current = spec;
 
     if (!opts.speculative) {
-      if (!opts.rerun && !opts.outbound) setTurns((t) => [...t, { who: "you", text }]);
+      live.current = turn;
+      reopened.current = null;
+      if (!opts.rerun && !opts.outbound) showCaller(turn, text);
       setThinking(true);
     }
 
@@ -418,7 +498,8 @@ export default function VoicePage() {
     const cancelFiller = () => {
       if (fillerTimer.current) { clearTimeout(fillerTimer.current); fillerTimer.current = null; }
     };
-    stopSpeaking();
+    // A guess is silent, so it has no reason to cut the agent's last word.
+    if (!opts.speculative) stopSpeaking();
 
     const tools: { name: string; ok: boolean; ms: number }[] = [];
     let spoken = "";
@@ -463,8 +544,9 @@ export default function VoicePage() {
           try { ev = JSON.parse(raw); } catch { continue; }
 
           if (ev.type === "inbound") {
-            if (spec) spec.inboundId = String(ev.id);
+            turn.inboundId = String(ev.id);
           } else if (ev.type === "sentence") {
+            if (turn.muted) continue;
             cancelFiller();
             const sentence = String(ev.text);
             const plan = ev.delivery as SpeechPlan | undefined;
@@ -477,7 +559,7 @@ export default function VoicePage() {
             }
             firstWordMs ??= Number(ev.msSinceStart);
             spoken = spoken ? `${spoken} ${sentence}` : sentence;
-            enqueueSpeech(sentence, plan, opener);
+            enqueueSpeech(sentence, plan, opener, turn);
             setThinking(false);
 
             setThinking(false);
@@ -494,7 +576,17 @@ export default function VoicePage() {
             });
           } else if (ev.type === "tool") {
             tools.push({ name: String(ev.name), ok: Boolean(ev.ok), ms: Number(ev.ms) });
+            if (isLasting(String(ev.name), Boolean(ev.ok))) {
+              turn.acted = true;
+              if (reopened.current === turn) {
+                // Done before the caller's second half arrived. It stands, so
+                // it is spoken, and their new words are a turn of their own.
+                reopened.current = null;
+                turn.muted = false;
+              }
+            }
           } else if (ev.type === "escalated") {
+            turn.acted = true;
             setTurns((t) => [...t, { who: "system", text: `Handed to a human — ${ev.reason}. The AI stops here.` }]);
           } else if (ev.type === "held") {
             setTurns((t) => {
@@ -519,7 +611,9 @@ export default function VoicePage() {
             note("speculate", `declined — ${String(ev.reason)}`);
             // Already released: the caller has finished, so run it for real
             // now. Otherwise commitTurn sees the flag and does.
-            if (spec?.confirmed) void send(text, { rerun: true });
+            if (spec?.confirmed) {
+              if (!spec.muted) void send(turn.text, { rerun: true, turn });
+            }
             else if (spec) spec.declined = true;
           } else if (ev.type === "error") {
             setTurns((t) => [...t, { who: "system", text: String(ev.message) }]);
@@ -538,7 +632,7 @@ export default function VoicePage() {
       if (inflightSpec.current === controller) inflightSpec.current = null;
       setThinking(false);
     }
-  }, [enqueueSpeech, stopSpeaking, note]);
+  }, [enqueueSpeech, stopSpeaking, showCaller, note]);
 
   /** Open a 16 kHz capture stream feeding the ring buffer. */
   const startCapture = useCallback(async () => {
@@ -567,7 +661,14 @@ export default function VoicePage() {
           pos = pos + 1 === RING ? 0 : pos + 1;
         }
         written.current += frame.length;
-        if (agentSpeaking()) agentAudibleUntil.current = written.current;
+        const now = performance.now();
+        lastFrameAt.current = now;
+        if (agentSpeaking()) {
+          agentAudibleUntil.current = written.current;
+          agentHeardAt.current = now;
+        }
+        // A little past the end as well: the room still carries the agent.
+        trackVoice(voice.current, frame, now, now - agentHeardAt.current < 250);
       };
       ac.createMediaStreamSource(stream).connect(node);
       capture.current = { ctx: ac, stream };
@@ -649,38 +750,72 @@ export default function VoicePage() {
    * speak as it arrives — so the work done while they were still talking is
    * exactly the latency saved.
    */
-  const releaseSpeculation = useCallback((text: string) => {
+  const releaseSpeculation = useCallback((text: string, taken: TurnState) => {
     const spec = currentSpec.current;
-    if (spec) spec.confirmed = true;
+    // Confirmed, so it is history now; the next turn must not discard it.
+    currentSpec.current = null;
+    if (spec) {
+      Object.assign(spec, { confirmed: true, text, at: taken.at, start: taken.start, shown: taken.shown });
+      live.current = spec;
+    }
+    reopened.current = null;
     inflightReal.current?.abort();
     inflightReal.current = inflightSpec.current;
     inflightSpec.current = null;
-    setTurns((t) => [...t, { who: "you", text }]);
+    showCaller(spec ?? taken, text);
     const held = spec ? spec.held.splice(0) : [];
-    held.forEach((h) => enqueueSpeech(h.text, h.plan, h.opener));
+    held.forEach((h) => enqueueSpeech(h.text, h.plan, h.opener, spec ?? undefined));
     if (held.length > 0) setThinking(false);
-  }, [enqueueSpeech]);
+  }, [enqueueSpeech, showCaller]);
 
   const startListening = useCallback(() => {
     const rec = recognitionRef.current;
     if (!rec) return;
     wantListening.current = true;
 
+    /** What the caller has said so far, with the earlier part if they are continuing a turn. */
+    const pendingText = () => {
+      const fresh = `${utterance.current} ${liveInterim.current}`.trim();
+      return fresh && reopened.current ? joinTurn(reopened.current.text, fresh) : fresh;
+    };
+
+    /** The message a continued turn has to remove. */
+    const owed = (t: TurnState | null) => t?.inboundId ?? t?.replaces;
+
+    /** How long the caller has been silent, or null when the microphone cannot tell. */
+    const quietMs = () => {
+      const now = performance.now();
+      if (now - lastFrameAt.current > 500 || agentSpeaking()) return null;
+      return now - Math.max(voice.current.lastAt, agentHeardAt.current);
+    };
+
     /** Commit what the caller has said as one turn. */
     const commitTurn = async () => {
       if (commitTimer.current) { clearTimeout(commitTimer.current); commitTimer.current = null; }
-      if (speculationTimer.current) { clearTimeout(speculationTimer.current); speculationTimer.current = null; }
 
-      const browserText = `${utterance.current} ${liveInterim.current}`.trim();
+      const continued = reopened.current;
+      const browserText = pendingText();
       for (const [i, full] of latestByIndex.current) committedByIndex.current.set(i, full);
       latestByIndex.current.clear();
-      const start = utteranceStart.current;
+      // Never reaches back into audio where the agent was talking.
+      const from = continued ? continued.start : utteranceStart.current;
+      const start = from === null ? null : Math.max(from, agentAudibleUntil.current);
+      const overAgent = beganOverAgent.current || (continued !== null && start !== from);
+      beganOverAgent.current = false;
       utterance.current = "";
       liveInterim.current = "";
       lastPending.current = "";
       utteranceStart.current = null;
       setInterim("");
       if (!browserText) return;
+
+      // Live from here, so words that arrive during transcription continue it.
+      const turn = newTurn(browserText, {
+        at: performance.now(), start: from, shown: continued?.shown ?? false, replaces: owed(continued),
+      });
+      if (live.current) live.current.muted = true;
+      live.current = turn;
+      reopened.current = null;
 
       /**
        * Two recognisers, reconciled rather than one overriding the other.
@@ -699,6 +834,7 @@ export default function VoicePage() {
       if (pcm) {
         const t0 = performance.now();
         const result = await transcribe(pcm);
+        if (live.current !== turn || turn.muted) return; // overtaken, or the caller carried on
         const heard = result.text;
         const ms = Math.round(performance.now() - t0);
 
@@ -714,7 +850,7 @@ export default function VoicePage() {
         // with "all the options of research is like to have"; on real
         // microphone audio Parakeet is not reliably better, so anything short
         // of near-agreement goes to the model as two hearings instead.
-        } else if (coverage(browserText, heard) >= 0.8) {
+        } else if (coverage(browserText, heard) >= 0.8 && (!overAgent || keepsOpening(browserText, heard))) {
           note("parakeet", `${ms}ms — corrected "${browserText.slice(0, 20)}" → "${heard.slice(0, 22)}"`);
           text = heard;
         } else {
@@ -729,7 +865,7 @@ export default function VoicePage() {
         !currentSpec.current?.declined
       ) {
         speculatedFor.current = null;
-        releaseSpeculation(text);
+        releaseSpeculation(text, turn);
         return;
       }
       // Guess was wrong, or there was none: drop the guess and run the real turn.
@@ -738,7 +874,38 @@ export default function VoicePage() {
       inflightSpec.current = null;
       currentSpec.current = null;
       speculatedFor.current = null;
-      void send(text, { alternatives, discard: abandoned });
+      turn.text = text;
+      void send(text, { alternatives, discard: abandoned ?? turn.replaces, turn });
+    };
+
+    /** Take the turn once the caller has really stopped; until then, look again. */
+    const watchForEnd = () => {
+      if (commitTimer.current) { clearTimeout(commitTimer.current); commitTimer.current = null; }
+      const text = pendingText();
+      if (!text) return;
+      const quiet = quietMs();
+      const lastAgent = [...spokenLog.current].reverse().find((s) => s.text.includes("?"))?.text;
+      const wait = turnEndWaitMs({ text, sinceTextMs: performance.now() - lastSpeechAt.current, quietMs: quiet, lastAgent });
+      if (wait <= 0) { void commitTurn(); return; }
+
+      /**
+       * Speculative start — silent pre-computation, released only on commit.
+       * Started at roughly half the commit delay on sentences that sound
+       * finished, never on ones trailing off mid-thought.
+       */
+      const continued = reopened.current;
+      if (
+        wait <= (quiet === null ? 450 : 250) && text.split(/\s+/).length >= 3 && endpointDelayMs(text, lastAgent) <= 900 &&
+        normalise(speculatedFor.current ?? "") !== normalise(text) &&
+        // The first half's id has to be known, or the guess would answer on
+        // top of it. And it must not be a run that may be booking right now.
+        (!continued || (owed(continued) && (continued.guessed || !inflightReal.current)))
+      ) {
+        speculatedFor.current = text;
+        if (continued) inflightReal.current?.abort();
+        void send(text, { speculative: true, discard: owed(continued) });
+      }
+      commitTimer.current = setTimeout(watchForEnd, Math.min(wait, 50));
     };
 
     rec.onresult = (e: any) => {
@@ -772,24 +939,75 @@ export default function VoicePage() {
         note("low confidence", `${(lowestConfidence * 100).toFixed(0)}% — "${finalText.trim().slice(0, 30)}"`);
       }
 
-      const heard = (finalText || interimText).trim();
+      const heard = `${finalText.trim()} ${interimText.trim()}`.trim();
+      const last = live.current;
+
+      /**
+       * The caller carried on after we took the turn, before the agent said
+       * anything of substance: it is one turn. Answering the halves apart is
+       * what made the agent reply to half a sentence.
+       */
+      if (
+        heard && last && last.at !== undefined && !last.muted && !reopened.current && !utterance.current && !liveInterim.current &&
+        continuesTurn({
+          sinceCommitMs: performance.now() - last.at, acted: last.acted,
+          answered: last.answeredAt !== undefined && last.answeredAt <= performance.now(),
+        })
+      ) {
+        if (joinTurn(last.text, heard) === last.text) return; // the same words again, late
+        // Over an opener or a filler, "mm-hmm" is still only that, and the
+        // agent's own words may be coming back through the microphone.
+        if (!agentSpeaking() || (!isEcho(heard) && classifyInterruption(heard) !== "backchannel")) {
+          note("continued", `"${heard.slice(0, 28)}" — joined to the turn before it`);
+          yieldFloor();
+          last.muted = true;
+          reopened.current = last;
+        }
+      }
 
       /**
        * Backchannel vs barge-in only applies WHILE the agent is talking.
        * "mm-hmm" over the agent means carry on; "yes" after the agent has
        * asked "shall I book Thursday?" is the answer. The old check did not
        * know the difference and could throw a "yes" away.
+       *
+       * The gap between two sentences of one reply counts as talking too.
        */
-      if (heard && agentSpeaking()) {
-        const action = classifyInterruption(heard);
-        if (action === "barge_in") {
+      const midReply = Boolean(last && !last.muted && last.answeredAt !== undefined &&
+        (pendingClips.current > 0 || inflightReal.current));
+      if (heard && (agentSpeaking() || midReply)) {
+        const clip = lastClip.current;
+        const asking = clip && pendingClips.current === 0 && /\?\s*$/.test(clip.text)
+          ? { question: clip.text, leftMs: (clip.endAt - (audioCtx.current?.currentTime ?? 0)) * 1000 } : null;
+        const before = passedOver.current && performance.now() - passedOver.current.at < 2500 ? passedOver.current.text : "";
+        const action = classifyInterruption(`${before} ${heard}`, asking);
+        // With nothing playing, a lone word cannot be the agent's own voice.
+        if (action === "barge_in" || (action === "ignore" && !agentSpeaking())) {
           note("barge-in", `"${heard.slice(0, 28)}" — stopped the agent`);
-          stopSpeaking();
+          yieldFloor();
+        } else if (action === "answer") {
+          note("answer", `"${heard.slice(0, 28)}" over the end of the question`);
         } else {
           note(action === "backchannel" ? "backchannel" : "ignored",
             `"${heard.slice(0, 24)}" while the agent was talking — kept going`);
+          if (finalText.trim() && !isEcho(finalText)) {
+            passedOver.current = { text: `${before} ${finalText.trim()}`.trim(), at: performance.now() };
+          }
           return; // not a turn of its own
         }
+        beganOverAgent.current = true;
+      } else if (heard && last && !last.muted && inflightReal.current) {
+        // A reply still being written gives way to these words too.
+        yieldFloor();
+      }
+
+      // Chrome never repeats a final, so the first words of an interruption
+      // would be lost if it finalised them before the rest arrived.
+      if (heard && passedOver.current) {
+        if (performance.now() - passedOver.current.at < 2500) {
+          utterance.current = `${utterance.current} ${passedOver.current.text}`.trim();
+        }
+        passedOver.current = null;
       }
 
       if (utteranceStart.current === null && (finalText.trim() || interimText.trim())) {
@@ -808,44 +1026,14 @@ export default function VoicePage() {
       // Only a change in WHAT was said counts as speech. Chrome's final event
       // usually repeats the last interim word for word, and counting that as
       // fresh speech would double the wait.
-      const now = performance.now();
-      if (pending !== lastPending.current) {
-        lastPending.current = pending;
-        lastSpeechAt.current = now;
+      if (normalise(pending) !== lastPending.current) {
+        lastPending.current = normalise(pending);
+        lastSpeechAt.current = performance.now();
+        note("endpointing", `${quietMs() === null ? "timing the text" : "listening for silence"} — "${pending.slice(-26)}"`);
       }
-      const sinceSpeech = now - lastSpeechAt.current;
 
       setInterim(pending);
-
-      const delay = endpointDelayMs(pending);
-      if (!Number.isFinite(delay)) {
-        // Too little to judge yet — wait longer, but never forever.
-        if (commitTimer.current) clearTimeout(commitTimer.current);
-        commitTimer.current = setTimeout(() => void commitTurn(), Math.max(0, 1800 - sinceSpeech));
-        return;
-      }
-
-      note("endpointing", `waiting ${delay}ms — "${pending.slice(-26)}"`);
-
-      // Commit once the caller has been quiet for the endpoint delay.
-      if (commitTimer.current) clearTimeout(commitTimer.current);
-      commitTimer.current = setTimeout(() => void commitTurn(), Math.max(0, delay - sinceSpeech));
-
-      /**
-       * Speculative start — silent pre-computation, released only on commit.
-       * Started at roughly half the commit delay on sentences that sound
-       * finished, never on ones trailing off mid-thought.
-       */
-      if (speculationTimer.current) clearTimeout(speculationTimer.current);
-      if (delay <= 900 && normalise(speculatedFor.current ?? "") !== normalise(pending)) {
-        const specAt = Math.max(0, Math.min(delay * 0.5, 450) - sinceSpeech);
-        speculationTimer.current = setTimeout(() => {
-          const guess = `${utterance.current} ${liveInterim.current}`.trim();
-          if (!guess) return;
-          speculatedFor.current = guess;
-          void send(guess, { speculative: true });
-        }, specAt);
-      }
+      watchForEnd();
     };
 
     rec.onerror = (e: any) => {
@@ -914,14 +1102,17 @@ export default function VoicePage() {
       // explanation.
       note("mic", `could not start recogniser — ${(err as Error)?.message ?? "error"}`);
     }
-  }, [send, stopSpeaking, note, agentSpeaking, releaseSpeculation, startCapture, cutUtterance, transcribe]);
+  }, [send, yieldFloor, note, agentSpeaking, releaseSpeculation, startCapture, cutUtterance, transcribe]);
 
   const stopListening = useCallback(() => {
     wantListening.current = false;
-    if (speculationTimer.current) clearTimeout(speculationTimer.current);
     if (commitTimer.current) clearTimeout(commitTimer.current);
     utterance.current = "";
     liveInterim.current = "";
+    lastPending.current = "";
+    reopened.current = null;
+    passedOver.current = null;
+    beganOverAgent.current = false;
     utteranceStart.current = null;
     stopCapture();
     recognitionRef.current?.stop();
@@ -955,6 +1146,11 @@ export default function VoicePage() {
     stopSpeaking();
     inflightReal.current?.abort();
     inflightSpec.current?.abort();
+    // A turn from the last call must not be continued, or discarded, in this one.
+    live.current = null;
+    reopened.current = null;
+    currentSpec.current = null;
+    speculatedFor.current = null;
     sessionIdRef.current = `browser_${Math.random().toString(36).slice(2, 10)}`;
     businessRef.current = slug;
     setBusiness(slug);

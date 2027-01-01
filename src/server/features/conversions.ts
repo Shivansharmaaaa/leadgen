@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, appointments, contacts, events, tenants, channelAccounts } from "@/server/db";
 import { createHash } from "node:crypto";
+import { agreedToAds } from "@/server/audience/seeds";
 
 /**
  * FEATURE 6 — ad conversion feedback.
@@ -32,7 +33,7 @@ export type ConversionEvent = {
 export async function buildConversionEvent(
   appointmentId: string,
   eventName: ConversionEvent["eventName"] = "Schedule",
-): Promise<{ event: ConversionEvent; tenantId: string } | null> {
+): Promise<{ event: ConversionEvent; tenantId: string; contactId: string } | null> {
   const appt = await db.query.appointments.findFirst({
     where: eq(appointments.id, appointmentId),
   });
@@ -46,6 +47,7 @@ export async function buildConversionEvent(
 
   return {
     tenantId: tenant.id,
+    contactId: contact.id,
     event: {
       eventName,
       value: undefined,
@@ -61,7 +63,13 @@ export async function buildConversionEvent(
 }
 
 /** POST to Meta's Conversions API for the tenant's pixel. */
-export async function sendToMetaCapi(tenantId: string, event: ConversionEvent) {
+export async function sendToMetaCapi(tenantId: string, contactId: string, event: ConversionEvent) {
+  // Hashing is not consent: these details identify a person to Meta.
+  if (!(await agreedToAds(tenantId, contactId, "meta"))) {
+    return { sent: false, reason: "no recorded agreement to share this person's details for advertising" };
+  }
+
+
   const account = await db.query.channelAccounts.findFirst({
     where: eq(channelAccounts.tenantId, tenantId),
   });
