@@ -185,6 +185,54 @@ export function agreedSlot(slots: Slot[], callerText: string, texts: string[]): 
   return null;
 }
 
+const HOURS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const MINUTES: Record<string, string> = { thirty: "30", fifteen: "15", "forty-five": "45", "forty five": "45" };
+/** "three thirty PM", "half past two", "ten o'clock" as digits. */
+const digits = (text: string) => text.toLowerCase().replace(/([ap])\.\s?m\b\.?/g, "$1m")
+  .replace(new RegExp(`\\bhalf past (${HOURS.join("|")})\\b`, "g"), (_, h) => `${HOURS.indexOf(h) + 1}:30`)
+  .replace(new RegExp(`\\b(${HOURS.join("|")})[ -](thirty|fifteen|forty[ -]five)\\b`, "g"), (_, h, m) => `${HOURS.indexOf(h) + 1}:${MINUTES[m]}`)
+  .replace(new RegExp(`\\b(${HOURS.join("|")})(?= (?:o'?clock|am|pm|in the (?:morning|afternoon|evening))\\b)`, "g"), (_, h) => `${HOURS.indexOf(h) + 1}:00`)
+  .replace(/\bat (\d{1,2})\b(?!:)/g, "at $1:00").replace(/\b(\d{1,2})(?= ?(?:am|pm|o'?clock)\b)/g, (h, _, at, all) => (all[at - 1] === ":" ? h : `${h}:00`));
+
+/** The open slots a text names, in the order it names them. A time that could be two of them is left out. */
+function slotsIn(text: string, slots: Slot[]): Slot[] {
+  const said = digits(text), out: Slot[] = [];
+  for (const m of said.matchAll(/\b(\d{1,2}):(\d{2})\b(?: ?(am|pm))?/g)) {
+    const before = said.slice(0, m.index), after = said.slice(m.index + m[0].length).match(/^(?: in the \w+)?,? on (\w+day)\b/)?.[1];
+    const day = after ?? [...before.matchAll(new RegExp(WEEKDAY, "gi"))].at(-1)?.[1] ?? said.slice(m.index).match(WEEKDAY)?.[1];
+    const near = said.slice(Math.max(0, m.index - 14), m.index + m[0].length + 18);
+    const half = m[3] ?? (/\bmorning\b/.test(near) ? "am" : /\b(?:afternoon|evening)\b/.test(near) ? "pm" : "");
+    const fits = slots.filter((x) => { const l = x.label.toLowerCase(); return l.includes(` ${Number(m[1])}:${m[2]} ${half}`) && (!day || l.startsWith(day)); });
+    if (fits.length === 1 && !out.includes(fits[0])) out.push(fits[0]);
+  }
+  return out;
+}
+
+/**
+ * The slot the caller chose, when that is certain: a time or day that fits one
+ * offer, "the first one" of what the agent really said, or a yes to a single
+ * time. Times offered after the choice cancel it.
+ */
+export function pickedSlot(slots: Slot[], ordered: { direction: string; body: string }[]): Slot | null {
+  for (let i = ordered.length - 1; i > 0; i--) {
+    const said = ordered[i].body;
+    if (ordered[i].direction !== "inbound") continue;
+    const offered = slotsIn(ordered.slice(0, i).reverse().find((m) => m.direction === "outbound")?.body ?? "", slots);
+    if (!offered.length) continue;
+    const named = slotsIn(said, offered).concat(slotsIn(said, slots)), day = said.match(WEEKDAY)?.[1]?.toLowerCase();
+    const onDay = day ? offered.filter((s) => s.label.toLowerCase().startsWith(day)) : [];
+    const pick = /\b(?:not|neither|don't|can't|no)\b/i.test(said) ? null
+      : named.length ? (new Set(named).size === 1 ? named[0] : null)
+      : day ? (onDay.length === 1 ? onDay[0] : null)
+      : /\bfirst\b/i.test(said) ? offered[0]
+      : /\b(?:second|other|later)\b/i.test(said) ? (offered.length === 2 ? offered[1] : null)
+      : AFFIRM.test(said.trim()) && offered.length === 1 ? offered[0] : null;
+    if (!pick) continue;
+    return ordered.slice(i + 1).some((m) => m.direction === "outbound" && slotsIn(m.body, slots).some((s) => s !== pick)) ? null : pick;
+  }
+  return null;
+}
+
 /** A pick from offered times; shared with name capture, which trusts a name said alongside one. */
 const CHOICE = TIME_PICK;
 const AFFIRM = /^(?:yes|yeah|yep|sure|ok(?:ay)?|perfect|great|sounds good|that works|book it|let'?s do it|go ahead)\b/i;
@@ -810,6 +858,14 @@ export async function* runVoiceTurn(opts: {
     return out;
   };
 
+  /** The 3B asks to book and leaves the time out. The caller chose one, so it is filled in, never guessed. */
+  const withPickedTime = (call: { name: string; input: Record<string, unknown> }) => {
+    if (call.name !== "book_appointment" || !Number.isNaN(Date.parse(String(call.input.starts_at ?? "")))) return call.input;
+    const open = [...toolRecords].reverse().find((t) => t.name === "check_availability")?.output as { slots?: Slot[] } | undefined;
+    const slot = pickedSlot(open?.slots ?? [], ordered);
+    return slot ? { ...call.input, starts_at: slot.starts_at } : call.input;
+  };
+
   const madeBooking = () => toolRecords.some(
     (t) => t.name === "book_appointment" && (t.output as { ok?: boolean } | null)?.ok !== false,
   );
@@ -850,6 +906,7 @@ export async function* runVoiceTurn(opts: {
         for (const call of turn.toolCalls) {
           if (await stopped()) return;
           const t0 = Date.now();
+          call.input = withPickedTime(call);
           const result = await executeTool(ctx, call.name, call.input).catch((e) => ({ ok: false, error: String(e) }));
           const ms = Date.now() - t0;
           toolRecords.push({ name: call.name, input: call.input, output: result, ms });
@@ -895,6 +952,7 @@ export async function* runVoiceTurn(opts: {
       for (const call of calls) {
         if (await stopped()) return;
         const t0 = Date.now();
+        call.input = withPickedTime(call);
         const result = await executeTool(ctx, call.name, call.input).catch((e) => ({ ok: false, error: String(e) }));
         const ms = Date.now() - t0;
         toolRecords.push({ name: call.name, input: call.input, output: result, ms });

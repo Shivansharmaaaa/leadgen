@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db, knowledgeFacts, tenants } from "@/server/db";
-import { offersCallback } from "@/server/agent/voice-turn";
+import { pickedSlot, offersCallback } from "@/server/agent/voice-turn";
 import { resolveFastPath } from "@/server/agent/fast-path";
 import { routeTurn } from "@/server/agent/router";
 import { namedDay, schedulingInPlay } from "@/server/agent/scheduling";
@@ -82,6 +82,23 @@ async function main() {
     for (const q of ["Are you an AI assistant?", "Is this an automated system?", "I'm calling on behalf of my mother, her boiler is out.", "I'm calling for a plumber.", "I found you on Google.",
       "My automated thermostat system isn't working.", "I'm calling for my tenant.", "I don't want to talk to an automated system.", "I'm a customer, calling about my bill.", "I'm the assistant manager at the school."]) {
       check(`a person: '${q}'`, !isAiCaller(q));
+    }
+
+    console.log("\nThe time a caller chose is filled in when the model forgets it, and never guessed");
+    const open = ["Friday 1 Jan, 3:30 PM", "Friday 1 Jan, 4:00 PM", "Saturday 2 Jan, 10:00 AM", "Monday 4 Jan, 10:00 AM"].map((label, i) => ({ label, starts_at: String(i) }));
+    const talk = (...lines: string[]) => lines.map((body, i) => ({ direction: i % 2 ? "inbound" : "outbound", body }));
+    const offer = "We've got Friday at three thirty PM and Saturday morning at ten o'clock. Which works?";
+    for (const [lines, label] of [
+      [[offer, "The first one works for me.", "Can I get your name?", "The name is Arjun Mehta."], "Friday 1 Jan, 3:30 PM"],
+      [["Saturday at 10:00 AM or Friday at 4 PM?", "The first one"], "Saturday 2 Jan, 10:00 AM"], [[offer, "The second one please"], "Saturday 2 Jan, 10:00 AM"],
+      [[offer, "Saturday's good"], "Saturday 2 Jan, 10:00 AM"], [[offer, "Half past three is fine"], "Friday 1 Jan, 3:30 PM"], [["I have Friday at 3:30 PM.", "Yes please", "And your name?", "Sam Carter"], "Friday 1 Jan, 3:30 PM"],
+      [[offer, "Could you do Friday at four pm?"], "Friday 1 Jan, 4:00 PM"],
+      [[offer, "My name is Arjun."], null], [[offer, "Yes please"], null], [[offer, "Not the first one"], null], [["Can I get your name?", "The first one"], null],
+      [["10:00 AM on Saturday or 10:00 AM on Monday?", "Ten o'clock is good"], null],
+      [[offer, "The first one", "Sorry, that's gone. Friday at 4 PM or Saturday at 10 AM?", "Arjun Mehta"], null],
+    ] as [string[], string | null][]) {
+      const got = pickedSlot(open, talk(...lines))?.label ?? null;
+      check(`'${lines[1]}'${lines.length > 2 ? " … " + lines.at(-1) : ""} → ${label ?? "nothing"}`, got === label, String(got));
     }
 
     console.log("\nAccepting a callback");
