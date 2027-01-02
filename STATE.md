@@ -31,7 +31,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 
 | # | Task | Owner |
 |---|---|---|
-| 7 | Sync with Jobber and ServiceTitan (Google and Outlook are built) | B |
+| 7 | Sync with Jobber and ServiceTitan (Google and Outlook are built). Waits for a person: see B-27 | B |
 | 11 | Instagram, Messenger and WhatsApp tested for real | A, after the accounts exist |
 
 The long-term plan is in `docs/MASTER_PROMPT.md`, section 5.
