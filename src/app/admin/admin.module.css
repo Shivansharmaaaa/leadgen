@@ -73,8 +73,8 @@
 .sales span { color: var(--muted); }
 
 /* A panel of keys: lit when on, red when stopped, an outline when never set up. */
-.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 5px; }
-.keys li { display: grid; align-content: start; gap: 2px; min-height: 104px; padding: 14px; }
+.keys { display: flex; flex-wrap: wrap; gap: 5px; }
+.keys li { flex: 1 1 180px; display: grid; align-content: start; gap: 2px; min-height: 104px; padding: 14px; }
 .keys strong { font-size: 1.0625rem; line-height: 1.2; }
 .keys b { font-weight: 500; }
 .overview .keys p { margin-top: 6px; font-size: 0.875rem; line-height: 1.35; }
