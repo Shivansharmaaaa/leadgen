@@ -266,14 +266,32 @@ export function keepsOpening(browser: string, heard: string): boolean {
   return first === undefined || plainWords(heard).slice(0, 2).includes(first);
 }
 
+/** What an agent offers and a caller picks by repeating it. */
+const PICKED = /^(?:\d.*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|half|quarter|(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|morning|afternoon|evening)$/;
+/** Echo cut from the middle of a sentence loses its edges: "clear" for "clearly". */
+const sameWord = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+
 /**
- * `heard` without the words at its start that are the agent's own, picked up
- * from the speakers. `said` is what it has been saying, `before` the echo
- * already dropped, so a sentence arriving in pieces is still followed.
+ * Words still arriving that so far are only a piece of what the agent said:
+ * too short to drop, too likely its own voice to stop it for. Wait for more.
+ * A day, a time or a number is a caller choosing, and never waits.
+ */
+export function maybeEcho(heard: string, said: string[]): boolean {
+  const words = plainWords(heard);
+  return words.length > 0 && !words.some((w) => PICKED.test(w)) &&
+    said.map(plainWords).some((line) => line.some((_, from) => words.every((w, i) => from + i < line.length && sameWord(w, line[from + i]))));
+}
+
+/**
+ * `heard` without the agent's own words, picked up from the speakers. `said`
+ * is what it has been saying, `before` the echo already dropped, so a sentence
+ * arriving in pieces is still followed.
  *
- * An echo runs from where a sentence starts, which is how it is told from a
- * caller choosing a time the agent just offered ("Tuesday at nine"). One word
- * alone is never dropped: "yes" may be the answer.
+ * At the start of `heard`, two words that open a sentence are enough: a caller
+ * choosing a time the agent just offered ("Tuesday at nine") begins mid-way.
+ * Anywhere else it takes a whole line ("Let me check.") or four words in a
+ * row, none of them a day, a time or a number. One word alone is never
+ * dropped: "yes" may be the answer.
  */
 export function stripEcho(heard: string, said: string[], before = ""): string {
   const tokens = heard.trim().split(/\s+/).filter((w) => plainWords(w).length > 0);
@@ -288,6 +306,18 @@ export function stripEcho(heard: string, said: string[], before = ""): string {
       (all[n] === line[n] || (n > 0 && n + 2 < all.length && all[n + 1] === line[n + 1] && all[n + 2] === line[n + 2]))) n++;
     echoed = Math.max(echoed, n);
   }
-  const drop = echoed < 2 ? 0 : Math.max(0, echoed - own.length);
-  return tokens.slice(drop).join(" ");
+  const rest = tokens.slice(echoed < 2 ? 0 : Math.max(0, echoed - own.length));
+
+  const words = rest.map((w) => plainWords(w).join("")), lines = said.map(plainWords), kept: string[] = [];
+  for (let i = 0; i < rest.length;) {
+    let run = 0;
+    for (const line of lines) for (let from = 0; from < line.length; from++) {
+      let n = 0;
+      while (i + n < words.length && from + n < line.length && sameWord(words[i + n], line[from + n])) n++;
+      const whole = n >= 2 && n === line.length;
+      if (n > run && (whole || n >= 4) && !words.slice(i, i + n).some((w) => PICKED.test(w))) run = n;
+    }
+    if (run) i += run; else kept.push(rest[i++]);
+  }
+  return kept.join(" ");
 }

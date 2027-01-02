@@ -6,9 +6,10 @@ it misheard words and, worse, lost whatever was said while it restarted its
 session every few seconds. Parakeet (NVIDIA's TDT 0.6B, MLX port) runs on the
 Apple GPU and sees the whole utterance at once.
 
-Chrome is still used for what it is good at — deciding WHEN the caller has
-stopped, and streaming interim text for speculation. Parakeet decides WHAT
-they said. The browser posts the raw audio of the finished utterance here.
+The page sends each stretch of speech here as it grows, and once more when the
+caller stops (src/app/voice/own-recogniser.ts). Chrome's recogniser is used
+only when this service is down: it opens the microphone for itself without echo
+cancellation, so the agent answered its own voice.
 
 Input is 16 kHz mono little-endian int16 PCM, which is what the model
 consumes, so there is no decode step, no temp file and no ffmpeg subprocess
