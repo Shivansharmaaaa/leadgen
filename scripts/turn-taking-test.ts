@@ -165,13 +165,14 @@ console.log("\nOur own recogniser");
  * Plays levels to the recogniser on a clock. `agent(ms)`: it is audible.
  * `hear`: what the service makes of this much audio, and how long it takes.
  */
-async function listen(o: { level: (ms: number) => number; until: number; agent?: (ms: number) => boolean; hear: (seconds: number, call: number) => string; takes?: number }) {
+async function listen(o: { level: (ms: number) => number; until: number; agent?: (ms: number) => boolean; hear: (seconds: number, call: number) => string | { text: string; finished?: number }; each?: (ms: number, rec: OwnRecogniser) => void; takes?: number }) {
   let now = 0, calls = 0, pending: { at: number; go: () => void }[] = [];
   const events: { at: number; text: string; final: boolean; over: boolean; index: number }[] = [];
-  let failed = "", starts = 0;
-  const rec = new OwnRecogniser((pcm) => new Promise((ok, no) => {
+  let failed = "", starts = 0, endings = 0;
+  const rec = new OwnRecogniser((pcm, ending) => new Promise((ok, no) => {
+    if (ending) endings++;
     const call = ++calls;
-    pending.push({ at: now + (o.takes ?? 120), go: () => { try { ok(o.hear(pcm.length / 16000, call)); } catch (e) { no(e); } } });
+    pending.push({ at: now + (o.takes ?? 120), go: () => { try { const r = o.hear(pcm.length / 16000, call); ok(typeof r === "string" ? { text: r } : r); } catch (e) { no(e); } } });
   }), () => now);
   rec.onspeechstart = () => { starts++; };
   rec.onfail = (why) => { failed = why; };
@@ -181,12 +182,13 @@ async function listen(o: { level: (ms: number) => number; until: number; agent?:
   };
   for (; now < o.until; now += 8) {
     rec.push(frame(o.level(now)), o.agent?.(now) ?? false);
+    o.each?.(now, rec);
     const due = pending.filter((p) => p.at <= now);
     pending = pending.filter((p) => p.at > now);
     for (const p of due) p.go();
     if (due.length) await new Promise((r) => setImmediate(r));
   }
-  return { events, calls, failed, starts };
+  return { events, calls, failed, starts, endings };
 }
 {
   const one = await listen({ level: speaking([1000, 3000]), until: 6000, hear: (s) => `${s.toFixed(1)}s` });
@@ -219,6 +221,48 @@ async function listen(o: { level: (ms: number) => number; until: number; agent?:
   check("one failure is tried again, and nothing is lost", !blip.failed && blip.events.at(-1)?.final === true);
   const long = await listen({ level: speaking([1000, 32_000]), until: 36_000, hear: () => "words" });
   check("half a minute without a pause is split, not dropped", long.events.filter((e) => e.final).length === 2);
+}
+
+console.log("\nHow finished they sound");
+{
+  const wait = (text: string, quietMs: number, settled: { finished: number | null } | null | undefined, lastAgent = "") =>
+    turnEndWaitMs({ text, sinceTextMs: 20, quietMs, lastAgent, settled });
+  const SAID = "my furnace is making a loud noise";
+  check("sounds finished: answered after 300 ms", wait(SAID, 300, { finished: 0.95 }) === 0 && wait(SAID, 200, { finished: 0.95 }) === 100);
+  check("sounds unfinished: given 1.2 s", wait(SAID, 600, { finished: 0.1 }) === 600);
+  check("unsure, or nothing to judge it: the words decide", wait(SAID, 300, { finished: 0.5 }) === 250 && wait(SAID, 300, { finished: null }) === 250);
+  check("a question that sounds unfinished waits too", wait("can you come", 500, { finished: 0.1 }) === 700);
+  check("words that trail off still get longer, even if they sound finished", wait("my furnace is broken and", 300, { finished: 0.95 }) === 600);
+  check("half a phone number keeps its two seconds", wait("416 555", 300, { finished: 0.99 }, "What's the best number to reach you?") === 1700);
+  check("one word isn't judged by its sound", wait("yes", 300, { finished: 0.99 }) === 400);
+  check("the last words are waited for, but not for ever", wait(SAID, 800, null) === 300 && wait(SAID, 1500, null) === 230);
+  check("Chrome's late text still gets its quarter second", wait(SAID, 600, undefined) === 230);
+
+  const seen: [number, number | null | undefined][] = [];
+  const r = await listen({
+    level: speaking([1000, 2000], [2450, 3500]), until: 5500,
+    hear: (_, call) => ({ text: `words ${call}`, finished: call / 100 }),
+    each: (ms, rec) => { const v = rec.settled === null ? null : rec.settled.finished; if (!seen.length || seen.at(-1)![1] !== v) seen.push([ms, v]); },
+  });
+  const settledAt = seen.filter(([, v]) => v !== null).map(([ms]) => ms);
+  check("judged once per silence, and taken back when they carry on", settledAt.length === 2 && settledAt[0] > 2150 && settledAt[0] < 2450 && seen.some(([ms, v]) => v === null && ms >= 2450 && ms < 2550), JSON.stringify(seen));
+  check("only silences are judged, not speech still going on", r.endings === 2 && r.calls > 4, `${r.endings} of ${r.calls}`);
+  check("still judged after the sentence closes", seen.at(-1)![1] !== null);
+
+  // The whole path: how long after the voice stops the turn is taken.
+  const taken = async (finished?: number) => {
+    let at = 0, text = "", textAt = 0;
+    const rec = await listen({
+      level: speaking([1000, 3000]), until: 6000, hear: () => ({ text: SAID, finished }),
+      each: (ms, x) => {
+        if (ms > 1700 && !text) { text = SAID; textAt = ms; }
+        if (!at && ms > 2990 && turnEndWaitMs({ text, sinceTextMs: ms - textAt, quietMs: ms - 2940, settled: x.settled }) <= 0) at = ms - 2940;
+      },
+    });
+    return rec.failed ? NaN : at;
+  };
+  const [fast, plain, slow] = [await taken(0.95), await taken(), await taken(0.1)];
+  check("finished is quicker than words alone, unfinished slower", fast < plain && plain < slow && fast < 450 && slow >= 1200, `${fast}, ${plain}, ${slow} ms`);
 }
 
 console.log(failures ? `\n✗ ${failures} check(s) failed` : "\n✓ all checks passed");

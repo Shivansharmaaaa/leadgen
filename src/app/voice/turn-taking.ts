@@ -181,19 +181,32 @@ export function trackVoice(v: Voice, samples: ArrayLike<number>, now: number, ag
   }
 }
 
-/** Real silence wanted after the voice stops, by how finished the words sound. */
-function silenceNeededMs(text: string, lastAgent: string): number {
+/** How finished a voice has to sound (Smart Turn, 0 to 1) to shorten the wait, and to lengthen it. */
+const SOUNDS_FINISHED = 0.8, SOUNDS_UNFINISHED = 0.3;
+
+/**
+ * Real silence wanted after the voice stops, by how finished the words are
+ * and, when something has judged it, how finished they sounded.
+ */
+function silenceNeededMs(text: string, lastAgent: string, finished: number | null): number {
   const t = text.trim();
+  // Each group of a phone number sounds finished, so here only the words count.
   if (halfSpokenDetail(t, lastAgent)) return 2000;
-  if (trailsOff(t)) return 1600;
-  if (/\?$/.test(t) || QUESTION_START.test(t)) return 450;
-  return t.split(/\s+/).length < 3 ? 700 : 550;
+  const done = finished !== null && finished >= SOUNDS_FINISHED;
+  if (trailsOff(t)) return done ? 900 : 1600;
+  const short = t.split(/\s+/).length < 3;
+  const byWords = /\?$/.test(t) || QUESTION_START.test(t) ? 450 : short ? 700 : 550;
+  if (finished !== null && finished <= SOUNDS_UNFINISHED) return Math.max(byWords, 1200);
+  // Too little sound to judge a word or two by.
+  return done && !short ? 300 : byWords;
 }
 
 /** Chrome's words trail the voice; give them this long to stop changing. */
 const TEXT_SETTLE_MS = 250;
 /** Voice this much older than the text it should have produced was missed by the meter. */
 const MAX_TEXT_LAG_MS = 1500;
+/** Our own recogniser gets this long after the voice stops to deliver the last words. */
+const MAX_TRANSCRIBE_MS = 1500;
 /** "Voice" that produces no words for this long is a television, not the caller. */
 const WORDLESS_VOICE_MS = 5000;
 
@@ -202,15 +215,20 @@ const WORDLESS_VOICE_MS = 5000;
  * finished. `quietMs` is the time since their voice was last heard, or null
  * when the microphone cannot tell (no capture, or the agent is audible), and
  * then the timing of the text decides, as it did before there was a meter.
+ * `settled`: our own recogniser has transcribed everything up to the silence,
+ * so there is no later text to wait for. Null while it is still at work, when
+ * taking the turn would lose the last words. Absent with Chrome's recogniser.
  */
-export function turnEndWaitMs(o: { text: string; sinceTextMs: number; quietMs: number | null; lastAgent?: string }): number {
+export function turnEndWaitMs(o: { text: string; sinceTextMs: number; quietMs: number | null; lastAgent?: string; settled?: { finished: number | null } | null }): number {
   if (!o.text.trim()) return Infinity;
   if (o.quietMs === null || o.quietMs > o.sinceTextMs + MAX_TEXT_LAG_MS) {
     const delay = endpointDelayMs(o.text, o.lastAgent);
     return Math.max(0, (Number.isFinite(delay) ? delay : 1800) - o.sinceTextMs);
   }
   if (o.sinceTextMs >= WORDLESS_VOICE_MS) return 0;
-  return Math.max(0, silenceNeededMs(o.text, o.lastAgent ?? "") - o.quietMs, TEXT_SETTLE_MS - o.sinceTextMs);
+  // Long enough, too, that no reply is guessed from half the words.
+  const unheard = o.settled === null && o.quietMs < MAX_TRANSCRIBE_MS ? 300 : 0;
+  return Math.max(unheard, silenceNeededMs(o.text, o.lastAgent ?? "", o.settled?.finished ?? null) - o.quietMs, o.settled ? 0 : TEXT_SETTLE_MS - o.sinceTextMs);
 }
 
 /** Tools whose effect outlives the turn: once one has run, the turn cannot be taken back. */

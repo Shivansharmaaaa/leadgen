@@ -84,7 +84,8 @@
     "finetune:data": "tsx --env-file=.env scripts/finetune-export.ts && python3 finetune/dialogues.py --real-callers --per-tenant 200 && tsx --env-file=.env scripts/finetune-render.ts && python3 finetune/build_dataset.py --max-per-kind 40",
     "tts": "bash tts/run.sh",
     "stt": "bash stt/run.sh",
-    "stt:fetch": "bash scripts/fetch-parakeet.sh"
+    "stt:fetch": "bash scripts/fetch-parakeet.sh",
+    "stt:fetch-turn": "bash scripts/fetch-smart-turn.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.134.0",

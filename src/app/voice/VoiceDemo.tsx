@@ -929,7 +929,7 @@ export default function VoicePage() {
       if (!text) return;
       const quiet = quietMs();
       const lastAgent = [...spokenLog.current].reverse().find((s) => s.text.includes("?"))?.text;
-      const wait = turnEndWaitMs({ text, sinceTextMs: performance.now() - lastSpeechAt.current, quietMs: quiet, lastAgent });
+      const wait = turnEndWaitMs({ text, sinceTextMs: performance.now() - lastSpeechAt.current, quietMs: quiet, lastAgent, settled: own.current ? own.current.settled : undefined });
       if (wait <= 0) { void commitTurn(); return; }
 
       /**
@@ -1113,13 +1113,15 @@ export default function VoicePage() {
     };
 
     if (useOwn) {
-      const mine = new OwnRecogniser(async (pcm) => {
-        const res = await fetch("/api/voice/stt", {
+      const mine = new OwnRecogniser(async (pcm, ending) => {
+        const res = await fetch(`/api/voice/stt${ending ? "?ending=1" : ""}`, {
           method: "POST", headers: { "content-type": "application/octet-stream" },
           body: pcm.buffer as ArrayBuffer, signal: AbortSignal.timeout(4000),
         });
         if (!res.ok) throw new Error(`service returned ${res.status}`);
-        return String((await res.json()).text ?? "");
+        const { text, finished } = await res.json();
+        if (typeof finished === "number") note("smart turn", `${Math.round(finished * 100)}% finished: "${String(text).slice(-26)}"`);
+        return { text: String(text ?? ""), ...(typeof finished === "number" ? { finished } : {}) };
       });
       mine.onresult = onresult;
       mine.onspeechstart = () => note("mic", "speech detected");

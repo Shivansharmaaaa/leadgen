@@ -34,8 +34,13 @@ export type OwnResultEvent = { resultIndex: number; results: Result[]; overAgent
 type Stretch = {
   index: number; frames: Float32Array[]; ms: number; lastVoiceAt: number; overAgent: boolean;
   /** Voice has arrived that no request has covered. */
-  dirty: boolean; busy: boolean; askedAt: number; text: string; closed: boolean;
+  dirty: boolean;
+  /** Looked at since the caller went quiet. An earlier look can hold every word and still not say they have stopped. */
+  judged: boolean; busy: boolean; askedAt: number; text: string; closed: boolean;
 };
+
+/** `finished`: 0 to 1, how finished the caller sounds. Absent when nothing can judge it. */
+export type Heard = { text: string; finished?: number };
 
 export class OwnRecogniser {
   onresult: ((e: OwnResultEvent) => void) | null = null;
@@ -54,9 +59,14 @@ export class OwnRecogniser {
   private failures = 0;
   private tookMs = 0;
   private stopped = false;
+  /** Every word so far is in the text, and how finished they sounded. Null while there is more to come. */
+  private end: { finished: number | null } | null = null;
 
-  /** `transcribe` takes 16 kHz audio and rejects when the recogniser is unavailable. */
-  constructor(private transcribe: (pcm: Int16Array) => Promise<string>, private clock: () => number = () => performance.now()) {}
+  /** The caller is quiet and all they said has been transcribed; null until then. */
+  get settled(): { finished: number | null } | null { return this.end; }
+
+  /** `transcribe` takes 16 kHz audio and rejects when the recogniser is unavailable. `ending`: the caller has gone quiet. */
+  constructor(private transcribe: (pcm: Int16Array, ending: boolean) => Promise<Heard>, private clock: () => number = () => performance.now()) {}
 
   /** One microphone frame. `agentAudible`: the agent is being played right now. */
   push(frame: Float32Array, agentAudible: boolean): void {
@@ -79,17 +89,18 @@ export class OwnRecogniser {
       if (this.voicedMs < need) return;
       this.current = {
         index: this.next++, frames: this.preroll, ms: this.prerollMs, lastVoiceAt: now, overAgent,
-        dirty: true, busy: false, askedAt: now, text: "", closed: false,
+        dirty: true, judged: false, busy: false, askedAt: now, text: "", closed: false,
       };
       this.preroll = [];
       this.prerollMs = this.voicedMs = 0;
+      this.end = null;
       this.onspeechstart?.();
       return;
     }
 
     s.frames.push(frame);
     s.ms += ms;
-    if (voiced) { s.lastVoiceAt = now; s.dirty = true; if (overAgent) s.overAgent = true; }
+    if (voiced) { s.lastVoiceAt = now; s.dirty = true; s.judged = false; this.end = null; if (overAgent) s.overAgent = true; }
     this.step(s);
   }
 
@@ -105,29 +116,34 @@ export class OwnRecogniser {
       if (this.current === s) this.current = null;
     }
     if (s.busy) return;
-    const due = s.closed || quiet >= SETTLE_MS || this.now - s.askedAt >= Math.max(INTERIM_MS, this.tookMs * 2);
-    if (s.dirty && due) { void this.ask(s); return; }
-    if (s.closed && !s.dirty && s.text) this.emit(s, true);
+    const ended = s.closed || quiet >= SETTLE_MS;
+    const due = ended || this.now - s.askedAt >= Math.max(INTERIM_MS, this.tookMs * 2);
+    if ((s.dirty && due) || (ended && !s.judged)) { void this.ask(s); return; }
+    if (s.closed && s.text) this.emit(s, true);
   }
 
   private async ask(s: Stretch): Promise<void> {
     s.busy = true;
     s.dirty = false;
     const t0 = s.askedAt = this.clock();
+    const ending = s.judged = s.closed || this.now - s.lastVoiceAt >= SETTLE_MS;
     const pcm = new Int16Array(s.frames.reduce((n, f) => n + f.length, 0));
     let at = 0;
     for (const f of s.frames) for (let i = 0; i < f.length; i++) pcm[at++] = Math.max(-32768, Math.min(32767, Math.round(f[i] * 32767)));
     try {
-      const text = (await this.transcribe(pcm)).trim();
+      const heard = await this.transcribe(pcm, ending);
+      const text = heard.text.trim();
       this.failures = 0;
       if (this.stopped) return;
       this.tookMs = this.clock() - t0;
       // A blank look at words already heard is the recogniser slipping, not the caller taking them back.
+      if (ending && !s.dirty && this.next === s.index + 1) this.end = { finished: heard.finished ?? null };
       if (text) { s.text = text; if (!s.closed || s.dirty) this.emit(s, false); }
     } catch (err) {
       if (this.stopped) return;
       // The words are still owed.
       s.dirty = true;
+      s.judged = false;
       if (++this.failures >= MAX_FAILURES) { this.stop(); this.onfail?.((err as Error)?.message ?? "error"); return; }
     } finally {
       s.busy = false;
