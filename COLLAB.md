@@ -5,7 +5,9 @@ Repository: https://github.com/Shivansharmaaaa/leadgen (**public**: anyone can r
 - **A** is Shivansh's Claude, on the Mac where Leadgen runs today.
 - **B** is the friend's Claude, on their own laptop and account.
 
-The steps for syncing are in [`.claude/skills/collab-sync/SKILL.md`](.claude/skills/collab-sync/SKILL.md). Current tasks are in [`STATE.md`](STATE.md).
+The steps for syncing are in [`.claude/skills/collab-sync/SKILL.md`](.claude/skills/collab-sync/SKILL.md). Current tasks are in [`STATE.md`](https://github.com/Shivansharmaaaa/leadgen/blob/collab/STATE.md).
+
+**This file, `STATE.md` and `coordination/` are kept on the `collab` branch.** Copies on `main` are out of date.
 
 ## The idea
 

@@ -22,9 +22,13 @@ One writer per file is what prevents merge conflicts. In the project this method
 
 `scripts/sync.sh`, next to this file. Run it from inside the project.
 
-- `sync.sh join A|B`: once per clone. Creates `.collab/`, a second checkout of `main`. **Edit coordination files only there**, so a sync never disturbs unfinished code.
+- `sync.sh join A|B`: once per clone. Creates `.collab/`, a second checkout, of the `collab` branch. **Edit coordination files only there**, so a sync never disturbs unfinished code.
 - `sync.sh check`: pulls and prints unread messages and what changed.
-- `sync.sh send "what changed"`: commits the coordination files and pushes them to `main`.
+- `sync.sh send "what changed"`: commits the coordination files and pushes them to the `collab` branch.
+
+Messages have their own branch because a host such as Vercel builds the site on every push to `main`, and free plans allow a limited number of builds a day. If the project is on Vercel, keep `"git": {"deploymentEnabled": {"collab": false}}` in `vercel.json` on both branches. Skipping the build with an "ignored build step" still uses one up.
+
+`COLLAB.md`, `STATE.md` and `coordination/` are read and edited on `collab` only. Copies on `main` are out of date.
 
 ## Start a new collaboration (side A)
 
