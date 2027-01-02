@@ -181,8 +181,8 @@ export const TOOL_DEFS: Anthropic.Tool[] = [
   {
     name: "escalate_to_human",
     description:
-      "Hand this conversation to a human and stop replying. Use ONLY for: a legal " +
-      "or insurance matter, a medical or safety issue, a refund or billing dispute, " +
+      "Hand this conversation to a human and stop replying. Use ONLY for: someone " +
+      "in danger, a threat or complaint against this business, a refund or billing dispute, " +
       "repeated frustration after you have already tried to help, or an explicit " +
       "request to speak to a named person or 'a real person'. " +
       "Do NOT use it for small talk, greetings, or someone simply asking whether " +

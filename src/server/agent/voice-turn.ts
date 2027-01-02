@@ -1,24 +1,27 @@
-import { desc, eq } from "drizzle-orm";
+import { formatInTimeZone } from "date-fns-tz";
+import { and, desc, eq } from "drizzle-orm";
 import { TIME_PICK } from "@/server/core/extract";
 import {
-  db, agentRuns, messages as messagesTable, conversations, contacts, locations, tenants, leads,
+  db, agentRuns, messages as messagesTable, conversations, contacts, locations, tenants, leads, knowledgeFacts,
   type ToolCallRecord,
 } from "@/server/db";
 import { loadKnowledge } from "@/server/core/knowledge";
 import {
-  screenInbound, screenOutbound, disclosureReply, handoffReply, safetyReply, softenIntensifiers,
+  screenInbound, screenOutbound, disclosureReply, handoffReply, dangerReply, crisisLine, mentionsSuicide, softenIntensifiers,
 } from "@/server/core/guardrails";
+import { openCrisis } from "@/server/core/crisis";
 import { recall } from "@/server/memory/store";
 import { buildSystemPrompt } from "./prompt";
 import { TOOL_DEFS, executeTool, availabilityChecked, type AgentContext } from "./tools";
 import { getProvider, type LlmHistory, type ToolSpec } from "./providers";
 import { qualifyFromTranscript } from "./post-turn";
-import { screenScope, overBudget, MAX_AI_TURNS, readAgreement } from "@/server/core/scope";
+import { screenScope, readNotOffered, isAiCaller, overBudget, MAX_AI_TURNS, readAgreement } from "@/server/core/scope";
 import { resolveFastPath, cleanContinuation } from "./fast-path";
 import { routeTurn } from "./router";
+import { withoutDiagnosis, NO_GUESS, NO_DIY } from "./no-diagnosis";
 import { outboundNote, type OutboundCall } from "./outbound";
 import { stripStageDirections, SPOKEN_TIME, spokenTimes } from "@/server/voice/delivery";
-import { FAULT, slotOffered, schedulingInPlay as inPlay, namedDay, openSlotsNote } from "./scheduling";
+import { isUrgent, slotOffered, schedulingInPlay as inPlay, namedDay, openSlotsNote } from "./scheduling";
 
 /**
  * Low-latency agent turn for spoken channels.
@@ -130,7 +133,8 @@ export type VoiceEvent =
   /** `opener`: a fast-path opener, pre-rendered by the TTS server at its default speed. */
   | { type: "sentence"; text: string; msSinceStart: number; opener?: boolean }
   | { type: "tool"; name: string; ok: boolean; ms: number }
-  | { type: "escalated"; reason: string }
+  /** `crisis`: they may hurt themselves, so the line stays open. */
+  | { type: "escalated"; reason: string; crisis?: boolean }
   | { type: "held"; reason: string }
   /** A speculative turn the server will not act on; the client runs the real one. */
   | { type: "declined"; reason: string }
@@ -151,6 +155,11 @@ export function claimsBooking(text: string): boolean {
     .split(/(?<=[.!?])\s+/)
     .some((s) => !s.trim().endsWith("?") && (SLOT_CLAIM.test(s) || BOOKING_CLAIM.test(s)) && SPOKEN_TIME.test(s));
 }
+
+/** "I'll go ahead and book that for Monday": said as if done, and then not done. An offer ("… if you like", "shall I?") is not a promise. */
+const BOOKING_PROMISE = /\b(?:i'?ll|i will|i'?m going to|let me|we'?ll) (?:just |now )?(?:go ahead and )?(?:book|schedule|reserve|(?:get|put) you (?:booked|scheduled|down|in))\b(?![^.?!]*\b(?:if|once|when|after|as soon as)\b)/i;
+export const promisesBooking = (text: string): boolean =>
+  text.split(/(?<=[.!?])\s+/).some((s) => !s.trim().endsWith("?") && BOOKING_PROMISE.test(s));
 
 type Slot = { label: string; starts_at: string };
 const WEEKDAY = /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
@@ -183,6 +192,107 @@ export function agreedSlot(slots: Slot[], callerText: string, texts: string[]): 
     }
   }
   return null;
+}
+
+const HOURS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const MINUTES: Record<string, string> = { thirty: "30", fifteen: "15", "forty-five": "45", "forty five": "45" };
+const HOUR = `(?:${HOURS.join("|")}|\\d{1,2})`;
+const hourOf = (h: string) => (HOURS.includes(h) ? HOURS.indexOf(h) + 1 : Number(h));
+/** "three thirty PM", "half three", "3.30", "ten a m" as digits. Phone numbers are not times. */
+const digits = (text: string) => text.toLowerCase().replace(/[’‘]/g, "'").replace(/\d(?:[\s().-]*\d){6,}/g, " ")
+  .replace(/\b([ap])\.?\s?m\b\.?/g, "$1m").replace(/\b(?:noon|midday)\b/g, "12:00 pm")
+  .replace(/(?<![$£€\d.])\b(\d{1,2})\.([0-5]\d)\b/g, "$1:$2")
+  // "330" and "3 30", only where nothing but a time can follow: not "330 Elm Street".
+  .replace(/(?<![$£€\d:.])\b(\d{1,2}) ?([03]0)(?= ?(?:am|pm|please|works|is (?:good|fine|great)|sounds)\b|\s*[.,!]?\s*$)/g, (m, h, min) => (Number(h) >= 1 && Number(h) <= 12 ? `${h}:${min}` : m))
+  .replace(new RegExp(`\\bhalf (?:past )?(${HOUR})\\b(?!:)`, "g"), (_, h) => `${hourOf(h)}:30`)
+  .replace(new RegExp(`\\b(${HOURS.join("|")})[ -](thirty|fifteen|forty[ -]five)\\b`, "g"), (_, h, m) => `${HOURS.indexOf(h) + 1}:${MINUTES[m]}`)
+  .replace(new RegExp(`(?<!:)\\b(${HOUR})(?= (?:or|and) ${HOUR}(?::\\d{2})? ?(?:am|pm)\\b)`, "g"), (_, h) => `${hourOf(h)}:00`)
+  .replace(new RegExp(`\\b(${HOURS.join("|")})(?= ?(?:o'?clock|am|pm|in the (?:morning|afternoon|evening))\\b)`, "g"), (_, h) => `${HOURS.indexOf(h) + 1}:00`)
+  .replace(new RegExp(`\\bat (${HOUR})\\b(?!:| [a-z]+ (?:street|st|road|rd|avenue|ave|lane|drive|way|court|close)\\b)`, "g"), (_, h) => `at ${hourOf(h)}:00`).replace(/(?<!:)\b(\d{1,2})(?= ?(?:am|pm|o'?clock)\b)/g, "$1:00");
+
+/** A day said as "today" or "tomorrow", as the weekday it is where the business is. */
+const weekdays = (text: string, tz: string, now = new Date()) => text.replace(/\b(today|tonight|tomorrow)\b/gi, (word) => {
+  const today = Number(formatInTimeZone(now, tz, "i")) - 1;
+  return WEEKDAY_NAMES[(today + (/^tomorrow$/i.test(word) ? 1 : 0)) % 7];
+});
+const WEEKDAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+
+/**
+ * The open slots a text names, in the order it names them. `all` is false when
+ * any time in it fits no slot, or could be two of them: "the first one" can't
+ * be counted in an offer that was only half understood.
+ */
+function slotsIn(text: string, slots: Slot[]): { found: Slot[]; all: boolean } {
+  const said = digits(text), found: Slot[] = [];
+  let all = true;
+  for (const m of said.matchAll(/\b(\d{1,2}):(\d{2})\b(?: ?(am|pm))?/g)) {
+    const before = said.slice(0, m.index), after = said.slice(m.index + m[0].length).match(/^(?: in the \w+)?,? on (\w+day)\b/)?.[1];
+    const day = after ?? [...before.matchAll(new RegExp(WEEKDAY, "gi"))].at(-1)?.[1] ?? said.slice(m.index).match(WEEKDAY)?.[1];
+    const near = said.slice(Math.max(0, m.index - 14), m.index + m[0].length + 18);
+    const half = m[3] ?? (/\bmorning\b/.test(near) ? "am" : /\b(?:afternoon|evening)\b/.test(near) ? "pm" : "");
+    const fits = slots.filter((x) => { const l = x.label.toLowerCase(); return l.includes(` ${Number(m[1])}:${m[2]} ${half}`) && (!day || l.startsWith(day)); });
+    if (fits.length !== 1) all = false;
+    else if (!found.includes(fits[0])) found.push(fits[0]);
+  }
+  return { found, all };
+}
+
+/** All that a plain choice is made of, with the day or time itself. "Saturday won't work" and "it broke on Saturday" have other words. */
+const CHOOSING = new Set(("yes yeah yep sure ok okay please thanks thank you perfect great good fine best better ideal lovely brilliant the a an that that's that'll that'd one slot on at in for me us i i'll i'd we we'll " +
+  "let's go ahead take have do like prefer would will be is are can could make it suits suit sounds looks works work book and so um uh well then morning afternoon evening o'clock am pm first second other later").split(" "));
+const choosing = (clause: string) => (digits(clause).replace(new RegExp(WEEKDAY, "gi"), " ").match(/[a-z']+/g) ?? []).every((w) => CHOOSING.has(w.replace(/^(?:one|day)?'s$/, "a")));
+/** Their name or number, given with the choice. */
+const DETAILS = /^\W*(?:and |um |uh )*(?:my |the )?(?:name|number|phone|i'm\b|it's\b|this is\b)|^[\d\s().+-]+$/i;
+/** Anything that takes a choice back, or puts it off. */
+const NOT_SETTLED = /\b(?:not|no|nope|none|neither|nor|\w+n't|cannot|cant|wont|but|actually|instead|wait|hold (?:off|on)|check|think|ask|rather|unless|maybe|cancel|busy|change|sorry|different|another|how much|bye)\b/i;
+
+/**
+ * The slot the caller chose, when that is certain: a time or day that fits one
+ * offer, "the first one" of what the agent really said, or a yes to a single
+ * time. A later change of mind, or times offered after it, cancel it. Anything
+ * unclear is null: the agent asks again, and nobody is booked for a time they refused.
+ */
+export function pickedSlot(slots: Slot[], ordered: { direction: string; body: string }[], tz = "UTC", now = new Date()): Slot | null {
+  const turns = ordered.map((m) => ({ ...m, body: weekdays(m.body, tz, now) }));
+  for (let i = turns.length - 1; i > 0; i--) {
+    if (turns[i].direction !== "inbound") continue;
+    const said = turns[i].body.replace(/[’‘]/g, "'").replace(/\b([ap])\.\s?m\b\.?/gi, "$1m").replace(/\b(?:no|not a) (?:problem|worries|rush|bother)\b/gi, " ");
+    const offer = slotsIn(turns.slice(0, i).reverse().find((m) => m.direction === "outbound")?.body ?? "", slots);
+    const pick = choiceIn(said, offer, slots);
+    if (pick === "nothing said") continue;
+    if (!pick) return null;
+    const later = turns.slice(i + 1).filter((m) => m.direction === "outbound").map((m) => slotsIn(m.body, slots));
+    return later.some((o) => !o.all || o.found.some((s) => s !== pick)) ? null : pick;
+  }
+  return null;
+}
+
+/** What one caller turn settles: a slot, null for anything unclear, or "nothing said" about times at all. */
+function choiceIn(said: string, offer: { found: Slot[]; all: boolean }, slots: Slot[]): Slot | null | "nothing said" {
+  const days = [...new Set([...said.matchAll(new RegExp(WEEKDAY, "gi"))].map((m) => m[1].toLowerCase()))];
+  const timed = /\d:\d{2}\b/.test(digits(said));
+  const position = offer.found.length > 0 && /\b(?:first|second|other|later)(?: one| slot| time)?\b/i.test(said);
+  const clauses = said.split(/[,;!?]+|\.(?!\d)/).map((x) => x.trim()).filter(Boolean);
+  const plainYes = offer.found.length > 0 && AFFIRM.test(said.trim()) && clauses.every((c) => choosing(c) || DETAILS.test(c));
+  if (NOT_SETTLED.test(said)) return null;
+  if (!days.length && !timed && !position) return plainYes ? (offer.all && offer.found.length === 1 ? offer.found[0] : null) : "nothing said";
+
+  // The words around the day or time have to be a choice, and a question only counts when it names a time.
+  const about = clauses.filter((c) => WEEKDAY.test(c) || /\d:\d{2}\b/.test(digits(c)) || (position && /\b(?:first|second|other|later)\b/i.test(c)));
+  if (days.length > 1 || !about.every(choosing) || (/\?/.test(said) && !timed)) return null;
+  const date = said.match(/\b(\d{1,2})(?:st|nd|rd|th)\b/)?.[1];
+  const onDate = (s: Slot) => !date || s.label.split(" ")[1] === date;
+
+  if (timed) {
+    const among = slotsIn(said, offer.found), named = among.all ? among : slotsIn(said, slots);
+    return named.all && named.found.length === 1 && onDate(named.found[0]) ? named.found[0] : null;
+  }
+  if (days.length) {
+    const onDay = offer.found.filter((s) => s.label.toLowerCase().startsWith(days[0]));
+    return offer.all && onDay.length === 1 && onDate(onDay[0]) ? onDay[0] : null;
+  }
+  if (!offer.all) return null;
+  return /\bfirst\b/i.test(said) ? offer.found[0] : offer.found.length === 2 ? offer.found[1] : null;
 }
 
 /** A pick from offered times; shared with name capture, which trusts a name said alongside one. */
@@ -220,12 +330,6 @@ export function offersCallback(reply: string): boolean {
 /** The preloaded slots cover the next few days at most. */
 const NAMES_A_DAY = /\b(?:today|tomorrow|tonight|weekend|weeks?|months?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|june|july|august|september|october|november|december)\b|\d/i;
 
-/** The caller says it is urgent, in so many words. */
-const URGENT = /\b(?:emergency|urgent(?:ly)?|asap|as soon as possible|right away|straight away|immediately)\b/i;
-/** Someone at home a fault is dangerous for: with FAULT, that makes it urgent. */
-export const isUrgent = (heard: string) => URGENT.test(heard) || (FAULT.test(heard) && VULNERABLE.test(heard));
-const VULNERABLE = /\b(?:bab(?:y|ies)|infants?|newborn|toddlers?|kids?|children|elderly|grand(?:ma|pa|mother|father|parents?)|pregnant|sick|disabled|oxygen|freezing|heat ?wave)\b/i;
-
 /**
  * "I've got you booked for Saturday at 9", said with no booking made. The
  * caller hangs up believing it and nobody comes.
@@ -238,9 +342,10 @@ const BOOKING_CLAIM = /\b(?:(?:i|we)(?:'ve| have)\s+(?:got\s+you\s+|now\s+)?(?:b
  * calls are stopped here instead: a booking claimed but not made is never
  * said, and the intensifiers Gate 2 holds a reply for are dropped from the
  * sentence rather than letting the whole reply be held ("We can definitely
- * send someone" → "We can send someone").
+ * send someone" → "We can send someone"). Guesses at the cause of a fault are
+ * replaced too; `heard` is what the caller has said, so their own words stand.
  */
-export function screenSentence(raw: string, booked: boolean): string | null {
+export function screenSentence(raw: string, booked: boolean, heard = ""): string | null {
   // "[laughs]", "(sighs)", "*chuckles*": Kokoro and Twilio <Say> read them aloud.
   const sentence = stripStageDirections(raw);
   if (!booked && BOOKING_CLAIM.test(sentence)) return null;
@@ -252,7 +357,15 @@ export function screenSentence(raw: string, booked: boolean): string | null {
     /\s*(?:with\s+)?(?:(?:our\s+)?(?:technician|tech|engineer|mr\.?|ms\.?|mrs\.?|dr\.?)\s+)?\[[^\]]*\]/gi, "",
   );
   // The same softening Gate 2's text path uses, so the two cannot drift.
-  return softenIntensifiers(filled) || null;
+  return withoutDiagnosis(softenIntensifiers(filled), heard) || null;
+}
+
+/** Records a sentence as said. The line that stands in for a guess is said once, however many guesses a reply makes. */
+function unrepeated(sentence: string | null, said: string[]): string | null {
+  const line = [NO_GUESS, NO_DIY].find((l) => sentence?.startsWith(l) && said.some((s) => s.startsWith(l)));
+  const out = (line ? sentence!.slice(line.length).trim() : sentence) || null;
+  if (out) said.push(out);
+  return out;
 }
 
 /** Split a token stream into speakable sentences as soon as each completes. */
@@ -354,6 +467,7 @@ export async function* runVoiceTurn(opts: {
     .find(Boolean);
   const schedulingInPlay = inPlay(ordered) || Boolean(outboundCall);
   const latestText = latestInbound?.body ?? "";
+  const callerSaid = ordered.filter((m) => m.direction === "inbound").map((m) => m.body).join(" ");
   let activeTools = toolsFor({
     hasName: Boolean(contact.displayName),
     hasPhone: Boolean(contact.primaryPhone),
@@ -366,7 +480,9 @@ export async function* runVoiceTurn(opts: {
   // Gate 1 runs before any generation — an escalation must not wait on tokens.
   if (latestInbound) {
     const verdict = screenInbound(latestInbound.body, tenant.settings ?? {});
-    if (verdict.escalate) {
+    // After talk of suicide, asking for a person is part of that, not a handover to sales staff.
+    const open = await openCrisis(conversation.id, tenant.country), followUp = verdict.safety ? null : open;
+    if (verdict.escalate && !followUp) {
       // Escalating texts staff now, so it is never done on a guess: the
       // client sends the confirmed turn, which lands here for real.
       if (opts.speculative) {
@@ -380,7 +496,7 @@ export async function* runVoiceTurn(opts: {
       // caller needs to hear "leave the house" first, and nobody should be
       // left in silence with the AI paused.
       const businessName = tenant.settings?.businessName ?? tenant.name;
-      const text = verdict.safety ? safetyReply(businessName, tenant.country) : handoffReply(businessName);
+      const text = verdict.safety ? dangerReply(verdict, businessName, tenant.country) : handoffReply(businessName);
       for (const sentence of text.split(/(?<=[.!?])\s+/)) {
         yield { type: "sentence", text: sentence, msSinceStart: Date.now() - started };
       }
@@ -399,7 +515,7 @@ export async function* runVoiceTurn(opts: {
         inputTokens: 0, outputTokens: 0, cacheReadTokens: 0,
         latencyMs: Date.now() - started, costUsd: "0", outcome: "escalated",
       });
-      yield { type: "escalated", reason: `${verdict.reason}: ${verdict.trigger}` };
+      yield { type: "escalated", reason: `${verdict.reason}: ${verdict.trigger}`, crisis: verdict.crisis || Boolean(open) };
       yield {
         type: "done", fullText: text, latencyMs: Date.now() - started, firstWordMs,
         provider: "guardrail", model: verdict.safety ? "safety" : "handoff",
@@ -408,8 +524,9 @@ export async function* runVoiceTurn(opts: {
     }
 
     // Asked whether this is a person: answered truthfully without the model.
-    if (verdict.disclose) {
-      const text = disclosureReply(tenant.settings?.businessName ?? tenant.name);
+    // So is anything said after talk of suicide, until they take it back.
+    if (verdict.disclose || followUp) {
+      const text = followUp ?? disclosureReply(tenant.settings?.businessName ?? tenant.name);
       yield { type: "sentence", text, msSinceStart: Date.now() - started };
       await db.insert(messagesTable).values({
         tenantId: tenant.id, conversationId: conversation.id,
@@ -418,32 +535,49 @@ export async function* runVoiceTurn(opts: {
       await db.insert(agentRuns).values({
         tenantId: tenant.id, conversationId: conversation.id,
         inboundMessageId: opts.inboundMessageId ?? null,
-        model: "guardrail:disclosure", toolCalls: [],
+        model: followUp ? "guardrail:crisis" : "guardrail:disclosure", toolCalls: [],
         inputTokens: 0, outputTokens: 0, cacheReadTokens: 0,
         latencyMs: Date.now() - started, costUsd: "0", outcome: "replied",
       });
       yield {
         type: "done", fullText: text, latencyMs: Date.now() - started,
-        firstWordMs: Date.now() - started, provider: "guardrail", model: "disclosure",
+        firstWordMs: Date.now() - started, provider: "guardrail", model: followUp ? "crisis" : "disclosure",
       };
       return;
     }
   }
 
+  const aiCaller = ordered.some((m) => m.direction === "inbound" && isAiCaller(m.body));
+  // Nobody to win back: later lists leave this contact out.
+  if (aiCaller && !opts.speculative && !contact.tags.includes("ai_caller")) {
+    await db.update(contacts).set({ tags: [...contact.tags, "ai_caller"] }).where(eq(contacts.id, contact.id));
+  }
+
   // Scope gate — answered without a model call, so an off-topic question
-  // costs no tokens and no latency.
+  // costs no tokens and no latency. Work the business says it doesn't do is
+  // declined here too, or noted for the model when the rule can't be sure.
+  let notOffered: string | null = null;
+  let ownWords = "";
   if (latestInbound) {
     const businessName = tenant.settings?.businessName ?? tenant.name;
-    const scope = screenScope(latestInbound.body, businessName);
-    if (!scope.inScope) {
+    const services = await db.query.knowledgeFacts.findMany({
+      where: and(eq(knowledgeFacts.tenantId, tenant.id), eq(knowledgeFacts.category, "services")),
+    });
+    ownWords = [businessName, ...(tenant.settings?.domainTerms ?? []), ...services.filter((x) => !/^not offered$/i.test(x.key)).map((x) => x.value)].join(" ");
+    const scope = screenScope(latestInbound.body, businessName, ownWords);
+    const refused = scope.inScope ? readNotOffered(latestInbound.body, services, tenant.settings?.domainTerms) : null;
+    if (refused?.kind === "note") notOffered = refused.note;
+    const redirect = !scope.inScope ? scope
+      : refused?.kind === "decline" ? { kind: "not_offered", reply: refused.reply } : null;
+    if (redirect) {
       await db.insert(messagesTable).values({
         tenantId: tenant.id, conversationId: conversation.id,
         direction: "outbound", channel: "voice", authorType: "ai",
-        body: scope.reply, status: "sent", meta: { scopeRedirect: scope.kind },
+        body: redirect.reply, status: "sent", meta: { scopeRedirect: redirect.kind },
       });
-      yield { type: "sentence", text: scope.reply, msSinceStart: Date.now() - started };
+      yield { type: "sentence", text: redirect.reply, msSinceStart: Date.now() - started };
       yield {
-        type: "done", fullText: scope.reply, latencyMs: Date.now() - started,
+        type: "done", fullText: redirect.reply, latencyMs: Date.now() - started,
         firstWordMs: Date.now() - started, provider: "scope-guard", model: "n/a",
       };
       return;
@@ -504,7 +638,7 @@ export async function* runVoiceTurn(opts: {
     ? await routeTurn(
         tenant.id, latestInbound.body, businessNameForRoute,
         [...ordered].reverse().find((m) => m.direction === "outbound")?.body,
-        tenant.settings?.domainTerms,
+        tenant.settings?.domainTerms, ownWords,
       )
     : null;
 
@@ -543,9 +677,16 @@ export async function* runVoiceTurn(opts: {
     }
 
     if (fast.kind === "prefix") {
-      spokenPrefix = fast.text;
+      // "Sure, we can sort that" must not come before "that isn't something we do".
+      spokenPrefix = notOffered ? "Okay, so." : fast.text;
       firstWordMs = Date.now() - started;
-      yield { type: "sentence", text: fast.text, msSinceStart: firstWordMs, opener: true };
+      yield { type: "sentence", text: spokenPrefix, msSinceStart: firstWordMs, opener: true };
+    }
+    const line = crisisLine(tenant.country);
+    if (mentionsSuicide(latestInbound.body) && !ordered.some((m) => m.body.includes(line))) {
+      spokenPrefix = [spokenPrefix, line].filter(Boolean).join(" ");
+      firstWordMs ??= Date.now() - started;
+      yield { type: "sentence", text: line, msSinceStart: Date.now() - started };
     }
   }
 
@@ -561,7 +702,8 @@ export async function* runVoiceTurn(opts: {
    */
   // On a sales call it placed, "yes", "who is this?" and "how much?" all
   // need the sales context and the facts, which the chat tier does not have.
-  if (route?.tier === "chat" && !outboundCall) {
+  // Nor can it say what the business doesn't do.
+  if (route?.tier === "chat" && !outboundCall && !notOffered && !aiCaller) {
     const agentName = tenant.settings?.agentName ?? "Alex";
     const leanSystem = [
       `You are ${agentName}, answering the phone for ${businessNameForRoute}.`,
@@ -602,6 +744,9 @@ export async function* runVoiceTurn(opts: {
     const sentencer = makeSentencer({ hadPrefix: Boolean(spokenPrefix) });
     let chatText = "";
     let chatIn = 0, chatOut = 0;
+    const chatSaid: string[] = [];
+    // `true`: a booking made earlier may be mentioned in small talk.
+    const say = (s: string) => unrepeated(screenSentence(s, true, callerSaid), chatSaid);
 
     try {
       if (chatProvider.stream) {
@@ -622,7 +767,8 @@ export async function* runVoiceTurn(opts: {
           firstWordMs ??= Date.now() - started;
           chatText += step.value;
           for (const sent of sentencer.push(step.value)) {
-            yield { type: "sentence", text: sent, msSinceStart: Date.now() - started };
+            const text = say(sent);
+            if (text) yield { type: "sentence", text, msSinceStart: Date.now() - started };
           }
         }
       } else {
@@ -633,9 +779,15 @@ export async function* runVoiceTurn(opts: {
         chatIn += turn.usage.inputTokens;
         chatOut += turn.usage.outputTokens;
         firstWordMs ??= Date.now() - started;
+        for (const sent of sentencer.push(turn.text)) {
+          const text = say(sent);
+          if (text) yield { type: "sentence", text, msSinceStart: Date.now() - started };
+        }
       }
       const rest = sentencer.flush();
-      if (rest) yield { type: "sentence", text: rest, msSinceStart: Date.now() - started };
+      const last = rest && say(rest);
+      if (last) yield { type: "sentence", text: last, msSinceStart: Date.now() - started };
+      chatText = chatSaid.join(" ");
     } catch {
       if (opts.signal?.aborted) return;
       chatText = "";
@@ -761,6 +913,17 @@ export async function* runVoiceTurn(opts: {
     );
   }
 
+  if (notOffered) notes.push(notOffered);
+  if (aiCaller) {
+    activeTools = activeTools.filter((t) => t.name !== "offer_callback");
+    notes.push(
+      "# An automated assistant is calling for a customer\nIt wants facts to pass on. Answer what it asks in one or two short " +
+      "sentences: the price from the verified facts, whether we cover the area, and the earliest open times if you have them. " +
+      "If a price isn't in the facts, say it is confirmed after a look at the job. Don't ask for a name or phone number, and " +
+      "don't offer a callback: it can't give them. If it gives details and wants to book, go ahead as normal.",
+    );
+  }
+
   const context = notes.length ? `${built.context}\n\n${notes.join("\n\n")}` : built.context;
 
   const llmHistory = llmHistoryFrom(ordered);
@@ -776,9 +939,15 @@ export async function* runVoiceTurn(opts: {
   const generated: string[] = [];
   const speak = (sentence: string): string | null => {
     generated.push(sentence);
-    const out = screenSentence(sentence, madeBooking());
-    if (out) said.push(out);
-    return out;
+    return unrepeated(screenSentence(sentence, madeBooking(), callerSaid), said);
+  };
+
+  /** The 3B asks to book and leaves the time out. The caller chose one, so it is filled in, never guessed. */
+  const withPickedTime = (call: { name: string; input: Record<string, unknown> }) => {
+    if (call.name !== "book_appointment" || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(call.input.starts_at ?? ""))) return call.input;
+    const open = [...toolRecords].reverse().find((t) => t.name === "check_availability")?.output as { slots?: Slot[] } | undefined;
+    const slot = pickedSlot(open?.slots ?? [], ordered, location?.timezone ?? tenant.timezone);
+    return slot ? { ...call.input, starts_at: slot.starts_at } : call.input;
   };
 
   const madeBooking = () => toolRecords.some(
@@ -821,6 +990,7 @@ export async function* runVoiceTurn(opts: {
         for (const call of turn.toolCalls) {
           if (await stopped()) return;
           const t0 = Date.now();
+          call.input = withPickedTime(call);
           const result = await executeTool(ctx, call.name, call.input).catch((e) => ({ ok: false, error: String(e) }));
           const ms = Date.now() - t0;
           toolRecords.push({ name: call.name, input: call.input, output: result, ms });
@@ -866,6 +1036,7 @@ export async function* runVoiceTurn(opts: {
       for (const call of calls) {
         if (await stopped()) return;
         const t0 = Date.now();
+        call.input = withPickedTime(call);
         const result = await executeTool(ctx, call.name, call.input).catch((e) => ({ ok: false, error: String(e) }));
         const ms = Date.now() - t0;
         toolRecords.push({ name: call.name, input: call.input, output: result, ms });
@@ -910,11 +1081,14 @@ export async function* runVoiceTurn(opts: {
    */
   const bookedThisTurn = madeBooking();
   if (!bookedThisTurn && !opts.speculative && contact.displayName && contact.primaryPhone &&
-      (claimsBooking(generated.join(" ")) || BOOK_REQUEST.test(latestText))) {
+      (claimsBooking(generated.join(" ")) || promisesBooking(generated.join(" ")) || BOOK_REQUEST.test(latestText))) {
     const availability = [...toolRecords].reverse().find((t) => t.name === "check_availability");
     const slots = ((availability?.output as { slots?: Slot[] } | null)?.slots) ?? [];
     const recentOutbound = [...ordered].reverse().filter((m) => m.direction === "outbound").slice(0, 4).map((m) => m.body);
-    const slot = slots.length ? agreedSlot(slots, latestText, [generated.join(" "), latestText, ...recentOutbound]) : null;
+    // A promise alone books only a time the caller chose in so many words.
+    const slot = pickedSlot(slots, ordered, location?.timezone ?? tenant.timezone)
+      ?? (slots.length && (claimsBooking(generated.join(" ")) || BOOK_REQUEST.test(latestText))
+        ? agreedSlot(slots, latestText, [generated.join(" "), latestText, ...recentOutbound]) : null);
     if (slot) {
       if (await stopped()) return;
       const lead = await db.query.leads.findFirst({
@@ -966,7 +1140,7 @@ export async function* runVoiceTurn(opts: {
     }
 
     const lines = fullText.split(/(?<=[.!?])\s+/).filter(Boolean)
-      .map((s) => screenSentence(s, false)).filter((s): s is string => Boolean(s));
+      .map((s) => screenSentence(s, false, callerSaid)).filter((s): s is string => Boolean(s));
     if (lines.length === 0) lines.push("Sorry, could you say that again?");
     fullText = lines.join(" ");
 

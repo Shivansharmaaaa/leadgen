@@ -182,6 +182,19 @@ export default function VoicePage() {
   const engineSpeed = useRef(0.85);
   const spokenLog = useRef<{ text: string; at: number }[]>([]);
 
+  /**
+   * Wake the voice, the recogniser and the LLM before the first word: idle,
+   * they get paged out, and the first turn took 2.5 s + 7 s to recover. Again
+   * when a call starts, because a page left open had gone cold: 11 s of silence.
+   */
+  const warm = useCallback(() => {
+    void fetch("/api/voice/warm", { method: "POST" })
+      .then((r) => r.json())
+      .then((j: { results: { name: string; ok: boolean; ms: number }[] }) =>
+        note("warm-up", j.results.map((r) => `${r.name} ${r.ok ? `${r.ms}ms` : "failed"}`).join(" · ")))
+      .catch(() => note("warm-up", "failed"));
+  }, [note]);
+
   useEffect(() => {
     sessionIdRef.current = `browser_${Math.random().toString(36).slice(2, 10)}`;
 
@@ -201,13 +214,7 @@ export default function VoicePage() {
       flushLog();
     };
 
-    // Wake the voice, the recogniser and the LLM before the first word: idle,
-    // they get paged out, and the first turn took 2.5 s + 7 s to recover.
-    void fetch("/api/voice/warm", { method: "POST" })
-      .then((r) => r.json())
-      .then((j: { results: { name: string; ok: boolean; ms: number }[] }) =>
-        note("warm-up", j.results.map((r) => `${r.name} ${r.ok ? `${r.ms}ms` : "failed"}`).join(" · ")))
-      .catch(() => note("warm-up", "failed"));
+    warm();
     const SR =
       (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
     if (!SR) { setSupported(false); return stopLogging; }
@@ -221,7 +228,7 @@ export default function VoicePage() {
     rec.maxAlternatives = 3;
     recognitionRef.current = rec;
     return stopLogging;
-  }, []);
+  }, [warm]);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
@@ -769,6 +776,7 @@ export default function VoicePage() {
   }, [enqueueSpeech, showCaller]);
 
   const startListening = useCallback(() => {
+    warm();
     const rec = recognitionRef.current;
     if (!rec) return;
     wantListening.current = true;
@@ -1102,7 +1110,7 @@ export default function VoicePage() {
       // explanation.
       note("mic", `could not start recogniser — ${(err as Error)?.message ?? "error"}`);
     }
-  }, [send, yieldFloor, note, agentSpeaking, releaseSpeculation, startCapture, cutUtterance, transcribe]);
+  }, [send, yieldFloor, note, agentSpeaking, releaseSpeculation, startCapture, cutUtterance, transcribe, warm]);
 
   const stopListening = useCallback(() => {
     wantListening.current = false;
@@ -1333,6 +1341,10 @@ const EXAMPLES: Record<string, string> = {
   "northside-hvac": "Hi, my AC is blowing warm air and the house is 84 degrees. Can someone come out tomorrow?",
   "maple-immigration": "Hi, I'm in Toronto on a study permit and I graduate in May. What are my options for PR?",
   "brightpath-admissions": "Hi, my daughter wants to study computer science at a UK university. How can you help?",
+  "kingfisher-garage": "Hi, my engine light's come on. Can you have a look at it this week?",
+  "rowan-pike-lettings": "Hi, I saw the two-bed on Mill Road. Is it still available?",
+  "muddy-paws-grooming": "Hi, I've got a goldendoodle who's a bit matted. How much is a full groom?",
+  "willow-salon": "Hi, I'd love a cut and blow-dry on Friday. Do you have anything after work?",
 };
 
 /**

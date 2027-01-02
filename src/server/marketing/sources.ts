@@ -32,24 +32,29 @@ export interface ProspectSource {
 /* ── the find-customers skill's CSV ─────────────────────────────────────── */
 
 /** RFC 4180: quoted fields may hold commas, newlines and doubled quotes. */
-export function parseCsv(text: string): Record<string, string>[] {
-  const rows: string[][] = [];
-  let row: string[] = [], field = "", quoted = false;
+export function csvRows(text: string): { line: number; cells: string[] }[] {
+  const rows: { line: number; cells: string[] }[] = [];
+  let row: string[] = [], field = "", quoted = false, line = 1, start = 1;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
+    if (c === "\n") line++;
     if (quoted) {
       if (c !== '"') field += c;
       else if (text[i + 1] === '"') { field += '"'; i++; }
       else quoted = false;
     } else if (c === '"') quoted = true;
     else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n") { row.push(field.replace(/\r$/, "")); rows.push(row); row = []; field = ""; }
+    else if (c === "\n") { row.push(field.replace(/\r$/, "")); rows.push({ line: start, cells: row }); row = []; field = ""; start = line; }
     else field += c;
   }
   if (quoted) throw new Error("The CSV ends inside a quoted field, so it may be cut off. Nothing was imported.");
-  if (field || row.length) { row.push(field.replace(/\r$/, "")); rows.push(row); }
-  const [head, ...body] = rows;
-  return body.filter((r) => r.some(Boolean)).map((r) => Object.fromEntries((head ?? []).map((h, i) => [h.replace(/^\uFEFF/, "").trim(), r[i] ?? ""])));
+  if (field || row.length) { row.push(field.replace(/\r$/, "")); rows.push({ line: start, cells: row }); }
+  return rows.filter((r, i) => !i || r.cells.some(Boolean));
+}
+
+export function parseCsv(text: string): Record<string, string>[] {
+  const [head, ...body] = csvRows(text).map((r) => r.cells);
+  return body.map((r) => Object.fromEntries((head ?? []).map((h, i) => [h.replace(/^\uFEFF/, "").trim(), r[i] ?? ""])));
 }
 
 /** Only http(s). Anything else in an imported file, such as javascript:, is not a link. */

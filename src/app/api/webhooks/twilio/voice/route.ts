@@ -3,6 +3,8 @@ import { db, calls, conversations, messages } from "@/server/db";
 import { handleInbound } from "@/server/core/ingest";
 import { tenantForNumber, verifyTwilioSignature } from "@/server/channels/twilio";
 import { resolveContact } from "@/server/core/identity";
+import { openCrisis } from "@/server/core/crisis";
+import { crisisReply } from "@/server/core/guardrails";
 import { AGENT_HUNG_UP, openingLine, phoneStreamUrl, SAY_AGAIN, streamToken } from "@/server/voice/phone/link";
 
 export const runtime = "nodejs";
@@ -115,8 +117,12 @@ export async function POST(req: Request) {
 
   const outcome = result.outcome;
 
-  // Escalation or a held reply both mean: stop talking, get a human.
-  if (outcome?.escalated || (outcome?.holdReason && !outcome.reply)) {
+  // They may hurt themselves: never hang up on them.
+  if (outcome?.crisis && outcome.reply) return converse(outcome.reply, businessName);
+
+  // Escalation or a held reply both mean: stop talking, get a human. So does
+  // no outcome at all: a person has this thread, and the AI is out of it.
+  if (!(outcome || result.duplicate) || outcome?.escalated || (outcome?.holdReason && !outcome.reply)) {
     // An escalation carries a fixed reply (on a gas leak, what to do right
     // now); speak it rather than a generic goodbye.
     const goodbye = outcome?.escalated && outcome.reply
@@ -181,7 +187,8 @@ async function afterStream(tenant: NonNullable<Awaited<ReturnType<typeof tenantF
   });
   const reply = last?.direction === "outbound" ? last.body : SAY_AGAIN;
   // Escalated: on a gas leak this is what to do right now.
-  if (conversation.aiPaused) return twiml(`<Say voice="${VOICE}">${speak(reply)}</Say><Hangup/>`);
+  const crisis = reply === crisisReply(tenant.country) || Boolean(await openCrisis(conversation.id, tenant.country));
+  if (conversation.aiPaused && !crisis) return twiml(`<Say voice="${VOICE}">${speak(reply)}</Say><Hangup/>`);
   return converse(reply, tenant.settings?.businessName ?? tenant.name);
 }
 

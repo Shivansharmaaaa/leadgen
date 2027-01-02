@@ -1,11 +1,10 @@
-import { getProvider } from "@/server/agent/providers";
+import { wakeVoiceModel } from "@/server/voice/warm";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TTS_URL = process.env.TTS_URL ?? "http://127.0.0.1:8787";
 const STT_URL = process.env.STT_URL ?? "http://127.0.0.1:8789";
-const OLLAMA_URL = process.env.OLLAMA_URL ?? "http://localhost:11434";
 
 /**
  * Wake every model before the caller speaks.
@@ -13,8 +12,8 @@ const OLLAMA_URL = process.env.OLLAMA_URL ?? "http://localhost:11434";
  * Left idle, the voice, the recogniser and the LLM get paged out of memory on
  * an 18 GB Mac, and the first live turn paid for it: 2.5 s for Parakeet and
  * 7 s for Kokoro on a session at 10:57, against 60 ms and under 1 s warm. The
- * voice page calls this when it opens, so that cost lands before the first
- * word instead of inside it. Nothing it produces is played or stored.
+ * voice page calls this when it opens and again when a call starts, so that
+ * cost lands before the first word instead of inside it. Nothing it produces is played or stored.
  */
 export async function POST() {
   const timed = async (name: string, run: () => Promise<unknown>) => {
@@ -44,20 +43,7 @@ export async function POST() {
     }).then((r) => { if (!r.ok) throw new Error(`stt ${r.status}`); return r.json(); })),
 
     // An empty generate loads the model and keeps it resident for the call.
-    timed("llm", async () => {
-      const provider = getProvider("voice");
-      if (provider.id !== "ollama") return;
-      const r = await fetch(`${OLLAMA_URL}/api/generate`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        // Same num_ctx as the provider (providers/ollama.ts): a different one
-        // makes Ollama reload the model on the first real turn.
-        body: JSON.stringify({ model: provider.model, keep_alive: "30m", options: { num_ctx: 8192 } }),
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (!r.ok) throw new Error(`ollama ${r.status}`);
-      await r.text();
-    }),
+    timed("llm", wakeVoiceModel),
   ]);
 
   return Response.json({ results });

@@ -16,7 +16,7 @@ export default function Privacy() {
 
         <h2>If you ask for a demo</h2>
         <p>
-          We store what you type in the form: your name, business, trade, city and email, and your phone number and message if you add them.
+          We store what you type in the form: your name, business, kind of business, city and email, and your phone number and message if you add them.
           We use it to reply to you about a demo. The form doesn&rsquo;t sign you up to a mailing list or start any automatic calls, texts or emails to you.
           If our email is set up, a copy of the request is emailed to us.
         </p>

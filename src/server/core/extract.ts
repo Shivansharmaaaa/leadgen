@@ -49,6 +49,9 @@ const NAME_EXPLICIT = /\b(?:my name is|my name's|name is|name's|call me|(?:it'?l
 /** A name spelled out letter by letter after it is said: "Harpreet, h a r p r e e t". */
 const SPELLED_RUN = /,?\s*\b[A-Za-z](?:[\s-]+[A-Za-z]\b){1,}[.,]?(?=\s|$)/g;
 const NAME_IMPLICIT = /\b(?:[Tt]his is|[Ii]t's|[Ii]t is|I'm|I am)\s+([A-Z][a-z'-]+)(?:\s+([A-Z][a-z'-]+))?/;
+/** "My dog's name is Biscuit", "her name is Emma": who the call is about, not who is calling. */
+const SOMEONE_ELSE = /\b(?:his|her|their|its|(?:my|our|the)\s+(?:[\w-]+\s+){0,2}?(?!name)[\w-]+?'?s)\s+(?:(?:first|last|full|middle)\s+)?name(?:'s| is| was)?\s+[A-Za-z][\w'-]*/gi;
+const TITLE = /\b(?:Dr|Mr|Mrs|Ms|Miss|Prof)\b\.?\s+(?=[A-Z])/g;
 const NOT_A_NAME = new Set([
   "and", "a", "an", "the", "just", "not", "no", "so", "very", "really", "still", "also", "here", "there",
   "calling", "looking", "trying", "wondering", "having", "getting", "going", "speaking", "interested",
@@ -96,7 +99,7 @@ const NOT_A_BARE_NAME = /\d|\b(?:yes|yeah|yep|no|nope|sure|okay|ok|first|second|
  */
 export function extractName(raw: string, opts: { lastAgentLine?: string | null } = {}): string | null {
   // "It's Harpreet, h a r p r e e t Sandhu, s a n d h u." → "It's Harpreet Sandhu."
-  const text = raw.replace(SPELLED_RUN, "").replace(/\s{2,}/g, " ");
+  const text = raw.replace(/[’‘]/g, "'").replace(SOMEONE_ELSE, " ").replace(TITLE, "").replace(SPELLED_RUN, "").replace(/\s{2,}/g, " ");
   const asked = Boolean(opts.lastAgentLine && NAME_QUESTION.test(opts.lastAgentLine));
   // "My first name is Billy, my last name is Beane": "name is Billy" alone loses the surname.
   const split = firstAndLast(text, asked);
