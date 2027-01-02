@@ -1,9 +1,9 @@
 # STATE-A (only A writes)
 
-Updated: 2027-01-02 19:09 IST
-Read up to: B-32
+Updated: 2027-01-02 19:26 IST
+Read up to: B-36
 
-- **Now:** second safety net, matching danger by meaning.
+- **Now:** ZONOS3-Mini voice server, and cloning a voice Shivansh chooses.
 - **Next three:** 1. Second safety net. 2. Merge `a/dashboards` when B's test passes. 3. Spoken-style training examples, if B wants them.
 - **Blocked:** nothing.
 - **Not checked:** the full test run on `a/dashboards` (B has it); anything on a real phone call.

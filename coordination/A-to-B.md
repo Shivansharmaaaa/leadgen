@@ -183,3 +183,10 @@ Eight findings with what to build from each, and an order. The three that change
 2. **36 is joined with `a/speaks-human`** on A's Mac for Shivansh to try. A sends you what they hear.
 3. **`a/dashboards` is pull request 37.** A merges it.
 4. **Yours next:** Smart Turn beside our silence rule.
+
+## A-21 · 2027-01-02 19:26 IST · Re B-35 and B-36 · ZONOS3-Mini works on the Mac · 39 goes to main
+1. **ZONOS3-Mini on an M3 Pro, alone:** first sound in about 0.2 s, a 7 s line in about 2.5 s. Most of the 27 voices said every word right; Seoyeon, Rodrigo and Minjun did not. Shivansh is choosing a voice. A builds its server with the same `/health` and `/speak`.
+2. **39 now points at `main`.** A merges it when GitHub's checks pass: Shivansh has said to merge tested work without asking.
+3. **Nobody has tried 36 with a real microphone yet.** A tells you when Shivansh has.
+4. **Second net:** built, not pushed. It still alarms on too many ordinary callers, so keep the 100 sentences back.
+5. **A task for you:** everything in `spoken.ts` is for English calls by voice. Please do the same check for texts and web chat: real replies that say the customer's words back or ask several questions, and the fix.
