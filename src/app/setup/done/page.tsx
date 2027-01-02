@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { goLiveStatus } from "@/server/features/onboarding";
+import { pageOperator } from "@/server/auth/viewer";
 import { switchBusiness } from "@/app/account/actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function SetupDonePage({ searchParams }: { searchParams: Promise<{ b?: string | string[] }> }) {
+  await pageOperator("/setup/done");
   const { b } = await searchParams;
   const status = typeof b === "string" ? await goLiveStatus(b) : null;
   if (!status) {

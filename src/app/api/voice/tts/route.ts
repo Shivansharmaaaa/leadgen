@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { refuseUnlessOperator } from "@/server/auth/viewer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +14,8 @@ export const dynamic = "force-dynamic";
 const TTS_URL = process.env.TTS_URL ?? "http://127.0.0.1:8787";
 
 export async function POST(req: Request) {
+  const refused = await refuseUnlessOperator();
+  if (refused) return refused;
   const { text, voice, speed, exaggeration } = (await req.json().catch(() => ({}))) as {
     text?: string; voice?: string; speed?: number; exaggeration?: number;
   };
@@ -51,6 +54,8 @@ export async function POST(req: Request) {
 }
 
 export async function GET() {
+  const refused = await refuseUnlessOperator();
+  if (refused) return refused;
   try {
     const res = await fetch(`${TTS_URL}/health`, { signal: AbortSignal.timeout(3000) });
     return NextResponse.json(await res.json());

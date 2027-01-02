@@ -78,5 +78,21 @@ export function isOperatorOnly(pathname: string): boolean {
 
 /** Where to go after signing in: a path on this site only, never "//evil.com". */
 export function safeNext(next: string | null | undefined): string {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/dashboard";
+  // Read the way a browser reads it: it drops tabs and line breaks and takes "\\" for "/",
+  // so "/\t/evil.com" and "/.//evil.com" both look like paths and aren't.
+  const here = "http://here.invalid";
+  if (!next?.startsWith("/") || !URL.canParse(next, here)) return "/dashboard";
+  const url = new URL(next, here), path = url.pathname + url.search + url.hash;
+  return url.origin === here && !path.startsWith("//") ? path : "/dashboard";
+}
+
+/**
+ * Did this request come from a page of another site? Browsers say so
+ * themselves; where they don't, the two addresses are compared.
+ */
+export function fromAnotherSite(headers: Headers): boolean {
+  const site = headers.get("sec-fetch-site");
+  if (site) return site !== "same-origin" && site !== "none";
+  const origin = headers.get("origin");
+  return origin !== null && (!URL.canParse(origin) || new URL(origin).host !== headers.get("host"));
 }

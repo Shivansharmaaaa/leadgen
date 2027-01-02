@@ -81,6 +81,9 @@ function fakes(n: number, rand: () => number, prefix: string): Fake[] {
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const pct = (xs: number[]) => `${(avg(xs) * 100).toFixed(1)}%`;
 
+// Nobody is signed in here, and a password in .env would close the pages and routes these call.
+delete process.env.ADMIN_PASSWORD;
+
 async function main() {
   await clean();
   try {

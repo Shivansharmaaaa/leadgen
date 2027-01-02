@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, tenants } from "@/server/db";
 import { prepareTurn } from "@/server/voice/turn";
+import { refuseUnlessOperator } from "@/server/auth/viewer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +13,8 @@ export const dynamic = "force-dynamic";
  * for the full reply, so perceived latency becomes time-to-first-sentence.
  */
 export async function POST(req: Request) {
+  const refused = await refuseUnlessOperator();
+  if (refused) return refused;
   const body = (await req.json().catch(() => ({}))) as {
     sessionId?: string; text?: string; tenant?: string; speculative?: boolean;
     alternatives?: string[]; discard?: string;

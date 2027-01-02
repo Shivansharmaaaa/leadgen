@@ -70,7 +70,7 @@ export async function deliver(args: {
         authorType: args.authorType ?? "ai",
         body: outbound.body,
         status: "held_for_review",
-        meta: { ...rowMeta, holdReason: gate.reason },
+        meta: { ...rowMeta, holdReason: gate.reason, ...(args.initiated ? { initiated: true, transactional: args.transactional === true } : {}) },
         createdAt,
       });
       return false;

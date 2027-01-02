@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isOperatorOnly, isProtected, SESSION_COOKIE, verifySession } from "@/server/auth/session";
+import { fromAnotherSite, isOperatorOnly, isProtected, SESSION_COOKIE, verifySession } from "@/server/auth/session";
 
 /**
  * Guards the owner-facing surfaces (dashboard, inbox, settings, inbox API).
@@ -15,6 +15,9 @@ import { isOperatorOnly, isProtected, SESSION_COOKIE, verifySession } from "@/se
  * can't read, so its cookie only gets past this door: the page, action or
  * route then checks it, and which business it may see (auth/viewer.ts). It
  * never opens what belongs to no one business.
+ *
+ * Nothing rests on this alone: a fault in Next has let requests skip it, so
+ * every page, action and route behind it asks again (accounts:test checks).
  *
  * Without ADMIN_PASSWORD: open in development, refused in production — a
  * deployment that forgot the password must fail closed, not open.
@@ -32,8 +35,7 @@ export async function middleware(req: NextRequest) {
   // A cross-site page must not be able to drive the inbox API with the
   // owner's cookie. SameSite=Lax already withholds it; this is the belt.
   if (pathname.startsWith("/api/") && req.method !== "GET") {
-    const origin = req.headers.get("origin");
-    if (origin && new URL(origin).host !== req.headers.get("host")) {
+    if (fromAnotherSite(req.headers)) {
       return NextResponse.json({ error: "cross-site request refused" }, { status: 403 });
     }
   }

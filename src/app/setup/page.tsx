@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { COUNTRIES, TRADES } from "@/server/features/onboarding";
+import { pageOperator } from "@/server/auth/viewer";
 import { Wizard } from "./Wizard";
 
 export const dynamic = "force-dynamic";
 
-export default function SetupPage() {
+export default async function SetupPage() {
+  await pageOperator("/setup");
   return (
     <main style={{ maxWidth: 760, margin: "0 auto", padding: "40px 20px 100px" }}>
       <Link href="/dashboard" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← dashboard</Link>

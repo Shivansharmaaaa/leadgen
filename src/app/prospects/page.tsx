@@ -5,6 +5,7 @@ import { PLAYS } from "@/server/marketing/plays";
 import { SIGNAL_KIND_KEYS, SIGNAL_KINDS, TRADES, TRADE_KEYS } from "@/server/marketing/signals";
 import { httpUrl } from "@/server/marketing/sources";
 import { loadProspects, playSignals, type Prospect } from "@/server/marketing/store";
+import { pageOperator } from "@/server/auth/viewer";
 import { saveOutcome } from "./actions";
 import { PlayPanel } from "./PlayPanel";
 import { SignalForm } from "./SignalForm";
@@ -17,6 +18,7 @@ const STATUS: Record<string, string> = {
 };
 
 export default async function ProspectsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await pageOperator("/prospects");
   const q = await searchParams;
   const param = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : "");
   const [trade, city, status] = [param("trade"), param("city"), param("status")];

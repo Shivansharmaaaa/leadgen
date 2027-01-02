@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { refuseUnlessOperator } from "@/server/auth/viewer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic";
 const STT_URL = process.env.STT_URL ?? "http://127.0.0.1:8789";
 
 export async function POST(req: Request) {
+  const refused = await refuseUnlessOperator();
+  if (refused) return refused;
   const audio = await req.arrayBuffer();
   if (audio.byteLength === 0) return NextResponse.json({ error: "no audio" }, { status: 400 });
   try {
@@ -27,6 +30,8 @@ export async function POST(req: Request) {
 }
 
 export async function GET() {
+  const refused = await refuseUnlessOperator();
+  if (refused) return refused;
   try {
     const res = await fetch(`${STT_URL}/health`, { signal: AbortSignal.timeout(3000) });
     return NextResponse.json(await res.json());
