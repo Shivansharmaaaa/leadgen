@@ -79,7 +79,7 @@ export function DemoForm({ trades, returned }: { trades: readonly string[]; retu
       {input("name", "Your name", { autoComplete: "name", maxLength: 100 })}
       {input("business", "Business name", { autoComplete: "organization", maxLength: 120 })}
       <div className={s.field}>
-        <label htmlFor="demo-trade">Trade</label>
+        <label htmlFor="demo-trade">Kind of business</label>
         <select {...describe("trade")} required defaultValue="">
           <option value="" disabled>Choose one</option>
           {trades.map((t) => <option key={t}>{t}</option>)}

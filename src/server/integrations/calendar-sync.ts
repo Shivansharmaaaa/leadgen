@@ -5,6 +5,7 @@ import {
   db, appointments, calendarConnections, calendarLinks, contacts, conversations, events, jobs, locations, tenants,
   type BusinessHours, type Db,
 } from "@/server/db";
+import { atOnce, busiest } from "@/server/agent/tools";
 import { lockBookings } from "@/server/core/booking-lock";
 import { scheduleAppointmentReminders } from "@/server/features/reminders";
 import { isOpen, nextOpening } from "@/server/features/staff-alerts";
@@ -407,11 +408,12 @@ async function ownerChanged(biz: Biz, a: Appointment, link: Link, e: CalendarEve
           sql`date_trunc('milliseconds', ${appointments.startsAt}) = ${a.startsAt.toISOString()}::timestamptz`))
         .returning({ id: appointments.id });
       if (!changed.length) return false;
-      overlaps = kind === "moved" && Boolean(await tx.query.appointments.findFirst({
-        columns: { id: true },
+      const others = kind === "moved" ? await tx.query.appointments.findMany({
+        columns: { startsAt: true, endsAt: true },
         where: and(eq(appointments.tenantId, a.tenantId), ne(appointments.id, a.id), inArray(appointments.status, LIVE),
           lt(appointments.startsAt, e.end), gt(appointments.endsAt, e.start)),
-      }));
+      }) : [];
+      overlaps = busiest(others.map((o) => ({ start: o.startsAt, end: o.endsAt })), e.start, e.end) >= atOnce(biz);
     }
     await tx.update(calendarLinks).set({
       googleTime: e.time, ...(kind === "deleted" ? { pushed: "cancelled" } : {}),

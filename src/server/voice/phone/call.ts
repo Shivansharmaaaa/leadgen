@@ -194,7 +194,8 @@ export class PhoneCall {
         spoke = true;
         this.say(event.text, { turn, planned: event, hold: turn.hold });
       }
-      if (event.type === "escalated") escalated = true;
+      // Talk of suicide is escalated too, and the one call never to hang up on.
+      if (event.type === "escalated" && !event.crisis) escalated = true;
       if (event.type === "error") this.log(`turn failed: ${event.message}`);
     }
     if (!spoke && !turn.abort.signal.aborted) this.say(SAY_AGAIN, { turn });

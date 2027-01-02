@@ -381,6 +381,10 @@ async function main() {
     mail.edit(mvId, timed(d(14), "10:00", "11:00")); await sync(a);
     check("dropped on top of another booking: the owner's choice stands, and the overlap is pointed out",
       (await appt(mv.appointment_id)).startsAt.getTime() === at(d(14), "10:00").getTime() && (await calendarFlags(a.tenant.id)).find((f) => f.eventId === mvId)?.overlaps === true);
+    await db.update(tenants).set({ settings: sql`coalesce(${tenants.settings}, '{}'::jsonb) || '{"bookingsAtOnce": 2}'::jsonb` }).where(eq(tenants.id, a.tenant.id));
+    mail.edit(mvId, timed(d(14), "10:30", "11:30")); await sync(a);
+    check("… but where two fit at once, that is no overlap", (await calendarFlags(a.tenant.id)).find((f) => f.eventId === mvId)?.overlaps === false);
+    await db.update(tenants).set({ settings: sql`${tenants.settings} - 'bookingsAtOnce'` }).where(eq(tenants.id, a.tenant.id));
     await db.update(appointments).set({ status: "pending", rescheduleRequestedAt: new Date() }).where(eq(appointments.id, String(mv.appointment_id)));
     await sync(a); mail.edit(mvId, timed(d(20), "09:00", "10:00")); await sync(a);
     const answered = await appt(mv.appointment_id);

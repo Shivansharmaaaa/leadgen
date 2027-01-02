@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/server/auth/owner";
 import { buildPlan, type BriefErrors } from "@/server/audience/plan";
 import { exportAudience, FORMATS, recordAdConsent, SEEDS, type Export, type Format, type Seed } from "@/server/audience/seeds";
+import { importOrders, MAX_BYTES } from "@/server/audience/orders";
 import { getBrief, parseCsv, saveBrief, saveResults } from "@/server/audience/store";
 import { canSuggest, suggestWording, type Ideas } from "@/server/audience/suggest";
 import { getTenant } from "@/server/settings";
@@ -51,6 +52,36 @@ export async function submitResult(_: FormState, form: FormData): Promise<FormSt
 export async function importResults(_: FormState, form: FormData): Promise<FormState> {
   const parsed = parseCsv(String(form.get("csv") ?? "").slice(0, 500_000));
   return keep(await store(() => (parsed.ok ? parsed.rows : parsed.error)), form);
+}
+
+export type OrdersState = (NonNullable<FormState> & { problems?: string[] }) | undefined;
+
+export async function submitOrders(_: OrdersState, form: FormData): Promise<OrdersState> {
+  const t = await tenantOrThrow();
+  const file = form.get("file"), pasted = String(form.get("orders") ?? "");
+  const again = { values: { orders: pasted } };
+  if (file instanceof File && file.size > MAX_BYTES) return { error: "That file is over 5 MB. Export a shorter period and add the files one by one.", ...again };
+  const text = file instanceof File && file.size ? await file.text() : pasted;
+  if (!text.trim()) return { error: "Choose a file or paste your orders." };
+  try {
+    const r = await importOrders(t.id, t.country, text);
+    if (!r.ok) return { error: r.error, ...again };
+    revalidatePath("/audience");
+    const { added, known, people, leftOut, problems } = r.value!;
+    const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+    return {
+      problems,
+      saved: [
+        added || known ? `Added ${many(added, "order")}.${known ? ` ${many(known, "order was", "orders were")} already here and up to date.` : ""} ${many(people, "customer")} in all.` : "No orders were added.",
+        leftOut && `${many(leftOut, "person", "people")} opted out or asked to be erased, so their orders were left out.`,
+        problems.length && `${many(problems.length, "line")} couldn't be read:`,
+      ].filter(Boolean).join(" "),
+    };
+  } catch (err) {
+    // The code only: a database error can carry the customers' details.
+    console.error("order import failed", (err as { code?: string }).code ?? (err as Error).name);
+    return { error: "The import didn't finish. It is safe to run it again.", ...again };
+  }
 }
 
 export async function submitConsent(_: FormState, form: FormData): Promise<FormState> {

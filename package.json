@@ -47,6 +47,7 @@
     "results:test": "tsx --env-file=.env scripts/results-test.ts",
     "turn-taking:test": "tsx scripts/turn-taking-test.ts",
     "phone": "tsx --env-file=.env scripts/phone-server.ts",
+    "booking:test": "tsx --env-file=.env scripts/booking-test.ts",
     "call-leads:test": "tsx --env-file=.env scripts/call-leads-test.ts",
     "phone:test": "tsx --env-file=.env scripts/phone-test.ts",
     "browser": "tsx --env-file=.env scripts/browser.ts",

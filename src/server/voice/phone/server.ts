@@ -4,6 +4,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { db, tenants } from "@/server/db";
 import { PhoneCall } from "./call";
 import { enginesUp } from "./engines";
+import { wakeVoiceModel } from "@/server/voice/warm";
 import { streamTokenValid, TOKEN_TTL_MS } from "./link";
 
 /** Twilio's messages are well under 1 KB. */
@@ -95,6 +96,8 @@ export function createPhoneServer(): Server {
 async function begin(
   ws: WebSocket, claim: { callSid: string; tenantId: string; from: string }, streamSid: string,
 ): Promise<PhoneCall> {
+  // Not waited for: the greeting plays meanwhile, and a call goes ahead without it.
+  void wakeVoiceModel().catch((err) => console.error("[phone] the voice model did not wake:", err));
   const [tenant, engines] = await Promise.all([
     db.query.tenants.findFirst({ where: eq(tenants.id, claim.tenantId) }), enginesUp(),
   ]);

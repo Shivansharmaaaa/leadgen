@@ -4,11 +4,12 @@ import { buildPlan, campaignBrief, money, STOP_MULTIPLE, testName, testTitle, ty
 import { KINDS } from "@/server/audience/playbook";
 import { FORMATS, recommendedAdConsent, SEEDS } from "@/server/audience/seeds";
 import { getOwnJobs, MIN_GROUP, SITUATIONS, type OwnJobs } from "@/server/audience/own";
+import { MAX_BYTES, ORDERS_HEADER } from "@/server/audience/orders";
 import { readyToBuy, SIGNS, type Ready } from "@/server/audience/ready";
 import { CSV_HEADER, getAdvice, getBrief, loadResults } from "@/server/audience/store";
 import { canSuggest } from "@/server/audience/suggest";
 import { getTenant } from "@/server/settings";
-import { BriefForm, CopyBrief, ListForms, ResultForms, Suggestions } from "./forms";
+import { BriefForm, CopyBrief, ListForms, OrdersForm, ResultForms, Suggestions } from "./forms";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,13 @@ export default async function AudiencePage() {
       </p>
 
       <ReadyNow people={ready.people} total={ready.total} timeZone={tenant.timezone} />
+      {brief?.kind !== "local_service" && (
+        <details style={{ ...card, marginTop: -18, marginBottom: 28 }}>
+          <summary style={{ cursor: "pointer" }}>Sell online? Add your shop's orders</summary>
+          <p style={small}>They show who is due to order again, who bought once and who has gone quiet. Adding the same file twice changes nothing. A marketing tick in the file isn't recorded as agreement to messages.</p>
+          <OrdersForm header={ORDERS_HEADER} maxBytes={MAX_BYTES} />
+        </details>
+      )}
 
       {brief && plan && advice
         ? <Planned brief={brief} plan={plan} advice={advice} currency={currency} own={own} stale={stale} older={other + current.length - results.length} />
@@ -220,7 +228,7 @@ function ReadyNow({ people, total, timeZone }: { people: Ready[]; total: number;
   const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone });
   return (
     <Section title="Ready to buy now" hint={`People who already came to you, strongest sign first. ${total > people.length ? `The top ${people.length} of ${total}. ` : ""}Nobody is contacted from this page.`}>
-      {people.length === 0 && <Card>Nobody stands out right now. This fills up as enquiries, visits and finished jobs are recorded in Leadgen.</Card>}
+      {people.length === 0 && <Card>Nobody stands out right now. This fills up as enquiries, visits, finished jobs and shop orders are recorded in Leadgen.</Card>}
       <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
         {people.map((p) => (
           <li key={p.contactId}>

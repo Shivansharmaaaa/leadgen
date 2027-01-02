@@ -15,7 +15,11 @@ import { emailAdapter, emailConfigured } from "@/server/channels/email";
  */
 
 const EVENT = "demo_request";
-export const TRADES = ["Heating and cooling (HVAC)", "Plumbing", "Electrical", "Other"] as const;
+export const TRADES = [
+  "Heating and cooling (HVAC)", "Plumbing", "Electrical", "Other home services",
+  "Salon, spa or fitness", "Dental or medical", "Vet or pet care", "Garage or car services",
+  "Legal, money or immigration", "Teaching or childcare", "Restaurant, events or hotel", "Property", "Shop or online shop", "Other",
+] as const;
 
 /** The underscore keeps it out of reach of the public chat API, which only accepts [a-z0-9-] slugs. */
 const operatorSlug = () => process.env.OPERATOR_TENANT_SLUG ?? "_leadgen";
@@ -32,7 +36,7 @@ const EMAIL = "Enter an email address we can reply to, like name@example.com.";
 export const demoRequestSchema = z.object({
   name: required(100, "Enter your name."),
   business: required(120, "Enter your business name."),
-  trade: z.enum(TRADES, { errorMap: () => ({ message: "Choose your trade." }) }),
+  trade: z.enum(TRADES, { errorMap: () => ({ message: "Choose your kind of business." }) }),
   city: required(100, "Enter the city or town you work in."),
   email: required(254, EMAIL).pipe(z.string().email(EMAIL)),
   phone: line(40).refine((s) => !s || (s.match(/\d/g) ?? []).length >= 7, "That phone number looks too short. Check it, or leave it blank.").default(""),

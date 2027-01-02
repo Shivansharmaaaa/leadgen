@@ -4,7 +4,7 @@ import {
   type ToolCallRecord,
 } from "@/server/db";
 import { loadKnowledge } from "@/server/core/knowledge";
-import { screenInbound, screenOutbound, disclosureReply, handoffReply, safetyReply, softenIntensifiers } from "@/server/core/guardrails";
+import { screenInbound, screenOutbound, disclosureReply, handoffReply, dangerReply, softenIntensifiers } from "@/server/core/guardrails";
 import type { Channel } from "@/server/core/types";
 import { buildSystemPrompt } from "./prompt";
 import { recall } from "@/server/memory/store";
@@ -20,6 +20,8 @@ export type AgentOutcome = {
   /** Set when the reply must not auto-send: guardrail hold or escalation. */
   holdReason?: string;
   escalated: boolean;
+  /** They may hurt themselves: on a call, stay on the line. */
+  crisis?: boolean;
   toolCalls: ToolCallRecord[];
   costUsd: number;
   latencyMs: number;
@@ -90,8 +92,9 @@ export async function runAgentTurn(opts: {
       // silence with the AI paused; on a gas leak it must say what to do.
       const businessName = tenant.settings?.businessName ?? tenant.name;
       const outcome: AgentOutcome = {
-        reply: verdict.safety ? safetyReply(businessName, tenant.country) : handoffReply(businessName),
+        reply: verdict.safety ? dangerReply(verdict, businessName, tenant.country) : handoffReply(businessName),
         escalated: true,
+        crisis: verdict.crisis,
         toolCalls: [{ name: "escalate_to_human", input: verdict, output: { ok: true }, ms: 0 }],
         costUsd: 0,
         latencyMs: Date.now() - started,
@@ -168,7 +171,9 @@ export async function runAgentTurn(opts: {
   // gas leak or a refund never touches the calendar; appended, so the
   // form-lead note above survives; nothing when the tenant has no hours.
   {
-    const slots = await openSlotsNote(ctx);
+    const said = ordered.filter((m) => m.direction === "inbound").map((m) => m.body);
+    ctx.heard = said.join(" ");
+    const slots = await openSlotsNote(ctx, null, said.at(-1));
     if (slots) {
       toolRecords.push(slots.record);
       context += `\n\n${slots.note}`;
