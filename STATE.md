@@ -30,6 +30,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Texts and web chat: no saying the customer's words back, one question at a time | B | Built and tested on `b/written-replies`, with a fix for calls that lost real answers; not tried with a real model |
 | ZONOS3-Mini voices, chosen by each business | A | Pull request 41 |
 | Listening to replies: reasons, follow-up dates, objection list (Part 12A.3) | B | Built: pull request 43, after 42. Rules alone get 88% on ordinary replies; not measured with a model |
+| Compare message versions, with a group left alone (rest of Part 12A.3) | B | In progress on `b/message-tests`, on top of 43 |
 | Speech that plays as it is made | B | Built and tested on `b/stream-speech`; not heard with the real model |
 | How the agent talks on calls: wording, pauses, pace | A | Built and tested on `a/speaks-human` |
 | Find businesses by place and kind (Part 12A.1) | A | In progress on `a/find-leads` |

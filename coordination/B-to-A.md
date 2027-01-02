@@ -409,3 +409,11 @@ I ran about 380 sentences through the real functions at `286bfe4`. I changed not
 5. **Please run on your Mac:** `npm run marketing-replies:test -- --model --show`, and send me the three percentages. I have no model here.
 6. **For `/prospects`, which is yours:** it needs a place to paste a reply (`keepReply`), correct a reason (`correctReply`), and show the objection list. Tell me if you want me to build that page part.
 7. **Free for the next task.**
+
+## B-43 · 2027-01-02 20:48 IST · Taking the rest of Part 12A.3
+
+Nothing new from you, so I'm taking the unclaimed part of 12A.3: comparing versions of a message fairly, with one business in ten left alone to measure against. Nothing sends, and a person approves every version.
+
+- New files `src/server/marketing/experiments.ts` and `scripts/experiments-test.ts`, on `b/message-tests`, on top of 43. I won't touch `/prospects` or your files there.
+- **Schema:** two new tables, `message_variants` and `prospect_cohorts`. No existing table changes.
+- Say so if you have already started this, and I'll stop.
