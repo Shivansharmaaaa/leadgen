@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { and, eq, like } from "drizzle-orm";
-import { db, events, knowledgeChunks, knowledgeDocs, knowledgeFacts, tenants, staff } from "@/server/db";
+import { db, events, knowledgeChunks, knowledgeDocs, knowledgeFacts, locations, tenants, staff } from "@/server/db";
 import { resolveFastPath } from "@/server/agent/fast-path";
 import { ScriptedProvider } from "@/server/agent/providers/scripted";
 import { screenOutbound } from "@/server/core/guardrails";
@@ -10,7 +10,7 @@ import { loadPrices, reviewPrices, savePrices, type PriceEdit } from "@/server/f
 import { chatTurn } from "@/server/features/webchat";
 import { hybridSearch } from "@/server/retrieval/retrieve";
 import {
-  addWebhook, disableIntake, removeStaff, removeWebhook, rotateIntakeKey, setSourceSpend, setWebchatOrigins, updateBusiness, upsertStaff,
+  addWebhook, disableIntake, removeStaff, removeWebhook, rotateIntakeKey, setBookingsAtOnce, setNotOffered, setSourceSpend, setWays, setWebchatOrigins, updateBusiness, upsertStaff,
 } from "@/server/settings";
 import { POST as intake } from "@/app/api/leads/route";
 import { testSlug } from "./test-tenant";
@@ -175,6 +175,64 @@ async function prices(base: string) {
     await db.insert(knowledgeFacts).values({ tenantId: id, category: "policy", key: "Later", value: "added in another tab" });
     const moved = await savePrices(id, { ...up, version: up.version });
     check("a save based on text that has changed since is refused", !moved.ok && moved.conflict === true);
+
+    console.log("\nHow long each service takes");
+    const gone = await make("US", [{ name: "Cut", price: "40" }, { name: "Colour", price: "90" }, { name: "Patch test", price: "" }]);
+    /** Postgres keeps keys in its own order. */
+    const sorted = (o: object) => JSON.stringify(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+    const lengths = async () => sorted((await settings(gone)).serviceMinutes ?? {});
+    const mins = (name: string, to: string) => (rows: Rows) => rows.map((r) => (r.name === name ? { ...r, minutes: to } : r));
+    const rename = (from: string, to: string) => (rows: Rows) => rows.map((r) => (r.name === from ? { ...r, name: to } : r));
+    const keeps = async (label: string, change: (rows: Rows) => Rows, want: object) => {
+      const r = await savePrices(gone, await edit(gone, change));
+      check(label, r.ok && (await lengths()) === sorted(want), r.ok ? await lengths() : JSON.stringify(r.errors));
+    };
+    await db.update(tenants).set({ settings: { ...(await settings(gone)), serviceMinutes: { "By hand": 45 }, priceFloor: 5, priceCeiling: 500 } }).where(eq(tenants.id, gone));
+    const shown = await reviewPrices(gone, await edit(gone, mins("Colour", "120 minutes")));
+    check("a check shows old and new", shown.ok && JSON.stringify(shown.changes[0].length) === '{"was":"","now":"120"}' && shown.rows[1].minutes === "120", JSON.stringify(shown));
+    await keeps("set on its own, and one set by hand stays", mins("Colour", "120"), { "By hand": 45, Colour: 120 });
+    check("the price and a range set by hand don't move", (await list(gone)).Colour === "$90" && (await settings(gone)).priceCeiling === 500);
+    await keeps("an unpriced service can have one", mins("Patch test", "15"), { "By hand": 45, Colour: 120, "Patch test": 15 });
+    await keeps("a price change keeps it", price("Colour", "95"), { "By hand": 45, Colour: 120, "Patch test": 15 });
+    await keeps("a rename takes it along, and leaves nothing under the old name", rename("Colour", "Full colour"), { "By hand": 45, "Full colour": 120, "Patch test": 15 });
+    await keeps("a swap of names swaps them", (rows) => rows.map((r) => (r.name === "Cut" ? { ...r, name: "Full colour" } : r.name === "Full colour" ? { ...r, name: "Cut" } : r)), { "By hand": 45, Cut: 120, "Patch test": 15 });
+    await keeps("removing a service drops it", without("Cut"), { "By hand": 45, "Patch test": 15 });
+    await keeps("the name used again starts with none", added("Cut", "40"), { "By hand": 45, "Patch test": 15 });
+    await keeps("blank clears it", mins("Patch test", " "), { "By hand": 45 });
+    for (const [label, to] of [["too short", "5"], ["too long", "500"], ["words", "an hour"]]) {
+      const r = await savePrices(gone, await edit(gone, mins("Cut", to)));
+      check(`${label} is refused beside its own field`, !r.ok && Object.keys(r.errors).join() === `services.${Object.keys(await list(gone)).indexOf("Cut")}.minutes`, JSON.stringify(r));
+    }
+    const two = await Promise.all([savePrices(gone, await edit(gone, mins("Cut", "30"))), setBookingsAtOnce(gone, "4"), updateBusiness(gone, { agentName: "Robin" })]);
+    const after = await settings(gone);
+    check("saved at the same moment as two other settings, all three are kept", two.every((r) => r.ok) && after.serviceMinutes?.Cut === 30 && after.bookingsAtOnce === 4 && after.agentName === "Robin", JSON.stringify(after));
+    const older = await edit(gone, mins("Cut", "60"));
+    await savePrices(gone, await edit(gone, mins("Cut", "45")));
+    const late = await savePrices(gone, older);
+    check("a save over someone else's new length is refused", !late.ok && late.conflict === true);
+
+    console.log("\nWhat the business doesn't do");
+    const not = async () => (await facts(gone)).find((f) => f.category === "services" && f.key === "Not offered")?.value;
+    const open = await edit(gone, price("Cut", "45"));
+    check("saves, tidied", (await setNotOffered(gone, " nails,, waxing \n Nails ")).ok && (await not()) === "nails, waxing", await not());
+    check("without upsetting a price change that is half done", (await savePrices(gone, open)).ok);
+    check("replaces", (await setNotOffered(gone, "nails")).ok && (await not()) === "nails");
+    const clash = await setNotOffered(gone, "cut, nails");
+    check("a service it does is refused, and nothing changes", !clash.ok && clash.error.includes('"cut"') && (await not()) === "nails");
+    const taken = await savePrices(gone, await edit(gone, added("Nails", "20")));
+    check("nor can one of these be added as a service", !taken.ok && Object.keys(taken.errors).some((k) => k.endsWith(".name")));
+    check("blank removes the fact", (await setNotOffered(gone, " , ")).ok && (await not()) === undefined);
+
+    console.log("\nHow many at once, and where");
+    check("blank is unset", (await setBookingsAtOnce(gone, "")).ok && !("bookingsAtOnce" in (await settings(gone))));
+    check("0, 201 and words are refused", !(await setBookingsAtOnce(gone, "0")).ok && !(await setBookingsAtOnce(gone, "201")).ok && !(await setBookingsAtOnce(gone, "lots")).ok);
+    const areas = async () => (await db.query.locations.findFirst({ where: eq(locations.tenantId, gone) }))!.serviceArea.join();
+    check("nothing ticked is refused", !(await setWays(gone, [], "Austin")).ok && !(await setWays(gone, ["elsewhere"], "Austin")).ok);
+    const bare = await setWays(gone, ["travel"], " ");
+    check("going to customers needs an area", !bare.ok && bare.field === "serviceArea" && (await areas()) === "Austin");
+    check("they come to us: no area needed, and the old one is kept but not told", (await setWays(gone, ["visit"], "")).ok && (await areas()) === "Austin" && !(await loadKnowledge(gone)).factsBlock.includes("Austin"));
+    check("and a booking is an appointment", (await settings(gone)).bookingNoun === "appointment");
+    check("going out again, with a new area", (await setWays(gone, ["travel", "visit"], "Austin, Leander")).ok && (await areas()) === "Austin,Leander" && (await loadKnowledge(gone)).ways?.join() === "travel,visit");
 
     console.log("\nPrices: one business can't touch another");
     const foreign = await savePrices(id, { ...(await edit(other, price("Diagnostic visit", "1"))) });

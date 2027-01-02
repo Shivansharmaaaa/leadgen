@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { pastMidnight } from "@/server/core/ways";
 import type { SetupErrors } from "@/server/features/onboarding";
 import type { DemoInput, listDemos } from "@/server/features/demo-kit";
 import { suggestFromText } from "../setup/actions";
@@ -153,6 +154,7 @@ export function Demos({ app, demos, maxTurns, countries, trades }: {
                   {h && <>
                     <input {...field(`hours.${d}`)} type="time" aria-label={`${DAYS[d]} opens`} style={{ ...input, width: 125 }} value={h.open} onChange={(e) => change({ open: e.target.value })} />
                     <input type="time" aria-label={`${DAYS[d]} closes`} aria-invalid={Boolean(errors[`hours.${d}`])} aria-describedby={errors[`hours.${d}`] ? `hours.${d}-error` : undefined} style={{ ...input, width: 125 }} value={h.close} onChange={(e) => change({ close: e.target.value })} />
+                    {pastMidnight(h) && <span style={{ color: "var(--warn)", fontSize: 14 }}>the next day</span>}
                   </>}
                 </div>
                 {problem(`hours.${d}`)}

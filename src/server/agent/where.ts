@@ -1,3 +1,5 @@
+import { readWays, staysPut } from "@/server/core/ways";
+
 /**
  * "Where are you based?", "what's your address?", "do you cover Quincy?",
  * answered from the business's stored location and service area.
@@ -67,14 +69,19 @@ export function whereAnswer(text: string, places: Place[], facts: { category: st
   const q = text.trim().replace(/[’‘]/g, "'").replace(/\s+/g, " ").replace(LEAD_IN, "").replace(TAIL, "");
 
   const areaFact = facts.find((f) => f.category === "area" && f.key === "Service area")?.value;
-  const stored = places.flatMap((p) => p.serviceArea);
+  const ways = readWays(facts), stays = staysPut(ways);
+  const stored = stays ? [] : places.flatMap((p) => p.serviceArea);
   // "Austin, TX" typed into a comma-separated list is stored as two entries.
-  const areas = [...new Set(stored.length ? stored : areaFact?.split(",") ?? [])].map((a) => a.trim()).filter((a) => a && !REGIONS[a]);
+  const areas = [...new Set(stored.length || stays ? stored : areaFact?.split(",") ?? [])].map((a) => a.trim()).filter((a) => a && !REGIONS[a]);
   const regionOf = (p: Place) => REGIONS[p.region ?? ""] ?? p.region;
   const towns = [...new Set(places.map((p) => [p.city, regionOf(p)].filter(Boolean).join(", ")).filter(Boolean))];
 
   const covers = areas.length ? `cover ${list(areas.length > 7 ? [...areas.slice(0, 6), `${areas.length - 6} other places`] : areas)}` : "";
-  const where = towns.length && covers ? `We're based in ${list(towns)}, and we ${covers}.`
+  const how = !ways.includes("visit") ? "we work online or by phone, so nobody needs to travel"
+    : ways.includes("online") ? "you can come to us, or we can do it online or by phone" : "customers come to us";
+  const where = stays ? (towns.length ? `We're based in ${list(towns)}, and ${how}.`
+      : `${how[0].toUpperCase()}${how.slice(1)}.${ways.includes("visit") ? " I don't have our address here, so the team will confirm it with you." : ""}`)
+    : towns.length && covers ? `We're based in ${list(towns)}, and we ${covers}.`
     : towns.length ? `We're based in ${list(towns)}. I don't have a list of the areas we cover, so the team will confirm that with you.`
     : covers ? `We ${covers}. I don't have an office address here, but the team will confirm it if you need it.`
     : "I don't have our location here, so the team will confirm that with you.";
@@ -104,6 +111,11 @@ export function whereAnswer(text: string, places: Place[], facts: { category: st
   const hit = listed(asked);
   if (hit) return `Yes, we cover ${hit}.`;
   if (home(asked)) return where;
+  if (stays) {
+    // "Do you cover Fords?" may not be about a place, so only asking us to travel is answered here.
+    const there = /\b(?:come|go|travel|get) (?:out )?to\b/i.test(q) && (isName(asked) && !NOT_A_PLACE.test(asked) || /^(?:my|our) (?:house|home|place|flat|apartment)$/i.test(asked));
+    return there ? `We don't travel to customers. ${where}` : null;
+  }
   const name = asked.replace(/^the /i, "").replace(/ area$/i, "");
   if (!isName(name) || NOT_A_PLACE.test(name)) return null;
   // "Do you service Trane?" is in the facts, and "within 20 miles of Salem" needs reading: both are for the model.

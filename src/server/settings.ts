@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
-import { db, staff, tenants, type TenantSettings } from "@/server/db";
+import { and, eq, sql } from "drizzle-orm";
+import { db, knowledgeFacts, locations, staff, tenants, type TenantSettings } from "@/server/db";
 import { normalizePhone } from "@/server/core/phone";
+import { WAYS_FACT, WAY_KEYS, readAtOnce, readList, readNotDone, readWays, staysPut, waysValue, type Way } from "@/server/core/ways";
 import { assertPublicHttps, WEBHOOK_EVENTS } from "@/server/features/webhooks";
 
 /**
@@ -173,4 +174,81 @@ export async function rotateCalendarToken(tenantId: string): Promise<Result<stri
   const token = randomBytes(32).toString("base64url");
   await patchSettings(tenantId, { calendarToken: token });
   return { ok: true, value: token };
+}
+
+/* ── How the business works ─────────────────────────────────────────────── */
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** The same lock as patchSettings and savePrices, so saves of what the agent knows go one after another. */
+const withTenant = <T>(tenantId: string, work: (tx: Tx) => Promise<T>) => db.transaction(async (tx) => {
+  await tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId)).for("no key update");
+  return work(tx);
+});
+
+async function putFact(tx: Tx, tenantId: string, category: string, key: string, value: string) {
+  if (!value) {
+    await tx.delete(knowledgeFacts).where(and(eq(knowledgeFacts.tenantId, tenantId), eq(knowledgeFacts.category, category), eq(knowledgeFacts.key, key)));
+    return;
+  }
+  await tx.insert(knowledgeFacts).values({ tenantId, category, key, value })
+    .onConflictDoUpdate({ target: [knowledgeFacts.tenantId, knowledgeFacts.category, knowledgeFacts.key], set: { value } });
+}
+
+/** What the /settings forms start from. */
+export async function loadWorking(tenantId: string): Promise<{ notOffered: string; ways: Way[]; serviceArea: string }> {
+  const [facts, location] = await Promise.all([
+    db.query.knowledgeFacts.findMany({ where: eq(knowledgeFacts.tenantId, tenantId) }),
+    db.query.locations.findFirst({ where: eq(locations.tenantId, tenantId) }),
+  ]);
+  return {
+    notOffered: facts.find((f) => f.category === "services" && f.key === "Not offered")?.value ?? "",
+    ways: readWays(facts), serviceArea: location?.serviceArea.join(", ") ?? "",
+  };
+}
+
+/** What the business doesn't do. Blank removes the fact. */
+export async function setNotOffered(tenantId: string, raw: string): Promise<Result<string>> {
+  return withTenant(tenantId, async (tx) => {
+    const facts = await tx.query.knowledgeFacts.findMany({ where: eq(knowledgeFacts.tenantId, tenantId) });
+    const offered = facts.flatMap((f) => (f.category === "pricing" ? [f.key] : f.category === "services" && f.key === "Offered" ? f.value.split(",") : []));
+    const list = readNotDone(raw, offered);
+    if ("error" in list) return { ok: false, error: list.error };
+    const value = list.items.join(", ");
+    await putFact(tx, tenantId, "services", "Not offered", value);
+    return { ok: true, value };
+  });
+}
+
+/** How many customers can be booked at the same time. Blank goes back to one. */
+export async function setBookingsAtOnce(tenantId: string, raw: string): Promise<Result> {
+  const n = readAtOnce(raw);
+  if ("error" in n) return { ok: false, error: n.error };
+  return patchSettings(tenantId, { bookingsAtOnce: n.value });
+}
+
+/** Where the work happens, and the areas covered by a business that goes to its customers. */
+export async function setWays(tenantId: string, ways: string[], rawArea: string): Promise<Result & { field?: "ways" | "serviceArea" }> {
+  const known = WAY_KEYS.filter((w) => ways.includes(w));
+  if (!known.length) return { ok: false, field: "ways", error: "Tick at least one." };
+  const area = readList(rawArea, "Up to 60 areas, separated by commas.");
+  if (known.includes("travel")) {
+    if ("error" in area) return { ok: false, field: "serviceArea", error: area.error };
+    if (!area.items.length) return { ok: false, field: "serviceArea", error: "Add at least one town or area." };
+  }
+  return withTenant(tenantId, async (tx) => {
+    if (known.includes("travel") && "items" in area) {
+      const location = await tx.query.locations.findFirst({ where: eq(locations.tenantId, tenantId) });
+      if (!location) return { ok: false, field: "serviceArea", error: "This business has no location saved yet, so there is nowhere to keep its areas." };
+      await tx.update(locations).set({ serviceArea: area.items }).where(eq(locations.id, location.id));
+    }
+    // Areas saved earlier are left alone: the agent doesn't read them unless the business travels.
+    await putFact(tx, tenantId, WAYS_FACT.category, WAYS_FACT.key, waysValue(known));
+    // The word /setup gives a booking. One chosen by hand ("viewing") stays.
+    if (staysPut(known)) {
+      await tx.update(tenants).set({ settings: sql`jsonb_set(${tenants.settings}, '{bookingNoun}', '"appointment"')` })
+        .where(and(eq(tenants.id, tenantId), sql`${tenants.settings}->>'bookingNoun' = 'visit'`));
+    }
+    return { ok: true };
+  });
 }

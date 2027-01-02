@@ -1,8 +1,17 @@
 import { asc, eq } from "drizzle-orm";
 import {
   db, leads, contacts, conversations, messages, appointments,
-  leadFeatures, tenants, locations,
+  leadFeatures, tenants, locations, type BusinessHours,
 } from "@/server/db";
+
+/** By the whole hour, on the UTC clock that hourOfDay uses, so rows already stored still compare. */
+export function outsideHours(hours: BusinessHours[], day: number, hour: number): boolean {
+  const at = (t: string) => Number(t.slice(0, 2));
+  return !hours.some((h) => (h.close > h.open
+    ? h.day === day && hour >= at(h.open) && hour < at(h.close)
+    // Past midnight: the evening it opens, and the early hours of the next day.
+    : (h.day === day && hour >= at(h.open)) || ((h.day + 1) % 7 === day && hour < at(h.close))));
+}
 
 /**
  * Turn a lead into a de-identified feature vector.
@@ -48,10 +57,7 @@ export async function extractFeaturesForLead(leadId: string): Promise<void> {
 
   const location = await db.query.locations.findFirst({ where: eq(locations.tenantId, tenant.id) });
   const businessHours = location?.hours ?? [];
-  const todaysWindow = businessHours.find((h) => h.day === dayOfWeek);
-  const afterHours = !todaysWindow
-    || hourOfDay < Number(todaysWindow.open.slice(0, 2))
-    || hourOfDay >= Number(todaysWindow.close.slice(0, 2));
+  const afterHours = outsideHours(businessHours, dayOfWeek, hourOfDay);
 
   const priorAppointments = await db.query.appointments.findMany({
     where: eq(appointments.contactId, lead.contactId),

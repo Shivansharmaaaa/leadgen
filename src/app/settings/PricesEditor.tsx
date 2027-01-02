@@ -45,8 +45,8 @@ export function PricesEditor({ initial }: { initial: PriceList }) {
   const go = (to: typeof step) => { moved.current = true; setErrors({}); setConflict(false); setStep(to); };
 
   const row = (r: PriceRow): Row => ({ ...r, key: nextKey.current++ });
-  const blank = () => row({ original: null, name: "", price: "" });
-  const edit = (): PriceEdit => ({ version: list.version, rows: rows.map(({ original, name, price }) => ({ original, name, price })), keep, confirmed });
+  const blank = () => row({ original: null, name: "", price: "", minutes: "" });
+  const edit = (): PriceEdit => ({ version: list.version, rows: rows.map(({ original, name, price, minutes }) => ({ original, name, price, minutes })), keep, confirmed });
 
   const run = (work: () => Promise<void>) => start(async () => {
     setErrors({});
@@ -69,9 +69,9 @@ export function PricesEditor({ initial }: { initial: PriceList }) {
 
   const check = () => run(async () => {
     // An empty new row is not a service; an emptied old one is left in, to be questioned.
-    const filled = rows.filter((r) => r.original !== null || r.name.trim() || r.price.trim());
+    const filled = rows.filter((r) => r.original !== null || r.name.trim() || r.price.trim() || r.minutes?.trim());
     setRows(filled.length ? filled : [blank()]);
-    const r = await checkPriceEdit({ ...edit(), rows: filled.map(({ original, name, price }) => ({ original, name, price })), keep: [], confirmed: false });
+    const r = await checkPriceEdit({ ...edit(), rows: filled.map(({ original, name, price, minutes }) => ({ original, name, price, minutes })), keep: [], confirmed: false });
     if (!r.ok) { showFailure(r); return; }
     setRows(r.rows.map(row));
     setReview(r);
@@ -115,7 +115,7 @@ export function PricesEditor({ initial }: { initial: PriceList }) {
         )}
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {list.services.map((s) => (
-            <li key={s.name} style={line}>{s.name}: {s.price ? <strong>{s.price}</strong> : <span style={muted}>{NO_PRICE}</span>}</li>
+            <li key={s.name} style={line}>{s.name}: {s.price ? <strong>{s.price}</strong> : <span style={muted}>{NO_PRICE}</span>}{s.minutes && <span style={muted}>, {s.minutes} minutes</span>}</li>
           ))}
         </ul>
         <div style={actions}>
@@ -131,18 +131,21 @@ export function PricesEditor({ initial }: { initial: PriceList }) {
       <form id="prices" noValidate onSubmit={(e) => { e.preventDefault(); if (!pending) check(); }}>
         {title("Change services and prices")}
         <p style={{ ...muted, fontSize: 13, margin: "0 0 14px" }}>
-          Add conditions if there are any, like &ldquo;{list.symbol}89, waived if you go ahead with the repair&rdquo;, a range, or &ldquo;from {list.symbol}1,200&rdquo;.
-          Leave the price blank for work you quote on site. Nothing changes until you check and confirm it.
+          Add conditions if there are any, like &ldquo;{list.symbol}89, waived if you go ahead&rdquo;, a range, or &ldquo;from {list.symbol}1,200&rdquo;.
+          Leave the price blank for work you quote each time. How long it takes decides how long each booking is; blank means an hour. Nothing changes until you check and confirm it.
         </p>
         <div style={{ display: "grid", gap: 10 }}>
           {rows.map((r, i) => (
-            <div key={r.key} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, alignItems: "start", paddingBottom: 10, borderBottom: "1px solid var(--border)" }}>
+            <div key={r.key} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12, alignItems: "start", paddingBottom: 10, borderBottom: "1px solid var(--border)" }}>
               <div><label style={label} htmlFor={`services.${i}.name`}>Service {i + 1}</label>
                 <input {...field(`services.${i}.name`)} style={input} value={r.name} disabled={pending} onChange={(e) => change(r.key, { name: e.target.value })} />
                 {problem(`services.${i}.name`)}</div>
               <div><label style={label} htmlFor={`services.${i}.price`}>Price ({list.symbol})</label>
                 <input {...field(`services.${i}.price`)} style={input} value={r.price} disabled={pending} onChange={(e) => change(r.key, { price: e.target.value })} />
-                {problem(`services.${i}.price`)}
+                {problem(`services.${i}.price`)}</div>
+              <div><label style={label} htmlFor={`services.${i}.minutes`}>How long does it take? (minutes)</label>
+                <input {...field(`services.${i}.minutes`)} inputMode="numeric" style={input} value={r.minutes ?? ""} disabled={pending} onChange={(e) => change(r.key, { minutes: e.target.value })} />
+                {problem(`services.${i}.minutes`)}
                 <button type="button" disabled={pending} aria-label={`Remove service ${i + 1}${r.name ? `, ${r.name}` : ""}`}
                   onClick={() => { setErrors({}); setRows(rows.filter((x) => x.key !== r.key)); add.current?.focus(); }}
                   style={{ background: "none", border: 0, color: "var(--muted)", fontSize: 13, padding: "8px 0" }}>Remove</button></div>
@@ -173,6 +176,8 @@ export function PricesEditor({ initial }: { initial: PriceList }) {
               ? <div style={muted}>{c.was ? `Was ${c.was}. ` : ""}The assistant will stop listing it.</div>
               : c.was === c.now ? <div style={muted}>{c.now || NO_PRICE}</div>
               : <div>{c.kind === "changed" && <span style={muted}>{c.was || "no price"} → </span>}<strong>{c.now || NO_PRICE}</strong></div>}
+            {c.length && <div><span style={muted}>Takes {c.kind === "changed" ? `${c.length.was ? `${c.length.was} minutes` : "no set time"} → ` : ""}</span>
+              <strong>{c.length.now ? `${c.length.now} minutes` : "no set time, so an hour"}</strong></div>}
           </li>
         ))}
       </ul>

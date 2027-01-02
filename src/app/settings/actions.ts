@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/server/auth/owner";
 import {
-  addWebhook, disableIntake, getTenant, removeStaff, removeWebhook, rotateCalendarToken, rotateIntakeKey, setSourceSpend, setWebchatOrigins,
+  addWebhook, disableIntake, getTenant, removeStaff, removeWebhook, rotateCalendarToken, rotateIntakeKey, setBookingsAtOnce, setNotOffered, setSourceSpend, setWays, setWebchatOrigins,
   updateBusiness, upsertStaff,
 } from "@/server/settings";
 import { loadPrices, reviewPrices, savePrices, type PriceEdit, type PriceFailure, type PriceList } from "@/server/features/prices";
@@ -31,6 +31,24 @@ export async function saveBusiness(_: ActionState, form: FormData): Promise<Acti
     asrContext: String(form.get("asrContext") ?? ""),
   });
   return r.ok ? done("Saved.") : { error: r.error };
+}
+
+export async function saveNotOffered(text: string): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const r = await setNotOffered(t.id, String(text));
+  return r.ok ? done(r.value ? "Saved." : "Saved. Nothing is listed.") : { error: r.error };
+}
+
+export async function saveAtOnce(text: string): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const r = await setBookingsAtOnce(t.id, String(text));
+  return r.ok ? done("Saved.") : { error: r.error };
+}
+
+export async function saveWays(ways: string[], area: string): Promise<ActionState & { field?: string }> {
+  const t = await tenantOrThrow();
+  const r = await setWays(t.id, Array.isArray(ways) ? ways : [], String(area));
+  return r.ok ? { ...done("Saved.") } : { error: r.error, field: r.field };
 }
 
 export async function saveStaff(_: ActionState, form: FormData): Promise<ActionState> {

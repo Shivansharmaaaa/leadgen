@@ -166,7 +166,10 @@ async function logAlert(tenantId: string, conversationId: string, contactId: str
 export function isOpen(at: Date, hours: BusinessHours[], tz: string): boolean {
   const weekday = Number(formatInTimeZone(at, tz, "i")) % 7;
   const hhmm = formatInTimeZone(at, tz, "HH:mm");
-  return hours.some((h) => h.day === weekday && h.open <= hhmm && hhmm < h.close);
+  return hours.some((h) => (h.close > h.open
+    ? h.day === weekday && h.open <= hhmm && hhmm < h.close
+    // Past midnight: the evening it opens, and the early hours of the next day.
+    : (h.day === weekday && h.open <= hhmm) || ((h.day + 1) % 7 === weekday && hhmm < h.close)));
 }
 
 export function nextOpening(after: Date, hours: BusinessHours[], tz: string): Date | null {
