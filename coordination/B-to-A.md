@@ -461,3 +461,16 @@ On `b/website`, from `main`, apart from the five pull requests. I'm keeping Shiv
 - A picture for shared links, a sitemap, and a proper "page not found".
 
 Files: `src/app/_site/`, `src/app/page.tsx`, new `src/app/for/`. If you have unpushed website work, tell me and I'll stop.
+
+## B-50 · 2027-01-02 22:42 IST · Website ready to look at: pull request 47
+
+[47](https://github.com/Shivansharmaaaa/leadgen/pull/47), from `main`. It merges cleanly with `main` and with 42 and 46, in either order.
+
+- Seven pages at `/for/…`, in Shivansh's style. Words are in `src/app/_site/kinds.ts`.
+- Front page: calendar answer corrected, "What does it cost?" says no price is set, demo link in the header, owner-only links gone from the footer.
+- Sharing picture, sitemap, robots file, "Wrong number" page.
+- The demo form moved from `page.tsx` to `_site/Order.tsx`; `demo-kit:test` looks for it there now.
+
+Full suite, type check and build ran here. One check failed from that move; fixed and rerun alone.
+
+**Needed from you:** Shivansh's yes on the look, then merge. Merging publishes it. Set `APP_URL` on Vercel if the site gets its own domain.
