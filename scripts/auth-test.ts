@@ -87,7 +87,7 @@ async function main() {
     bad.status === 303 && Boolean(bad.headers.get("location")?.includes("error=wrong-password")) && !bad.headers.get("set-cookie"));
   check("and costs about a second", Date.now() - t0 >= 900, `${Date.now() - t0}ms`);
   const evil = await login(form("hunter22", "//evil.com/phish"));
-  check("a crafted next= cannot send them off-site", evil.headers.get("location") === "http://app.local/dashboard", evil.headers.get("location") ?? "");
+  check("a crafted next= cannot send them off-site", evil.headers.get("location") === "http://app.local/admin", evil.headers.get("location") ?? "");
 
   console.log(failures ? `\n✗ ${failures} check(s) failed` : "\n✓ all checks passed");
   process.exit(failures ? 1 : 0);

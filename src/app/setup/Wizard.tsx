@@ -15,8 +15,8 @@ const input: React.CSSProperties = {
 };
 const label: React.CSSProperties = { fontSize: 13, color: "var(--muted)", display: "block", marginBottom: 4 };
 const button: React.CSSProperties = {
-  padding: "10px 16px", fontSize: 14, fontWeight: 600, borderRadius: 8, border: 0,
-  background: "var(--accent)", color: "#0b0d10", cursor: "pointer",
+  minHeight: 44, padding: "10px 16px", fontSize: 14, fontWeight: 600, borderRadius: 8, border: 0,
+  background: "var(--accent)", color: "#fff", cursor: "pointer",
 };
 const quiet: React.CSSProperties = { ...button, background: "transparent", color: "var(--muted)", border: "1px solid var(--border)" };
 const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14 };
