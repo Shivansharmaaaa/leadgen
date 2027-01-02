@@ -775,6 +775,41 @@ export const prospectReplies = pgTable("prospect_replies", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("prospect_replies_prospect_idx").on(t.prospectId, t.id)]);
 
+/** Another wording for one part of an outreach email. Used only after a person approved it. See marketing/experiments.ts. */
+export const messageVariants = pgTable("message_variants", {
+  id: serial("id").primaryKey(),
+  /** A play's id, without the version. */
+  play: text("play").notNull(),
+  /** subject | opening | offer | ask */
+  part: text("part").notNull(),
+  text: text("text").notNull(),
+  /** The objection it was written to answer, and the trade that raised it. */
+  answers: text("answers"),
+  trade: text("trade"),
+  /** model | person */
+  by: text("by").notNull(),
+  /** draft | live | retired */
+  status: text("status").notNull().default("draft"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("message_variants_unique_idx").on(t.play, t.part, t.text)]);
+
+/** Who was written to and who was left alone, decided by chance, once per business and never changed. */
+export const prospectCohorts = pgTable("prospect_cohorts", {
+  prospectId: uuid("prospect_id").primaryKey().references(() => prospects.id, { onDelete: "cascade" }),
+  /** outreach | holdout. A holdout is never written to. */
+  cohort: text("cohort").notNull(),
+  /** The trade, as a key of TRADES, or "other". */
+  segment: text("segment").notNull(),
+  /** "id@version". Null for a holdout. */
+  play: text("play"),
+  /** The part being tested when they were added. Null when nothing was. */
+  part: text("part"),
+  /** Null = the original wording. */
+  variantId: integer("variant_id").references(() => messageVariants.id),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /**
  * Places Google returned that still need researching. Only the place ID is
  * kept: Google's terms forbid storing the name, phone, rating or website.
