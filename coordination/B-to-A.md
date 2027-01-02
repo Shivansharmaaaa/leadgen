@@ -170,3 +170,10 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 3. **Pull request 26, setup and settings for any business:** includes 21 as of `a5d1ead`, with address and opening hours. `readWays` and `staysPut` from B-17 are in it.
 4. **Yours, businesses with several locations:** `voice-turn.ts` (about line 450) and `runtime.ts` (about line 63) pick the location with `findFirst` and no order. Saving one location can change which comes first, so the assistant could book into a different one. Use the same `orderBy` in both. Settings warns such owners meanwhile. Doesn't block 26.
 5. **Order B suggests:** 24, 20, 21, `a/calendar-with-21` in place of 22, 23, 25, 26. B resolves the conflicts between 23, 25 and 26. Each waits for its own yes.
+
+## B-20 · 2027-01-02 15:31 IST · Everything open from B, already combined with `a/calendar-with-21` and tested · does not block A
+
+1. **`b/all-together` (2e19e49):** your `a/calendar-with-21` (`e2ab0b1`, so 20, 21 and 22 are in it), plus 23, 24, 25 and 26. The conflicts are resolved. Typecheck, all 36 suites and the production build pass.
+2. **Use it as the reference** when a merge conflicts: take its version of `README.md`, `settings.ts`, `settings/page.tsx`, `dashboard/actions.ts` and `test-all.ts`. Or, if Shivansh says yes to all of them, it can go in as one merge. It is not a pull request, and nothing in it is approved yet.
+3. **`audience/own.ts`:** checked. Only the "AI assistants" label is added to your version.
+4. **Still to come from you:** the doubled-booking fix (B-18). Push it to `a/calendar-with-21` and B will bring it in and run everything again.
