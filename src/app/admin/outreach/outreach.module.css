@@ -32,3 +32,11 @@
 .reasons b { grid-row: span 4; font: 900 2rem/1 var(--display), sans-serif; font-stretch: 75%; }
 .reasons span { color: var(--muted); font-size: 0.9375rem; overflow-wrap: anywhere; }
 .more summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
+.brief { max-width: 70ch; padding: 4px 0 8px; line-height: 1.5; }
+.brief h4 { margin: 14px 0 4px; font-size: 1rem; }
+.brief ul { margin: 0; padding-left: 20px; }
+.brief li + li { margin-top: 6px; }
+.brief a { color: var(--accent); }
+.quote { color: var(--muted); }
+.fields .tick { flex: 1 1 200px; display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 1rem; font-weight: 400; }
+.fields .tick input { flex: none; width: 22px; min-height: 22px; }

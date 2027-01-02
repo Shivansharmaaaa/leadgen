@@ -3,14 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/server/auth/owner";
 import { addVariant, approve, PARTS, retire, type Part } from "@/server/marketing/experiments";
-import { correctReply, keepAnswer, keepReply } from "@/server/marketing/objections";
+import { LOST_REASONS } from "@/server/marketing/learn";
+import { correctReply, keepAnswer, keepReply, stateOf } from "@/server/marketing/objections";
 import { REASONS, type Reason } from "@/server/marketing/replies";
+import { recordOutcome } from "@/server/marketing/store";
 
 export type Said = { error?: string; saved?: string } | undefined;
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 /** -1 is nobody's: an id that isn't a whole number the database can hold finds nothing. */
 const idOf = (form: FormData) => { const n = Number(text(form, "id")); return Number.isInteger(n) && n > 0 && n < 2 ** 31 ? n : -1; };
+const SOURCE = "owner via outreach";
 const isReason = (r: string): r is Reason => Object.hasOwn(REASONS, r);
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -43,7 +46,20 @@ export async function saveAnswer(_: Said, form: FormData): Promise<Said> {
   await requireOwner();
   const answer = text(form, "answer");
   if (!answer) return { error: "Paste what you wrote back." };
-  return (await keepAnswer(idOf(form), answer)) ? done("Saved.") : { error: "That reply isn't here any more." };
+  const prospect = await keepAnswer(idOf(form), answer);
+  if (!prospect) return { error: "That reply isn't here any more." };
+  if (!form.get("demo")) return done("Saved.");
+  return (await recordOutcome(prospect, "demo", null, SOURCE)) ? done("Saved, with the demo.") : done("Saved. The demo was on record already.");
+}
+
+/** How the demo went. Only for one that has a demo on record, so an old page can't change a business that has moved on. */
+export async function endDemo(_: Said, form: FormData): Promise<Said> {
+  await requireOwner();
+  const id = text(form, "id"), went = text(form, "went");
+  if (went !== "won" && !Object.hasOwn(LOST_REASONS, went)) return { error: "Choose how it went." };
+  if (!UUID.test(id) || (await stateOf(id)).status !== "demo") return { error: "There is no open demo for that business any more." };
+  await recordOutcome(id, went === "won" ? "won" : "lost", went === "won" ? null : went, SOURCE);
+  return done("Saved.");
 }
 
 export async function addWording(_: Said, form: FormData): Promise<Said> {

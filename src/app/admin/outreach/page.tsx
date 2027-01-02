@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { AdminNav } from "@/app/admin/AdminNav";
 import a from "@/app/admin/admin.module.css";
 import { pageOperator } from "@/server/auth/owner";
+import type { Brief } from "@/server/marketing/brief";
 import { loadDesk, type Mail } from "@/server/marketing/desk";
 import { PARTS, WINDOW_DAYS, type Part } from "@/server/marketing/experiments";
+import { LOST_REASONS } from "@/server/marketing/learn";
 import { PLAYS } from "@/server/marketing/plays";
 import { REASONS, type Reason } from "@/server/marketing/replies";
-import { addWording, decideWording, pasteReply, saveAnswer, sortReply } from "./actions";
+import { addWording, decideWording, endDemo, pasteReply, saveAnswer, sortReply } from "./actions";
 import { Form } from "./Form";
 import s from "./outreach.module.css";
 
@@ -55,12 +57,36 @@ export default async function OutreachPage() {
       </Section>
 
       <Section id="answer" title={`Waiting for your answer (${d.toAnswer.length})`} hint="Answer from your own mailbox, then paste what you wrote. Answers that lead to a demo are shown again under the reasons below.">
-        <Mails mails={d.toAnswer} none="Nobody is waiting.">{(m) => (
+        <Mails mails={d.toAnswer} none="Nobody is waiting.">{(m) => <>
+          <BriefNotes brief={d.briefs.get(m.prospectId)!} />
           <Form action={saveAnswer} label={`Your answer to ${m.name}`}>
             <input type="hidden" name="id" value={m.id} />
-            <div className={s.fields}><label className={s.wide}>What you wrote back<textarea name="answer" required maxLength={4000} /></label><button>Mark as answered</button></div>
+            <div className={s.fields}><label className={s.wide}>What you wrote back<textarea name="answer" required maxLength={4000} /></label><label className={s.tick}><input type="checkbox" name="demo" /> They agreed to a demo</label><button>Mark as answered</button></div>
           </Form>
-        )}</Mails>
+        </>}</Mails>
+      </Section>
+
+      <Section id="demos" title={`Demos (${d.demos.length})`} hint="Read the brief before you start. Afterwards, say how it went: a no after a demo teaches the most.">
+        {d.demos.length === 0 ? <p className={s.empty}>None agreed yet.</p> : (
+          <ul className={s.list}>
+            {d.demos.map((b) => (
+              <li key={b.id}>
+                <h3>{b.name}</h3>
+                <p className={s.small}>{b.about}{b.phone && ` · ${b.phone}`}</p>
+                <BriefNotes brief={b} />
+                <Form action={endDemo} label={`How the demo with ${b.name} went`}>
+                  <input type="hidden" name="id" value={b.id} />
+                  <div className={s.fields}>
+                    <label>How it went
+                      <select name="went" required defaultValue=""><option value="" disabled>Choose</option><option value="won">They became a customer</option>
+                        <optgroup label="They said no">{Object.entries(LOST_REASONS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</optgroup></select></label>
+                    <button>Save</button>
+                  </div>
+                </Form>
+              </li>
+            ))}
+          </ul>
+        )}
       </Section>
 
       <Section id="due" title={`Time to write again (${d.due.length})`} hint="They named a day, and it has come. Write once.">
@@ -143,6 +169,27 @@ function Mails({ mails, none, children }: { mails: Mail[]; none: string; childre
         </li>
       ))}
     </ul>
+  );
+}
+
+/** To read before a call. Closed, so the list stays short. */
+function BriefNotes({ brief: b }: { brief: Brief }) {
+  return (
+    <details className={s.more}>
+      <summary>Read the brief</summary>
+      <div className={s.brief}>
+        {b.said.length > 0 && <><h4>What they wrote</h4>{b.said.map((t, i) => <p key={i} className={s.said}>{t}</p>)}</>}
+        {b.known.length > 0 && <><h4>What we know</h4><ul>{b.known.map((k) => <li key={k.text}>{k.text}{k.url && <> <a href={k.url} target="_blank" rel="noopener noreferrer nofollow">see it</a></>}</li>)}</ul></>}
+        <h4>Ask</h4><ul>{b.ask.map((q) => <li key={q}>{q}</li>)}</ul>
+        <h4>Be ready for</h4>
+        <ul>{b.likely.map((l) => (
+          <li key={l.label}><strong>{l.label}.</strong> {l.answer}{" "}
+            <span className={s.quote}>{l.theirs ? "They said this themselves." : l.count > 0 ? `Heard from ${businesses(l.count)} like theirs.` : "Not heard from businesses like theirs yet."}</span>
+            {l.worked.map((w) => <span key={w} className={s.quote}> You once answered: &ldquo;{w}&rdquo; and got a demo.</span>)}</li>
+        ))}</ul>
+        <h4>Careful</h4><ul>{b.careful.map((c) => <li key={c}>{c}</li>)}</ul>
+      </div>
+    </details>
   );
 }
 

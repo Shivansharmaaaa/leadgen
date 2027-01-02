@@ -57,6 +57,23 @@ async function main() {
     await run(act.pasteReply, { business: other, text: "Stop emailing me" });
     check("the same phone said stop under another name: not suggested", !mine((await loadDesk()).toAnswer).some((m) => m.prospectId === twin));
 
+    console.log("\nDemos");
+    const shown = await add(), before = await add(), said = (await import("@/server/marketing/objections")).keepReply;
+    await said({ prospectId: before, text: "Our customers want to talk to a real person" });
+    await run(act.pasteReply, { business: shown, text: "We already use Smith.ai for that, but yes, show me" });
+    await run(act.sortReply, { id: `${(await db.query.prospectReplies.findFirst({ where: eq(prospectReplies.prospectId, shown) }))!.id}`, reason: "interested" });
+    const wait = (await loadDesk()).toAnswer.find((m) => m.prospectId === shown);
+    check("the brief is there before answering", Boolean(wait) && (await loadDesk()).briefs.get(shown)?.said.length === 1);
+    await run(act.saveAnswer, { id: `${wait?.id}`, answer: "Tuesday at ten.", demo: "on" });
+    const b = (await loadDesk()).demos.find((x) => x.id === shown);
+    check("agreed: in the demo list, no longer waiting", Boolean(b) && !(await loadDesk()).toAnswer.some((m) => m.prospectId === shown));
+    check("the brief knows what the trade says, and how often", (b?.likely.find((l) => l.label === "Doesn't want AI")?.count ?? 0) >= 1 && b!.likely.length >= 3, JSON.stringify(b?.likely));
+    check("always careful about price, and about being new", b!.careful.some((c) => /price/.test(c)) && b!.careful.some((c) => /new/.test(c)) && b!.ask.length >= 3);
+    check("how it went: made-up answer refused, and only for an open demo", /Choose how/.test(await run(act.endDemo, { id: shown, went: "toString" })) && /no open demo/.test(await run(act.endDemo, { id: before, went: "won" })) && /no open demo/.test(await run(act.endDemo, { id: "x", went: "won" })));
+    await run(act.endDemo, { id: shown, went: "price" });
+    const log = await db.query.prospectOutcomes.findMany({ where: eq(prospectOutcomes.prospectId, shown) });
+    check("a no after the demo is kept with its reason, once", log.filter((e) => e.kind === "lost" && e.reason === "price").length === 1 && /no open demo/.test(await run(act.endDemo, { id: shown, went: "price" })) && !(await loadDesk()).demos.some((x) => x.id === shown));
+
     console.log("\nWordings");
     check("a bad one: says what is wrong", /price/.test(await run(act.addWording, { approach: "private_demo", part: "subject", text: "Only $5" })) && /which part/.test(await run(act.addWording, { approach: "private_demo", part: "constructor", text: "Hello" })));
     const words = `Who answers at {business}? ${run6}`;
@@ -70,7 +87,7 @@ async function main() {
 
     console.log("\nSigned out");
     process.env.ADMIN_PASSWORD = "test-only";
-    const refused = await Promise.all([act.pasteReply, act.sortReply, act.saveAnswer, act.addWording, act.decideWording].map((fn) => fn(undefined, form({ id: "1" })).then(() => false, (e: Error) => e.message === "sign in required")));
+    const refused = await Promise.all([act.pasteReply, act.sortReply, act.saveAnswer, act.endDemo, act.addWording, act.decideWording].map((fn) => fn(undefined, form({ id: "1" })).then(() => false, (e: Error) => e.message === "sign in required")));
     check("every button refuses", refused.every(Boolean));
   } finally {
     await db.delete(messageVariants).where(inArray(messageVariants.text, [`Who answers at {business}? ${run6}`]));

@@ -41,7 +41,7 @@ export async function keepReply(r: {
   return saved;
 }
 
-async function stateOf(id: string): Promise<State> {
+export async function stateOf(id: string): Promise<State> {
   return foldOutcomes(await db.query.prospectOutcomes.findMany({ where: eq(prospectOutcomes.prospectId, id), orderBy: asc(prospectOutcomes.id) }));
 }
 
@@ -72,11 +72,12 @@ export async function correctReply(id: number, reason: Reason, followUpAt?: Date
   return true;
 }
 
-/** What a person wrote back. */
-export async function keepAnswer(id: number, answer: string): Promise<boolean> {
+/** What a person wrote back. Returns whose reply it was, or null. */
+export async function keepAnswer(id: number, answer: string): Promise<string | null> {
   const text = answer.trim().slice(0, 4000);
-  if (!text) return false;
-  return (await db.update(prospectReplies).set({ answer: text }).where(eq(prospectReplies.id, id)).returning()).length > 0;
+  if (!text) return null;
+  const [saved] = await db.update(prospectReplies).set({ answer: text }).where(eq(prospectReplies.id, id)).returning();
+  return saved?.prospectId ?? null;
 }
 
 /** Whose day to be written to again has come, oldest first. Never someone who has since said stop, said yes, or written something nobody has read yet. */
