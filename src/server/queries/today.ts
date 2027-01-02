@@ -15,7 +15,7 @@ export async function todaysBookings(tenantId: string, timezone: string, now = n
   return db.select({
     id: appointments.id, startsAt: appointments.startsAt, service: appointments.service, status: appointments.status,
     customerConfirmedAt: appointments.customerConfirmedAt, rescheduleRequestedAt: appointments.rescheduleRequestedAt,
-    name: contacts.displayName, phone: contacts.primaryPhone,
+    notes: appointments.notes, name: contacts.displayName, phone: contacts.primaryPhone,
   }).from(appointments)
     .innerJoin(contacts, and(eq(contacts.id, appointments.contactId), eq(contacts.tenantId, tenantId)))
     .where(and(eq(appointments.tenantId, tenantId), ne(appointments.status, "cancelled"),

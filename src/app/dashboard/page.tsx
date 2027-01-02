@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { getDashboard } from "@/server/queries/dashboard";
 import { SOURCE_LABEL } from "@/server/queries/source-roi";
+import { forInNotes, whoIsComing } from "@/server/features/booked-for";
 import { paymentProblem } from "@/server/features/billing";
 import { stripeConfig } from "@/server/integrations/stripe";
 import { formatAmount } from "@/server/features/quotes";
@@ -68,7 +69,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             rows={data.today.map((a) => [
               local(a.startsAt, { hour: "numeric", minute: "2-digit" }),
               a.service,
-              a.name ?? a.phone ?? "(unknown)",
+              whoIsComing(a.notes, a.name ?? a.phone ?? "(unknown)"),
               a.status === "completed" ? "Done" : a.status === "no_show" ? "No-show"
                 : a.status === "pending" ? (a.rescheduleRequestedAt ? "Asked for a new time" : "Not confirmed yet")
                 : a.customerConfirmedAt ? "Confirmed by the customer" : "Booked",
@@ -98,7 +99,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                  hint="Marking one done wins the lead and asks the customer for a review three hours later. No-shows are counted.">
           <Table
             head={["When", "Booking", ""]}
-            rows={data.jobsToClose.map((a) => [
+            rows={data.jobsToClose.map((a) => ({ ...a, service: [a.service, forInNotes(a.notes)].filter(Boolean).join(", ") })).map((a) => [
               local(a.startsAt, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
               a.service,
               <form key="f" action={closeJob} className={rowButtons}>

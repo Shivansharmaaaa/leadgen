@@ -255,12 +255,13 @@ async function main() {
 
     /* ── */ console.log("\nBookings reach Google once");
     const one = await a.book(d(10), "09:00");
+    await db.update(appointments).set({ notes: "For Leo." }).where(eq(appointments.id, String(one.appointment_id)));
     const due = await row(a);
     check("a booking makes the sync due at once", due.nextSyncAt.getTime() <= Date.now());
     await syncCalendar(a.tenant.id);
     const e1 = ours(mail, one.appointment_id)!;
     check("it is in the calendar at the right time, with who and how to reach them", startOf(mail, one.appointment_id) === at(d(10), "09:00").getTime() &&
-      new Date(e1.end.dateTime!).getTime() === at(d(10), "10:00").getTime() && e1.summary === "Repair — Dana Example" && e1.description!.includes("+16175550701"), e1);
+      new Date(e1.end.dateTime!).getTime() === at(d(10), "10:00").getTime() && e1.summary === "Repair — Leo (Dana Example)" && e1.description!.includes("+16175550701"), e1);
     const quiet = await asked(() => sync(a));
     check("with nothing new, a sync only reads", quiet.every((r) => r.method === "GET") && quiet.length === 1, quiet.map((r) => r.method + r.path));
     check("our own event doesn't count as the owner being busy", !(await row(a)).busy.some(([s]) => s === at(d(10), "09:00").getTime()));

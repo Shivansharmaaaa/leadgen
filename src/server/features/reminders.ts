@@ -1,3 +1,4 @@
+import { bookedFor, toThem } from "./booked-for";
 import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { db, appointments, contacts, conversations, events, jobs, locations, messages, tenants } from "@/server/db";
@@ -102,6 +103,7 @@ export async function sendAppointmentReminder(payload: Record<string, unknown>):
     when: appt.startsAt,
     tz,
     customerConfirmed: Boolean(appt.customerConfirmedAt),
+    person: await bookedFor(appt),
   });
 
   const conversationId = await threadFor(appt.tenantId, contact.id, channel, address);
@@ -129,21 +131,25 @@ export async function sendAppointmentReminder(payload: Record<string, unknown>):
 
 export function reminderText(kind: ReminderKind, a: {
   business: string; firstName: string | null; service: string; when: Date; tz: string; customerConfirmed: boolean;
+  /** Somebody else the booking is for: "Leo", "daughter". */
+  person?: string | null;
 }): string {
   const hi = a.firstName ? `Hi ${a.firstName}, ` : "Hi, ";
   const day = formatInTimeZone(a.when, a.tz, "EEE d MMM");
   const time = formatInTimeZone(a.when, a.tz, "h:mm a");
   // "Furnace tune-up" reads as "your furnace tune-up"; "AC repair" keeps its capitals.
   const service = a.service.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase());
+  // With two children booked, "your check-up" doesn't say which.
+  const who = a.person ? toThem(a.person) : null, theirs = who ? ` for ${who}` : "";
   switch (kind) {
     case "confirmation":
-      return `${a.business}: you're booked for ${service} on ${day} at ${time}. ` +
+      return `${a.business}: ${who ? `${who} is` : "you're"} booked for ${service} on ${day} at ${time}. ` +
         `We'll text a reminder the day before. Reply R to reschedule, STOP to opt out.`;
     case "day_before":
-      return `${hi}a reminder from ${a.business}: your ${service} is tomorrow, ${day}, at ${time}. ` +
+      return `${hi}a reminder from ${a.business}: your ${service}${theirs} is tomorrow, ${day}, at ${time}. ` +
         (a.customerConfirmed ? "Reply R to reschedule, STOP to opt out." : "Reply C to confirm or R to reschedule. STOP to opt out.");
     case "same_day":
-      return `${hi}${a.business} here — we'll see you today at ${time} for your ${service}. ` +
+      return `${hi}${a.business} here — we'll see you today at ${time} for your ${service}${theirs}. ` +
         `Reply R if you need to reschedule, STOP to opt out.`;
   }
 }

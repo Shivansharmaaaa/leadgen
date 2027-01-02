@@ -1,3 +1,4 @@
+import { whoIsComing } from "@/server/features/booked-for";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { addDays } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
@@ -363,7 +364,7 @@ async function push(
     const contact = await db.query.contacts.findFirst({ where: eq(contacts.id, a.contactId) });
     result = await google((t) => insertEvent(t, eventId, {
       ...timesOf(a),
-      summary: `${a.service} — ${contact?.displayName ?? contact?.primaryPhone ?? "Customer"}`,
+      summary: `${a.service} — ${whoIsComing(a.notes, contact?.displayName ?? contact?.primaryPhone ?? "Customer")}`,
       description: [
         contact?.primaryPhone ? `Phone: ${contact.primaryPhone}` : null, a.notes ? `Notes: ${a.notes}` : null,
         "Booked by your assistant. Move or delete it here and the booking follows; you'll be reminded to tell the customer.",

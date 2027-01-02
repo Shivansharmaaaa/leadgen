@@ -4,7 +4,9 @@ import { appointments, calendarConnections, contacts, conversations, db, events,
 import { busiest, executeTool, type AgentContext } from "@/server/agent/tools";
 import { openSlotsNote, partOfDay } from "@/server/agent/scheduling";
 import { peopleFor } from "@/server/core/for-whom";
+import { bookedFor, whoIsComing } from "@/server/features/booked-for";
 import { calendarFeed } from "@/server/features/calendar-feed";
+import { reminderText } from "@/server/features/reminders";
 import { agreedSlot, pickedSlot } from "@/server/agent/voice-turn";
 import { wantedService } from "@/server/core/services";
 import { testSlug } from "./test-tenant";
@@ -167,6 +169,13 @@ async function main() {
     check("the agent is told both are done", /Everyone they asked for is booked: Leo and Mia/.test(await note(clinic)));
     const feed = (await calendarFeed(clinic.tenant.id)).replace(/\r\n /g, "");
     check("the calendar names both", feed.includes("For Leo. Sore tooth") && feed.includes("For Mia."), feed);
+    check("in the title, with who to ring", feed.includes("SUMMARY:Check-up — Leo (Sam Lee)") && feed.includes("SUMMARY:Check-up — Mia (Sam Lee)"), feed);
+    check("a text to the parent says which child", (await Promise.all(two.map(bookedFor))).join() === "Leo,Mia");
+    const text = (kind: "confirmation" | "day_before" | "same_day", person: string | null) => reminderText(kind, { business: "B", firstName: "Sam", service: "Check-up", when: two[0].startsAt, tz: TZ, customerConfirmed: false, person });
+    check("in all three reminders", text("confirmation", "Leo").startsWith("B: Leo is booked for check-up on ") && text("day_before", "Leo").includes("your check-up for Leo is tomorrow") && text("same_day", "daughter").includes("for your check-up for your daughter. "), text("same_day", "daughter"));
+    check("the customer's own reads as before", text("confirmation", null).startsWith("B: you're booked for check-up") && text("day_before", null).includes("your check-up is tomorrow"));
+    check("no name given: whose daughter", whoIsComing("For their older daughter. Shy", "Sam Lee") === "Sam Lee's older daughter");
+    check("other notes aren't taken for a name", ["For Friday. Ring first", "For Sale sign is outside.", "for Leo.", "Ring first. For Leo.", "", null].every((n) => whoIsComing(n, "Sam Lee") === "Sam Lee"));
     const sent = (await db.select().from(jobs).where(eq(jobs.tenantId, clinic.tenant.id))).filter((j) => j.type === "webhook_delivery").map((j) => (j.payload.event as { data: { booked_for: string; notes: string } }).data);
     check("the webhook says who each is for", sent.map((d) => `${d.booked_for}|${d.notes}`).sort().join() === "Leo|For Leo. Sore tooth,Mia|For Mia.", JSON.stringify(sent));
     check("the record of each booking names them too", (await db.select().from(events).where(eq(events.conversationId, clinic.conversationId))).filter((e) => e.type === "appointment_booked").map((e) => e.payload.for).sort().join() === "Leo,Mia");
