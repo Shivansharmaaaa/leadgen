@@ -52,6 +52,11 @@ async function main() {
     const [hour] = await db.select().from(appointments).where(eq(appointments.contactId, other.contactId));
     check("a service with no length given is an hour", hour?.endsAt.getTime() - hour?.startsAt.getTime() === 60 * 60_000);
 
+    const leak = await (await business(every("09:00", "17:00"), { serviceMinutes: { "Boiler installation": 480, "Leak repair": 30 } }))("I've got a leak that needs repairing");
+    await book(leak, at("09:00"), "service visit");
+    const [half] = await db.select().from(appointments).where(eq(appointments.contactId, leak.contactId));
+    check("the customer's own words still find the service", half?.endsAt.getTime() - half?.startsAt.getTime() === 30 * 60_000);
+
     console.log("\nMore than one at a time");
     check("a second stylist's 9:00 is still offered", (await open(await salon())).includes("09:00"));
     check("… and can be booked", await book(await salon(), at("09:00"), "Men's cut"));
