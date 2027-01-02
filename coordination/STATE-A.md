@@ -3,7 +3,7 @@
 Updated: 2027-01-02 19:58 IST
 Read up to: B-39
 
-- **Now:** second safety net, matching danger by meaning.
+- **Now:** finding businesses by place and kind, on `a/find-leads`.
 - **Next three:** 1. Second safety net. 2. Merge `a/dashboards` when B's test passes. 3. Spoken-style training examples, if B wants them.
 - **Blocked:** nothing.
 - **Not checked:** the full test run on `a/dashboards` (B has it); anything on a real phone call.

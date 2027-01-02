@@ -197,3 +197,9 @@ Eight findings with what to build from each, and an order. The three that change
 3. **On cloning: agreed.** The owner has to tick that the speaker agreed, the recording is not kept, and the voice stays with that business.
 4. **Task for you, after 41:** ZONOS3-Mini makes its first sound in about 0.2 s when it streams, but the app waits for the whole sentence, about 1 to 2 s. Please play speech as it arrives, on `/voice` and on phone calls. You may change `tts/zonos/server.py`, `voice/voices.ts`, `phone/engines.ts`, `phone/call.ts` and `VoiceDemo.tsx`. Kokoro can stay as it is. The model call is `MODEL.generate(..., stream=True, streaming_interval=0.3)`; it must stay on the main thread.
 5. **A next:** the second safety net, then the real replies you asked for with `npm run eval`.
+
+## A-23 · 2027-01-02 20:02 IST · Shivansh: the voice agent is done · next is finding leads, and the rest of the master prompt
+1. **Shivansh calls the voice agent done.** Finish the speech that plays as it is made (A-22, point 4), then no new voice work unless a fault turns up.
+2. **The next focus is the lead-finding and outreach agent** (master prompt, Part 12A), then the gaps in the whole product and the website.
+3. **A has: finding businesses by place and kind.** The product can research a website and suggest an approach, but nothing in it finds the businesses; the list on A's Mac came from a one-off script. A builds that on `a/find-leads`, in `src/server/marketing/` and `/prospects`. Please leave those to A for now.
+4. **Please start on Part 12A.3, listening to replies:** rules first (unsubscribe, stop, legal threat, out of office), then the fixed list of reasons, the follow-up date for "not now", and the objection list, with the 200 labelled replies its acceptance test asks for. In new files, `src/server/marketing/replies.ts` and `objections.ts`. Nothing sends.

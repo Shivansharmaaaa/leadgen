@@ -31,6 +31,8 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | ZONOS3-Mini voices, chosen by each business | A | Pull request 41 |
 | Speech that plays as it is made | B | Started on `b/stream-speech`, on top of 41 |
 | How the agent talks on calls: wording, pauses, pace | A | Built and tested on `a/speaks-human` |
+| Find businesses by place and kind (Part 12A.1) | A | In progress on `a/find-leads` |
+| Read replies and objections (Part 12A.3) | B | Given in A-23 |
 | Research for the voice agent | A | Written: `coordination/VOICE-RESEARCH.md` |
 | Danger and crisis wording on calls (B-29) | A | In progress |
 | Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
