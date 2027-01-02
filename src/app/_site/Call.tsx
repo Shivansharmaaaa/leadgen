@@ -1,6 +1,7 @@
 "use client";
 
 import { signs } from "./fonts";
+import { Lines } from "./Lines";
 import { Phone } from "./Phone";
 import { usePicked } from "./Picked";
 import { TRADES } from "./trades";
@@ -9,7 +10,6 @@ import f from "./front.module.css";
 /** The picked business's whole call. Leadgen's lines are the street's towers laid on their side. */
 export function Call() {
   const { trade, rings, pick } = usePicked();
-  const opening = `Hi, thanks for calling Example ${trade.sign}. You’re through to an AI assistant. What can I help you with?`;
   return (
     <>
       <div className={f.desk}>
@@ -23,11 +23,7 @@ export function Call() {
         <p role="status" className={f.unseen}>{rings > 0 ? `Showing a call to Example ${trade.sign}.` : ""}</p>
         <p>We wrote these examples. The businesses and callers aren’t real. Real calls vary, and there’s a short pause before each reply.</p>
       </div>
-      <ol key={trade.id} className={f.talk}>
-        {[opening, ...trade.call].map((said, i) => (
-          <li key={i} className={i % 2 ? undefined : `${f.slab} ${f[trade.id]}`}><b>{i % 2 ? "Caller" : "Leadgen"}</b><span>{said}</span></li>
-        ))}
-      </ol>
+      <Lines key={trade.id} id={trade.id} sign={trade.sign} call={trade.call} />
     </>
   );
 }

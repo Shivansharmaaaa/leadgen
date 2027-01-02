@@ -272,7 +272,7 @@ async function main() {
     const questions = (await openDemo(token))!.questions;
     check("3-4 suggested questions from their services", questions.length >= 3 && questions.length <= 4 && questions[0] === "How much is Drain cleaning?", questions.join(" | "));
     check("even with one service and no hours", (await openDemo(bare.token))!.questions.length >= 3);
-    check("ends at the demo request form", html.includes('href="/#demo"') && readFileSync("src/app/page.tsx", "utf8").includes('id="demo"'));
+    check("ends at the demo request form", html.includes('href="/#demo"') && readFileSync("src/app/page.tsx", "utf8").includes("<Order") && readFileSync("src/app/_site/Order.tsx", "utf8").includes('id="demo"'));
     check("is kept out of search engines", JSON.stringify(metadata.robots) === '{"index":false,"follow":false}' && metadata.referrer === "no-referrer");
     const miss = async (t: string) => page(t).then(() => "rendered", (e: { digest?: string }) => e.digest ?? String(e));
     const misses = await Promise.all(["A".repeat(43), expired.token, off.token, "x"].map(miss));

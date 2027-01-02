@@ -1,0 +1,34 @@
+/* One shop from the front page's street, seen from across the road. Colours and lettering come from front.module.css. */
+.hero { display: grid; gap: 36px; background: var(--yolk); color: var(--ink); }
+:global(#main) .hero { padding-top: 20px; padding-bottom: 0; }
+.say { align-self: center; }
+.say h1 { font-size: clamp(3.25rem, 7.4vw, 7.5rem); font-stretch: 70%; line-height: 0.88; text-wrap: balance; }
+.say p { max-width: 30em; margin: 24px 0; font-size: 1.1875rem; line-height: 1.45; }
+
+/* The shop front: its sign, with the telephone on the roof. */
+.shop { container-type: inline-size; position: relative; align-self: end; margin-top: 46cqw; background: linear-gradient(90deg, var(--light) 94%, var(--dark) 94%); color: var(--paint); }
+.shop svg { position: absolute; left: 12%; top: auto; bottom: calc(100% - 1.2cqw); width: 66%; }
+.shop p { display: grid; place-items: center; width: 94%; height: 40cqw; font-size: min(26cqw, calc(118cqw / var(--letters))); line-height: 1; text-transform: uppercase; white-space: nowrap; }
+
+.rings { background: var(--paper); color: var(--ink); }
+.rings ul { margin: clamp(24px, 4vw, 48px) 0; padding: 0; list-style: none; border-top: 3px solid; }
+.rings li { padding: 14px 0 16px; border-bottom: 1px solid; font: 800 clamp(1.625rem, 4.4vw, 3.75rem)/1 var(--display); font-stretch: 75%; letter-spacing: -0.01em; }
+.rings li::before { content: "\201C"; }
+.rings li::after { content: "\201D"; }
+.rings p, .yours p { max-width: 40em; font-size: 1.125rem; }
+
+.yours { background: var(--pink); color: var(--ink); }
+.yours ul { margin: clamp(24px, 4vw, 48px) 0; padding: 0; list-style: none; display: grid; gap: 0 clamp(28px, 4vw, 64px); }
+.yours li { padding: 16px 0; border-top: 3px solid; font-size: clamp(1.25rem, 2.2vw, 1.75rem); font-weight: 700; line-height: 1.2; }
+
+.answers { display: grid; gap: 28px clamp(28px, 4vw, 64px); padding-top: 28px; }
+.answers h3 { margin-bottom: 8px; font-size: 1.375rem; line-height: 1.2; }
+.others { margin-top: 32px; }
+.others a { color: inherit; }
+
+@media (min-width: 760px) { .yours ul { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px) {
+  .hero { grid-template-columns: 1.25fr 1fr; column-gap: 5vw; }
+  .say { padding-block: 40px 72px; }
+  .answers { grid-template-columns: repeat(3, 1fr); }
+}

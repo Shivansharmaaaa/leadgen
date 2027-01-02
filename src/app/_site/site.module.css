@@ -30,7 +30,11 @@
 .top, .foot, .site main { max-width: 1080px; margin: 0 auto; padding-inline: 20px; }
 .top { display: flex; align-items: center; justify-content: space-between; padding-block: 14px; }
 .mark { font: 900 1.75rem/1 var(--display, "Avenir Next Condensed"), sans-serif; font-stretch: 120%; text-decoration: none; }
-.signin { font-size: 0.95rem; padding: 10px 0; }
+.top nav { display: flex; align-items: center; gap: 6px 22px; }
+.signin, .ask { padding: 10px 0; font-size: 0.95rem; }
+.ask { font-weight: 800; }
+/* On a small phone there is room for one, and the demo button is just below on the front page. */
+@media (max-width: 420px) { .top .signin { display: none; } }
 
 .site main > section { padding-block: 44px; }
 .site main > section + section { border-top: 1px solid var(--rule); }

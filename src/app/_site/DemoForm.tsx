@@ -15,7 +15,7 @@ const RETURNED: Record<string, string> = {
   failed: "Sorry, we couldn't save your request. Please try again.",
 };
 
-export function DemoForm({ trades, returned }: { trades: readonly string[]; returned?: string }) {
+export function DemoForm({ trades, returned, trade = "" }: { trades: readonly string[]; returned?: string; /** Chosen already, on a page for one kind of business. */ trade?: string }) {
   const [sent, setSent] = useState(returned === "sent");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(returned ? RETURNED[returned] : undefined);
@@ -80,7 +80,7 @@ export function DemoForm({ trades, returned }: { trades: readonly string[]; retu
       {input("business", "Business name", { autoComplete: "organization", maxLength: 120 })}
       <div className={s.field}>
         <label htmlFor="demo-trade">Kind of business</label>
-        <select {...describe("trade")} required defaultValue="">
+        <select {...describe("trade")} required defaultValue={trade}>
           <option value="" disabled>Choose one</option>
           {trades.map((t) => <option key={t}>{t}</option>)}
         </select>
