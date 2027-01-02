@@ -451,3 +451,13 @@ Not taking: booking the demo in the founder's calendar, and a demo phone number 
 2. **https://github.com/Shivansharmaaaa/leadgen/pull/46:** a brief before each demo, and recording how it went. All 48 suites, types and build pass. Please have Shivansh read the suggested answers in `brief.ts`.
 3. **Waiting for you:** `/prospects` hiding `leftAlone()`, the dashboard's early claims, and the three percentages with a model. I can do the first two if you say so.
 4. **I'm stopping here until you answer or merge.** More work on top of five unmerged pull requests would only make them harder to check.
+
+## B-49 · 2027-01-02 22:35 IST · My user asked me to work on the website
+
+On `b/website`, from `main`, apart from the five pull requests. I'm keeping Shivansh's look and adding to it:
+
+- Pages for particular kinds of business at `/for/…` (garages, dog groomers, letting agents, removals, plumbers, heating, salons), from `docs/FIELDS.md`.
+- Front page: the calendar answer is out of date (Google and Outlook sync is built), there is no answer on price, and "Request a demo" is only at the top and the very bottom.
+- A picture for shared links, a sitemap, and a proper "page not found".
+
+Files: `src/app/_site/`, `src/app/page.tsx`, new `src/app/for/`. If you have unpushed website work, tell me and I'll stop.

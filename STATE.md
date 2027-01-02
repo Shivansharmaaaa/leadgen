@@ -33,6 +33,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Compare message versions, with a group left alone (rest of Part 12A.3) | B | Built and tested: pull request 44, after 43. Not used by a page yet |
 | Outreach page: replies, wordings to approve, reports | B | Built and tested: pull request 45, after 44. Adding businesses to the comparison waits for `/prospects` |
 | Demo brief, and recording how a demo went (Part 12A.4) | B | Built and tested: pull request 46, after 45 |
+| Website: pages by kind of business, sharing picture, out-of-date answers | B | In progress on `b/website` |
 | Speech that plays as it is made | B | Built and tested on `b/stream-speech`; not heard with the real model |
 | How the agent talks on calls: wording, pauses, pace | A | Built and tested on `a/speaks-human` |
 | Find businesses by place and kind (Part 12A.1) | A | In progress on `a/find-leads` |
