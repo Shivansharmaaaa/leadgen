@@ -12,6 +12,7 @@ import {
 import { openCrisis } from "@/server/core/crisis";
 import { recall } from "@/server/memory/store";
 import { buildSystemPrompt } from "./prompt";
+import { makeSpoken, onlyRealTimes } from "./spoken";
 import { peopleFor } from "@/server/core/for-whom";
 import { mainLocation } from "@/server/core/location";
 import { staysPut } from "@/server/core/ways";
@@ -321,6 +322,7 @@ function choseATime(ordered: { direction: string; body: string }[]): boolean {
 }
 
 /** The caller can't talk now: the only time a callback is offered on a call the agent placed. */
+const WANTS_A_PERSON = /\b(?:call (?:me|us) back|call ?back|ring (?:me|us)|someone|somebody|a person|human|manager|owner|speak (?:to|with)|talk to)\b/i;
 const BUSY = /\b(?:busy|bad time|not (?:a good time|now|right now)|call (?:me )?(?:back|later)|later|driving|at work|in a meeting|can'?t talk)\b/i;
 
 const ASKS_CALLBACK = /\b(?:call|ring|phone) (?:me|us)\b|\bcall ?back\b|\b(?:someone|somebody|colleague|team|manager|technician)\b.*\b(?:call|ring|phone)\b/i;
@@ -479,8 +481,15 @@ export async function* runVoiceTurn(opts: {
     offeredSlot,
     schedulingInPlay,
     choseTime: choseATime(ordered),
-    callbackAllowed: !outboundCall || BUSY.test(latestText),
+    // Nor on their first words, unless they ask for one: "I was thinking about
+    // a heat pump" got "would you like a call back?" instead of a conversation.
+    callbackAllowed: BUSY.test(latestText) || WANTS_A_PERSON.test(latestText) ||
+      (!outboundCall && ordered.filter((m) => m.direction === "inbound").length > 1),
   }).filter((t) => !(opts.speculative && t.name === "book_appointment"));
+
+  // Their last two turns: a fault is often told in pieces.
+  const lately = ordered.filter((m) => m.direction === "inbound").slice(-2).map((m) => m.body).join(" ");
+  const human = makeSpoken(lately, ordered.filter((m) => m.direction === "outbound").slice(-2).map((m) => m.body));
 
   // Gate 1 runs before any generation — an escalation must not wait on tokens.
   if (latestInbound) {
@@ -729,7 +738,7 @@ export async function* runVoiceTurn(opts: {
       "  greeting      -> greet back, ask what you can help with",
       "  thanks        -> accept it, ask if there is anything else",
       "  goodbye       -> say goodbye warmly and stop. Ask nothing.",
-      "  can you hear  -> confirm you can, then ask what they need",
+      "  can you hear  -> say yes, then ask what they need. Never ask if THEY can hear you",
       "  yes/no/okay   -> acknowledge and move the conversation forward",
       "",
       "Never state a price, a time or a policy here — if they ask for one, say",
@@ -739,9 +748,8 @@ export async function* runVoiceTurn(opts: {
       "What they say reaches you through speech recognition, which mishears. Read it in",
       `light of the conversation and ${tenant.settings?.asrContext ? `the fact that ${tenant.settings.asrContext}` : "what this business does"}.`,
       "",
-      "If they repeat themselves, do NOT repeat your previous answer. Vary it, or",
-      "ask something that moves things on — \"can you hear me alright?\", \"what",
-      "can I help you with today?\"",
+      "If they repeat themselves, do NOT repeat your previous answer: move things on.",
+      "Never say their words back to them.",
       spokenPrefix ? `\nYou have just said out loud: "${spokenPrefix}" — continue from there, do not repeat it.` : "",
     ].join("\n");
 
@@ -751,7 +759,10 @@ export async function* runVoiceTurn(opts: {
     let chatIn = 0, chatOut = 0;
     const chatSaid: string[] = [];
     // `true`: a booking made earlier may be mentioned in small talk.
-    const say = (s: string) => unrepeated(screenSentence(s, true, callerSaid), chatSaid);
+    const say = (s: string) => {
+      const ok = screenSentence(s, true, callerSaid), line = ok && human.next(ok);
+      return unrepeated(line, chatSaid);
+    };
 
     try {
       if (chatProvider.stream) {
@@ -792,6 +803,8 @@ export async function* runVoiceTurn(opts: {
       const rest = sentencer.flush();
       const last = rest && say(rest);
       if (last) yield { type: "sentence", text: last, msSinceStart: Date.now() - started };
+      const leftover = chatSaid.length ? null : human.leftover();
+      if (leftover) { chatSaid.push(leftover); yield { type: "sentence", text: leftover, msSinceStart: Date.now() - started }; }
       chatText = chatSaid.join(" ");
     } catch {
       if (opts.signal?.aborted) return;
@@ -944,9 +957,14 @@ export async function* runVoiceTurn(opts: {
   const said: string[] = [];
   // Everything the model wrote, including claims screenSentence kept from the caller.
   const generated: string[] = [];
+  const honestTimes = [callerSaid, context, knowledge.factsBlock, ...ordered.filter((m) => m.direction === "outbound").map((m) => m.body)].join(" ");
   const speak = (sentence: string): string | null => {
     generated.push(sentence);
-    return unrepeated(screenSentence(sentence, madeBooking(), callerSaid), said);
+    const ok = screenSentence(sentence, madeBooking(), callerSaid);
+    const open = [...toolRecords].reverse().find((t) => t.name === "check_availability")?.output as { slots?: Slot[] } | undefined;
+    const real = ok && onlyRealTimes(ok, open?.slots ?? [], honestTimes);
+    if (real && real !== ok && said.includes(real)) return null; // the true offer has been made
+    return unrepeated(real && human.next(real), said);
   };
 
   /** The 3B asks to book and leaves the time out. The caller chose one, so it is filled in, never guessed. */
@@ -1001,6 +1019,7 @@ export async function* runVoiceTurn(opts: {
           const result = await executeTool(ctx, call.name, call.input).catch((e) => ({ ok: false, error: String(e) }));
           const ms = Date.now() - t0;
           toolRecords.push({ name: call.name, input: call.input, output: result, ms });
+          human.resume();
           yield { type: "tool", name: call.name, ok: (result as { ok?: boolean }).ok !== false, ms };
           llmHistory.push({ role: "tool", toolCallId: call.id, name: call.name, content: JSON.stringify(result) });
         }
@@ -1030,16 +1049,16 @@ export async function* runVoiceTurn(opts: {
       const rest = typedToolCall ? null : sentencer.flush();
       const restText = rest && speak(rest);
       if (restText) yield { type: "sentence", text: restText, msSinceStart: Date.now() - started };
-      const spoken = typedToolCall ? "" : turnText;
+      const wrote = typedToolCall ? "" : turnText;
 
       totalIn += final?.usage.inputTokens ?? 0;
       totalOut += final?.usage.outputTokens ?? 0;
-      fullText += spoken;
+      fullText += wrote;
 
       const calls = final?.toolCalls ?? [];
       if (calls.length === 0) break;
 
-      llmHistory.push({ role: "assistant", content: spoken, toolCalls: calls });
+      llmHistory.push({ role: "assistant", content: wrote, toolCalls: calls });
       for (const call of calls) {
         if (await stopped()) return;
         const t0 = Date.now();
@@ -1047,6 +1066,7 @@ export async function* runVoiceTurn(opts: {
         const result = await executeTool(ctx, call.name, call.input).catch((e) => ({ ok: false, error: String(e) }));
         const ms = Date.now() - t0;
         toolRecords.push({ name: call.name, input: call.input, output: result, ms });
+        human.resume();
         yield { type: "tool", name: call.name, ok: (result as { ok?: boolean }).ok !== false, ms };
         llmHistory.push({ role: "tool", toolCallId: call.id, name: call.name, content: JSON.stringify(result) });
 
@@ -1077,6 +1097,8 @@ export async function* runVoiceTurn(opts: {
     return;
   }
 
+  const leftover = said.length ? null : human.leftover();
+  if (leftover) { said.push(leftover); yield { type: "sentence", text: leftover, msSinceStart: Date.now() - started }; }
   fullText = said.join(" ");
 
   /**
@@ -1147,8 +1169,9 @@ export async function* runVoiceTurn(opts: {
     }
 
     const lines = fullText.split(/(?<=[.!?])\s+/).filter(Boolean)
-      .map((s) => screenSentence(s, false, callerSaid)).filter((s): s is string => Boolean(s));
-    if (lines.length === 0) lines.push("Sorry, could you say that again?");
+      .map((s) => screenSentence(s, false, callerSaid))
+      .map((s) => s && human.next(onlyRealTimes(s, [], honestTimes))).filter((s): s is string => Boolean(s));
+    if (lines.length === 0) lines.push(human.leftover() ?? "Sorry, could you say that again?");
     fullText = lines.join(" ");
 
     for (const sentence of lines) {
