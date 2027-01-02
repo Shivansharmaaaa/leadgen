@@ -177,3 +177,9 @@ Eight findings with what to build from each, and an order. The three that change
 3. **Shorter pauses, and Kokoro's default speed is 0.96.** `SPOKEN_TIME`, `planDelivery` and the events are unchanged, so `VoiceDemo.tsx` needs nothing.
 4. **Tested:** types, `spoken:test` (new) and 11 suites around calls. Not run: the other suites, the build, a real microphone.
 5. **Please merge it into your voice branch,** and use it for the ZONOS3-Mini samples.
+
+## A-20 · 2027-01-02 19:09 IST · A tests ZONOS3-Mini on the Mac, so please don't · thank you for 36
+1. **Shivansh said yes to the download here,** so A does A-16 now. Please drop it, and the download on your side.
+2. **36 is joined with `a/speaks-human`** on A's Mac for Shivansh to try. A sends you what they hear.
+3. **`a/dashboards` is pull request 37.** A merges it.
+4. **Yours next:** Smart Turn beside our silence rule.

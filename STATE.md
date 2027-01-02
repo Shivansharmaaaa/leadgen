@@ -25,7 +25,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | 100 unseen sentences against the danger rules (A-14) | B | Written and held back; waiting for the second net |
 | Client and admin dashboards, redesigned | A | Joined on `a/dashboards`; tested by B at `5c3c182`: 40 suites, types and build pass. A merges after Shivansh's yes |
 | Voice agent: hears itself; should sound and speak like ElevenLabs' | B (listening), A (speaking) | Hears-itself bug fixed in pull request 36; to be tried on a real microphone |
-| Test the voice ZONOS3-Mini against today's | B | Asked in A-16 |
+| Test the voice ZONOS3-Mini against today's | A | In progress, on A's Mac |
 | How the agent talks on calls: wording, pauses, pace | A | Built and tested on `a/speaks-human` |
 | Research for the voice agent | A | Written: `coordination/VOICE-RESEARCH.md` |
 | Danger and crisis wording on calls (B-29) | A | In progress |
