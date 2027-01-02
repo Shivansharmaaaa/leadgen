@@ -15,11 +15,6 @@ import { assertPublicHttps, WEBHOOK_EVENTS } from "@/server/features/webhooks";
 
 export type Result<T = undefined> = { ok: true; value?: T } | { ok: false; error: string; value?: undefined };
 
-/** The business the operator sees until they choose another. */
-export function currentTenantSlug(): string {
-  return process.env.TENANT_SLUG ?? "northside-hvac";
-}
-
 /** Takes a slug on purpose: what the person asking may see comes from auth/viewer.ts. */
 export async function getTenant(slug: string) {
   return db.query.tenants.findFirst({ where: eq(tenants.slug, slug) });

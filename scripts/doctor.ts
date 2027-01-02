@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, staff } from "@/server/db";
-import { currentTenantSlug, getTenant } from "@/server/settings";
+import { currentTenantSlug } from "@/server/core/current-tenant";
+import { getTenant } from "@/server/settings";
 import { calendarStatus } from "@/server/integrations/calendar-sync";
 import { stripeConfig } from "@/server/integrations/stripe";
 import { googleConfig } from "@/server/integrations/google";

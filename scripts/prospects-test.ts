@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { asc, eq, inArray, like } from "drizzle-orm";
 import { NextRequest } from "next/server";
@@ -331,6 +332,9 @@ async function main() {
     delete process.env.GOOGLE_PLACES_API_KEY;
 
     console.log("\nThe page");
+    // tsx can't read CSS; Next does.
+    registerHooks({ load: (url, ctx, nextLoad) => url.split("?")[0].endsWith(".css")
+      ? { format: "module", source: "export default new Proxy({}, { get: (_, k) => String(k) })", shortCircuit: true } : nextLoad(url, ctx) });
     const { default: Page } = await import("@/app/prospects/page");
     const render = async (q: Record<string, string>) => renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ city: CITY, ...q }) }));
     // The file marked these as sent, so look at them under "Contacted".

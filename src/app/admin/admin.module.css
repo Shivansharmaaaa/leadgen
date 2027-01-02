@@ -19,15 +19,10 @@
 .bar button { padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
 .bar :focus-visible { outline-color: var(--yolk); }
 
-/* What is wrong, in one block of colour. */
-.alarm, .calm { padding: 22px clamp(16px, 2.4vw, 28px); }
-.overview .alarm, .overview .calm { margin-top: 24px; }
-.alarm { background: var(--yolk); color: var(--ink); }
-.calm { background: var(--green); color: #fff; }
+.calm { padding: 22px clamp(16px, 2.4vw, 28px); background: var(--green); color: #fff; }
 .calm a { color: #fff; }
 .overview .calm h2:last-child { margin: 0; }
-.alarm li { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; padding: 6px 0; border-top: 1px solid var(--ink); }
-.alarm li > span { min-width: 0; overflow-wrap: anywhere; }
+.calm + .table { margin-top: 24px; }
 .overview .down { margin-top: 24px; }
 .down { padding: 18px 20px; background: var(--danger); color: #fff; }
 
@@ -48,13 +43,18 @@
 .table tbody th { max-width: 260px; font-size: 1.0625rem; overflow-wrap: anywhere; }
 .table tbody th small { display: block; font-weight: 400; font-size: 0.875rem; color: var(--muted); }
 .table td small { font-size: 0.875rem; color: var(--muted); }
-.status { display: inline-block; padding: 3px 9px; font-weight: 700; font-size: 0.875rem; white-space: nowrap; }
-.live { background: var(--green); color: #fff; }
-.quiet { background: #e4e0e9; color: var(--ink); }
-.setup { background: var(--pink); color: var(--ink); }
-.table form, .alarm form { display: flex; flex-wrap: wrap; gap: 6px; }
-.table form button, .alarm form button { min-height: 44px; padding: 0 12px; border: 1px solid var(--ink); background: none; color: var(--ink); font-weight: 600; font-size: 0.9375rem; text-transform: capitalize; }
-.table form button:hover, .alarm form button:hover { background: var(--ink); color: #fff; }
+/* The lamp is only ever a second way of saying the word beside it. */
+.status { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; white-space: nowrap; }
+.status i { flex: none; width: 17px; height: 17px; border: 2px solid var(--ink); border-radius: 50%; }
+.status .lit { background: var(--yolk); }
+.status .red { background: var(--red); border-color: var(--red); }
+.table .needs :is(th, td) { border-bottom: 0; }
+.table .why td { padding: 0 0 14px; }
+.overview .why ul { padding-left: 14px; border-left: 4px solid var(--red); }
+.why li { padding: 2px 0; }
+.table form { display: flex; flex-wrap: wrap; gap: 6px; }
+.table form button { min-height: 44px; padding: 0 12px; border: 1px solid var(--blue); background: none; color: var(--blue); font-weight: 600; font-size: 0.9375rem; text-transform: capitalize; }
+.table form .fix, .table form button:hover { background: var(--blue); color: #fff; }
 .pretend { margin-top: 20px; }
 .pretend summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
 
@@ -72,12 +72,15 @@
 .sales a { display: flex; align-items: center; min-height: 44px; font: 800 1.375rem/1.1 var(--display), sans-serif; font-stretch: 75%; color: var(--blue); }
 .sales span { color: var(--muted); }
 
-.health { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); column-gap: 40px; border-top: 3px solid var(--ink); }
-.health li { display: grid; grid-template-columns: 7.5em 1fr; gap: 2px 12px; align-items: baseline; align-content: start; padding: 11px 0; border-bottom: 1px solid var(--border); }
-.health li p { grid-column: 2; font-size: 0.9375rem; color: var(--muted); }
-.yes { font-weight: 700; color: var(--green); }
-.unset { font-weight: 700; color: var(--warn); }
-.no { font-weight: 700; color: var(--danger); }
+/* A panel of keys: lit when on, red when stopped, an outline when never set up. */
+.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 5px; }
+.keys li { display: grid; align-content: start; gap: 2px; min-height: 104px; padding: 14px; }
+.keys strong { font-size: 1.0625rem; line-height: 1.2; }
+.keys b { font-weight: 500; }
+.overview .keys p { margin-top: 6px; font-size: 0.875rem; line-height: 1.35; }
+.on { background: var(--yolk); }
+.bad { background: var(--red); color: #fff; }
+.off { box-shadow: inset 0 0 0 2px #8d8499; }
 
 /* A narrower column for the operator's other pages. */
 .page .narrow { max-width: 900px; }
@@ -91,12 +94,14 @@
   .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .table tr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 12px; padding: 16px 0; border-bottom: 1px solid var(--border); }
   .table :is(th, td) { display: block; padding: 0; border: 0; }
-  .table tbody th { grid-column: 1 / 3; max-width: none; }
+  .table tbody th { grid-column: 1 / -1; max-width: none; }
   .table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.875rem; color: var(--muted); }
-  .table td[data-label="Status"] { justify-self: end; }
+  .table td[data-label="Status"] { grid-column: 1 / -1; }
   .table td[data-label="Status"]::before { content: none; }
   .table .open { grid-column: 1 / -1; }
-  .alarm li { grid-template-columns: 1fr; padding: 10px 0; }
+  .table .needs { border-bottom: 0; padding-bottom: 10px; }
+  .table .why { display: block; padding: 0; }
+  .table .why td { padding-bottom: 16px; }
   .bar nav { order: 3; flex-basis: 100%; gap: 0 16px; }
   .bar form { margin-left: auto; }
 }

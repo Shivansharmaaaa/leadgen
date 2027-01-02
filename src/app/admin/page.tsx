@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 import { operatorPage } from "@/server/auth/owner";
 import { listDemoRequests, type StoredDemoRequest } from "@/server/features/demo-request";
 import { adminOverview, services, type BusinessRow } from "@/server/queries/admin";
@@ -31,7 +32,7 @@ export default async function AdminPage() {
         )}
         <section aria-labelledby="health">
           <h2 id="health">Is it all running?</h2>
-          <ul className={s.health}>
+          <ul className={s.keys}>
             <Health name="Database" ready={Boolean(data)} good="Answering" bad="Not answering" fault />
             {data && <Health name="Background worker" ready={!data[0].overdue} good="Keeping up" bad={`${data[0].overdue} overdue`}
               without="Reminders, alerts and follow-ups aren't going out. Is npm run worker running?" fault />}
@@ -50,36 +51,30 @@ function Overview({ data, requests, now }: { data: Data; requests: StoredDemoReq
   const troubled = real.filter((b) => b.problems.length);
   return (
     <>
-      <section aria-labelledby="attention" className={troubled.length ? s.alarm : s.calm}>
-        <h2 id="attention">{troubled.length ? "Needs you now" : real.length ? "Nothing needs you" : "No businesses yet"}</h2>
-        {!real.length && <p>When the first one is set up, anything wrong with it shows here. <Link href="/setup">Set up a business</Link></p>}
-        {troubled.length > 0 && (
-          <ul>
-            {troubled.map((b) => b.problems.map((p) => (
-              <li key={`${b.slug} ${p.what}`}>
-                <span><strong>{b.name}</strong> {p.what}</span>
-                <Open slug={b.slug} name={b.name} places={[p.open]} />
-              </li>
-            )))}
-          </ul>
+      <section aria-labelledby="board">
+        {troubled.length > 0
+          ? <h2 id="board">{troubled.length} {troubled.length === 1 ? "business needs" : "businesses need"} you</h2>
+          : <div className={s.calm}>
+              <h2 id="board">{real.length ? "Nothing needs you" : "No businesses yet"}</h2>
+              {!real.length && <p>When the first one is set up, it gets a line here. <Link href="/setup">Set up a business</Link></p>}
+            </div>}
+        {real.length > 0 && <Board rows={real} now={now} />}
+        {pretend.length > 0 && (
+          <details className={s.pretend}>
+            <summary>{pretend.length} demo and test {pretend.length === 1 ? "business" : "businesses"}, not counted below</summary>
+            <Board rows={pretend} now={now} />
+          </details>
         )}
       </section>
 
-      <section aria-labelledby="businesses">
-        <h2 id="businesses">Every business</h2>
+      <section aria-labelledby="totals">
+        <h2 id="totals">All together, the last 7 days</h2>
         <dl className={s.totals}>
           {(["calls", "chats", "leads", "bookings"] as const).map((k) => (
             <div key={k}><dt>{k}</dt><dd>{totals[k][0]}<small>{totals[k][1]} in 30 days</small></dd></div>
           ))}
         </dl>
-        <p className={s.note}>Large numbers are the last 7 days, for real businesses only.</p>
-        {real.length ? <Businesses rows={real} now={now} /> : <p className={s.empty}>No real business has been set up yet.</p>}
-        {pretend.length > 0 && (
-          <details className={s.pretend}>
-            <summary>{pretend.length} demo and test {pretend.length === 1 ? "business" : "businesses"}, not counted above</summary>
-            <Businesses rows={pretend} now={now} />
-          </details>
-        )}
+        <p className={s.note}>Real businesses only.</p>
       </section>
 
       <section aria-labelledby="requests">
@@ -112,40 +107,62 @@ function Overview({ data, requests, now }: { data: Data; requests: StoredDemoReq
   );
 }
 
-const STATUS = { Live: s.live, Quiet: s.quiet, "Setting up": s.setup };
-
-/** The roles are spelled out because on a phone the cells are laid out as blocks, which drops a table's own. */
-function Businesses({ rows, now }: { rows: BusinessRow[]; now: Date }) {
+/**
+ * The switchboard: one line for each business, and a lamp that always has its
+ * word beside it. The roles are spelled out because on a phone the cells are
+ * laid out as blocks, which drops a table's own.
+ */
+function Board({ rows, now }: { rows: BusinessRow[]; now: Date }) {
   const pair = ([week, month]: [number, number]) => <>{week}<small> / {month}</small></>;
   return (
     <table role="table" className={s.table}>
       <caption>Counts are the last 7 days / 30 days</caption>
       <thead role="rowgroup"><tr role="row">
-        {["Business", "Status", "Calls", "Chats", "Leads", "Bookings", "Last activity", "Open"].map((h) => <th key={h} role="columnheader" scope="col">{h}</th>)}
+        {["Status", "Business", "Calls", "Chats", "Leads", "Bookings", "Last activity", "Open"].map((h) => <th key={h} role="columnheader" scope="col">{h}</th>)}
       </tr></thead>
       <tbody role="rowgroup">
-        {rows.map((b) => (
-          <tr key={b.slug} role="row">
-            <th role="rowheader" scope="row">{b.name}<small>{[b.pretend, b.kind, b.country].filter(Boolean).join(", ")}</small></th>
-            <td role="cell" data-label="Status"><span className={`${s.status} ${STATUS[b.status]}`}>{b.status}</span></td>
-            <td role="cell" data-label="Calls">{pair(b.calls)}</td>
-            <td role="cell" data-label="Chats">{pair(b.chats)}</td>
-            <td role="cell" data-label="Leads">{pair(b.leads)}</td>
-            <td role="cell" data-label="Bookings">{pair(b.bookings)}</td>
-            <td role="cell" data-label="Last activity">{b.lastActivity ? <Ago at={b.lastActivity} now={now} /> : "None yet"}</td>
-            <td role="cell" className={s.open}><Open slug={b.slug} name={b.name} places={["dashboard", "inbox", "settings"]} /></td>
-          </tr>
-        ))}
+        {rows.map((b) => {
+          // A made-up business has nobody to let down.
+          const problems = b.pretend ? [] : b.problems, needs = problems.length > 0;
+          return (
+            <Fragment key={b.slug}>
+              <tr role="row" className={needs ? s.needs : undefined}>
+                <td role="cell" data-label="Status">
+                  <span className={s.status}><i className={needs ? s.red : b.status === "Live" ? s.lit : s.ring} />{needs ? "Needs you" : b.status}</span>
+                </td>
+                <th role="rowheader" scope="row">{b.name}<small>{[b.pretend, b.kind, b.country].filter(Boolean).join(", ")}</small></th>
+                <td role="cell" data-label="Calls">{pair(b.calls)}</td>
+                <td role="cell" data-label="Chats">{pair(b.chats)}</td>
+                <td role="cell" data-label="Leads">{pair(b.leads)}</td>
+                <td role="cell" data-label="Bookings">{pair(b.bookings)}</td>
+                <td role="cell" data-label="Last activity">{b.lastActivity ? <Ago at={b.lastActivity} now={now} /> : "None yet"}</td>
+                <td role="cell" className={s.open}><Open slug={b.slug} name={b.name} fix={problems.map((p) => p.open)} /></td>
+              </tr>
+              {needs && (
+                <tr role="row" className={s.why}>
+                  <td role="cell" colSpan={8}>
+                    <ul aria-label={`Why ${b.name} needs you`}>
+                      {problems.map((p) => <li key={p.what}>It {p.what}</li>)}
+                    </ul>
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          );
+        })}
       </tbody>
     </table>
   );
 }
 
-function Open({ slug, name, places }: { slug: string; name: string; places: ("dashboard" | "inbox" | "settings")[] }) {
+/** The pages where something needs doing are filled in. */
+function Open({ slug, name, fix }: { slug: string; name: string; fix: string[] }) {
   return (
     <form action={openBusiness}>
       <input type="hidden" name="business" value={slug} />
-      {places.map((p) => <button key={p} name="to" value={p} aria-label={`Open the ${p} of ${name}`}>{p}</button>)}
+      {["dashboard", "inbox", "settings"].map((p) => (
+        <button key={p} name="to" value={p} className={fix.includes(p) ? s.fix : undefined} aria-label={`Open the ${p} of ${name}${fix.includes(p) ? ", something there needs you" : ""}`}>{p}</button>
+      ))}
     </form>
   );
 }
@@ -159,7 +176,7 @@ function Ago({ at, now }: { at: Date; now: Date }) {
   return <time dateTime={at.toISOString()} title={at.toUTCString()}>{text}</time>;
 }
 
-/** Red is for something that has stopped. Something never set up is only noted. */
+/** One key on the panel: lit, failing, or never set up. Red is only for something that has stopped. */
 function Health({ name, ready, good, bad, without, fault }: { name: string; ready: boolean; good: string; bad: string; without?: string; fault?: boolean }) {
-  return <li><span className={ready ? s.yes : fault ? s.no : s.unset}>{ready ? good : bad}</span><strong>{name}</strong>{!ready && without && <p>{without}</p>}</li>;
+  return <li className={ready ? s.on : fault ? s.bad : s.off}><strong>{name}</strong><b>{ready ? good : bad}</b>{!ready && without && <p>{without}</p>}</li>;
 }

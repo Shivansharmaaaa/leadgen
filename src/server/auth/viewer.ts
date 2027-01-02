@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { accountAccess, db, tenants } from "@/server/db";
-import { currentTenantSlug } from "@/server/settings";
+import { currentTenantSlug } from "@/server/core/current-tenant";
 import { ACCOUNT_COOKIE, accountFor, type Role } from "./accounts";
 import { SESSION_COOKIE, verifySession } from "./session";
 
