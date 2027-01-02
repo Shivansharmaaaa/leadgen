@@ -19,6 +19,16 @@ type Msg = { direction: string; body: string };
 /** A described fault is the start of a job. */
 export const FAULT = /\b(not (?:working|cooling|heating)|(?:isn't|is not|won't|will not|doesn't|does not|stopped) (?:working|cooling|heating|running|turning on|turn on|start(?:ing)?|blowing)|broken|leak|smell|noise|no heat|blowing warm)\b/i;
 
+/** The caller says it is urgent, in so many words, or describes something nobody would leave until next week. */
+const URGENT = new RegExp([
+  String.raw`\b(?:emergency|urgent(?:ly)?|asap|as soon as possible|right away|straight away|immediately|in agony|excruciating|arrested|locked out|stranded)\b`,
+  String.raw`\bsevere pain\b`, String.raw`\bknocked[- ]out\b[^.?!]{0,20}\b(?:tooth|teeth)\b|\b(?:tooth|teeth)\b[^.?!]{0,20}\bknocked out\b`, String.raw`\b(?:burst (?:water )?pipes?|pipes? (?:has |have |just )*burst|flooding|flooded|no heat)\b`,
+].join("|"), "i");
+/** Someone at home a fault with the heating, water or power is dangerous for. */
+const VULNERABLE = /\b(?:bab(?:y|ies)|infants?|newborn|toddlers?|kids?|children|elderly|grand(?:ma|pa|mother|father|parents?)|pregnant|sick|disabled|oxygen|freezing|heat ?wave)\b/i;
+const HOME_SYSTEM = /\b(?:heat\w*|cool\w*|a\/?c|air con\w*|furnace|boiler|radiators?|hot water|water|pipes?|leak\w*|power|electric\w*)\b/i;
+export const isUrgent = (heard: string) => URGENT.test(heard) || (FAULT.test(heard) && HOME_SYSTEM.test(heard) && VULNERABLE.test(heard));
+
 const SCHEDULING = /\b(?:book|schedule|appointment|consult(?:ation)?s?|sessions?|meeting|come out|come round|visit|availability|when can|what times?|slots?|today|tomorrow|tonight|this week|next week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|afternoon|asap|as soon as|emergency|urgent)\b/i;
 
 /**

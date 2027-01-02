@@ -207,44 +207,14 @@ const PREFIX_RULES: PrefixRule[] = [
     ],
   },
   {
-    intent: "breakdown",
-    test: /\b(?:not (?:working|cooling|heating|turning on)|stopped working|broken|broke down|won'?t (?:turn on|start|work|cool|heat)|no (?:heat|cooling|air)|blowing (?:warm|cold|hot))\b/i,
+    // Says only "I heard you". Openers for a leak or a noise sent "a technician"
+    // to a wheezing cat and "treated as urgent" a death in the family.
+    intent: "problem",
+    test: /\b(?:not (?:working|cooling|heating|turning on)|stopped working|broken|broke down|won'?t (?:turn on|start|work|cool|heat)|no (?:heat|cooling|air|hot water)|blowing (?:warm|cold|hot)|emergency|urgent|right away|as soon as possible|asap|freezing|flooding|burst|noise|noisy|banging|rattling|grinding|leak|leaking|dripping|smells?|hurts?|pain)\b/i,
     openers: [
-      "Sorry to hear that.",
-      "Okay, sorry you're dealing with that.",
-      "Ah, that's no fun.",
-      "Okay, let's get that sorted.",
-      "Oh no, let's sort that out.",
-    ],
-  },
-  {
-    intent: "emergency",
-    test: /\b(?:emergency|urgent|right away|as soon as possible|asap|freezing|no heat at all|flooding|burst)\b/i,
-    openers: [
-      "Okay, that's one we prioritise.",
-      "Understood, let's treat that as urgent.",
-      "Okay, we'll move quickly on that.",
-      "Got it, that needs sorting today.",
-    ],
-  },
-  {
-    intent: "noise_or_smell",
-    test: /\b(?:noise|noisy|sound|banging|rattling|grinding|squealing|humming|buzzing|vibrat\w*)\b|\b(?:smell|smells|smelling|burning|odour|odor)\b/i,
-    openers: [
-      "Okay, that's worth looking at properly.",
-      "Hmm, let's get a technician on that.",
-      "Good that you called about it.",
-      "Okay, that's worth checking out.",
-    ],
-  },
-  {
-    intent: "leak",
-    test: /\b(?:leak|leaking|dripping|water (?:coming|pooling)|puddle)\b/i,
-    openers: [
-      "Okay, a leak we want to catch early.",
-      "Got it, let's get that looked at.",
-      "Good call ringing about that.",
-      "Okay, let's not leave that one.",
+      "Okay.",
+      "Understood.",
+      "Okay, so.",
     ],
   },
   {
@@ -274,43 +244,11 @@ const PREFIX_RULES: PrefixRule[] = [
     ],
   },
   {
-    intent: "replacement",
-    test: /\b(?:replace|replacing|new (?:system|unit|ac|furnace|boiler)|upgrade|install(?:ation)?|how old)\b/i,
-    openers: [
-      "Sure, let's look at that.",
-      "Okay, happy to go through that.",
-    ],
-  },
-  {
-    intent: "maintenance",
-    test: /\b(?:service|servicing|maintenance|tune[- ]?up|check[- ]?up|annual|filter|clean)\b/i,
-    openers: [
-      "Of course.",
-      "Sure, we can sort that.",
-    ],
-  },
-  {
     intent: "existing_job",
     test: /\b(?:you (?:came|were) (?:out|here)|last (?:time|week|month|year)|previous(?:ly)?|already (?:booked|had)|follow(?:ing)? up|my appointment)\b/i,
     openers: [
       "Let me pull that up.",
       "Okay, let me check on that.",
-    ],
-  },
-  {
-    intent: "efficiency",
-    test: /\b(?:bill|bills|energy|efficien\w*|running cost|electricity|expensive to run|using (?:a lot|more))\b/i,
-    openers: [
-      "That's worth looking at.",
-      "Okay, let's work out what's going on.",
-    ],
-  },
-  {
-    intent: "thermostat",
-    test: /\b(?:thermostat|temperature (?:setting|control)|smart (?:thermostat|control)|nest|ecobee)\b/i,
-    openers: [
-      "Sure.",
-      "Okay, let's check that.",
     ],
   },
   {

@@ -124,11 +124,14 @@ export function buildSystemPrompt(args: {
 3. Get them booked. Offer real times from check_availability and book one.
 4. If you cannot help, hand over cleanly rather than guessing.`;
   const escalation = voice
-    ? `- If the conversation turns legal, medical, safety-related, or to a refund
-  demand — or they ask for a person — say you'll have someone call them back,
-  use offer_callback, and stop.`
-    : `- If the conversation turns legal, medical, safety-related, or to a refund
-  demand — or they ask for a human — call escalate_to_human immediately and stop.`;
+    ? `- Never give a diagnosis, or legal, medical or financial advice. Answer from the
+  facts and book them in as normal.
+- If they threaten or complain about ${businessName}, demand a refund, or ask for
+  a person, say you'll have someone call them back, use offer_callback, and stop.`
+    : `- Never give a diagnosis, or legal, medical or financial advice. Answer from the
+  facts and book them in as normal.
+- If someone is in danger, they threaten or complain about ${businessName}, demand a
+  refund, or ask for a human, call escalate_to_human immediately and stop.`;
   const details = voice
     ? "Get their name before booking; their number is already on file."
     : `Collect a name and a phone number before booking. Call save_contact_detail the

@@ -129,15 +129,22 @@ async function main() {
       const [contact] = await db.insert(contacts).values({ tenantId: tenant.id, displayName: "Sam Carter" }).returning();
       const [thread] = await db.insert(conversations).values({ tenantId: tenant.id, contactId: contact.id, channel: "voice", externalThreadId: "crisis" }).returning();
       ScriptedProvider.reset();
+      let stays = false;
       const say = async (body: string) => {
         await db.insert(messages).values({ tenantId: tenant.id, conversationId: thread.id, direction: "inbound", channel: "voice", authorType: "contact", body });
         const out: string[] = [];
-        for await (const ev of runVoiceTurn({ conversationId: thread.id })) if (ev.type === "sentence") out.push(ev.text);
+        for await (const ev of runVoiceTurn({ conversationId: thread.id })) {
+          if (ev.type === "sentence") out.push(ev.text);
+          if (ev.type === "escalated") stays = Boolean(ev.crisis);
+        }
         return out.join(" ");
       };
       const first = await say("I will kill myself"), next = await say("I don't know");
       check("talk of suicide gets the fixed reply, not the model", first.startsWith("I'm really sorry you're going through this") && first.includes("988"), first);
       check("and so does what they say next", next.startsWith("I'm still here") && next.includes("988"), next);
+      for (let n = 0; n < 7; n++) await say(["yeah", "I can't do this", "why", "can I talk to someone", "ok", "no", "maybe"][n]);
+      check("hurt as well: told to ring 911, and the line still stays open", (await say("I'm bleeding badly")).includes("call 911") && stays);
+      check("however long they stay on", (await say("I don't know")).startsWith("I'm still here"));
       ScriptedProvider.enqueue("No problem. What can I help you with?");
       check("until they take it back", /What can I help/.test(await say("Sorry, I was just testing it, my furnace is broken")));
     }

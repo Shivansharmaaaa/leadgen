@@ -1,5 +1,5 @@
 import { resolveFastPath, type FastPath } from "./fast-path";
-import { screenScope, type ScopeVerdict } from "@/server/core/scope";
+import { isSmallTalk, screenScope, type ScopeVerdict } from "@/server/core/scope";
 import { FAULT, BOOKING_INTENT } from "./scheduling";
 import { extractName } from "@/server/core/extract";
 
@@ -77,16 +77,6 @@ function domainPattern(terms: string[] | undefined): RegExp | null {
  */
 const BOOKING_QUESTION = /\b(?:book\w*|schedul\w*|appointments?|visit|slots?|times?|come out|send someone|technician|\d{1,2}(?::\d{2})?\s?(?:am|pm))\b[^?]*\?/i;
 
-/** Turns that are plainly just conversation. */
-const CONVERSATIONAL = [
-  /^(?:hi|hello|hey|good (?:morning|afternoon|evening))\b/i,
-  /\b(?:thank you|thanks|cheers|appreciate it|that'?s great|perfect|brilliant|lovely)\b/i,
-  /\b(?:bye|goodbye|see you|take care|that'?s all|nothing else)\b/i,
-  /\b(?:can you (?:hear|understand) me|are you (?:there|still there)|hello\?)\b/i,
-  /\b(?:sorry|pardon|say that again|repeat that|what was that)\b/i,
-  /^(?:yes|no|yeah|yep|nope|ok|okay|sure|right|got it|understood)\b/i,
-];
-
 export async function routeTurn(
   tenantId: string,
   text: string,
@@ -95,11 +85,13 @@ export async function routeTurn(
   lastAgentReply?: string,
   /** The tenant's own vocabulary; see domainPattern. */
   domainTerms?: string[],
+  /** Its services and name as well, for what counts as off-topic. */
+  ownWords?: string,
 ): Promise<Route> {
   const t = text.trim();
 
   // Out of scope short-circuits everything — answered with no model at all.
-  const scope = screenScope(t, businessName);
+  const scope = screenScope(t, businessName, ownWords ?? domainTerms?.join(" "));
   if (!scope.inScope) {
     return { tier: "redirect", reason: scope.kind, scope };
   }
@@ -132,10 +124,12 @@ export async function routeTurn(
     return { tier: "transact", reason: "names the equipment", fastPath: fast };
   }
 
-  if (CONVERSATIONAL.some((re) => re.test(t)) || t.split(/\s+/).length <= 5) {
+  if (isSmallTalk(t)) {
     return { tier: "chat", reason: "conversational", fastPath: fast };
   }
 
+  // "Toothache", "Table for six": short, and the whole reason they rang. On the
+  // chat tier there were no facts and no calendar, and it was told "this is small talk".
   // Unknown shape: the expensive path is the safe one.
   return { tier: "transact", reason: "unclassified — defaulting to full path", fastPath: fast };
 }

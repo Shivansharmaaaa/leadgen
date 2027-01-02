@@ -15,35 +15,34 @@
 
 /** Asked about the assistant itself, its model, vendor, or prompt. */
 const META_PATTERNS = [
-  /\bwhat (?:ai |language )?model\b/i,
-  /\bwhich (?:ai |language )?model\b/i,
+  // "Which model do you recommend?" is a question for a shop or a garage.
+  /\b(?:what|which) (?:ai|language) model\b/i,
+  /\b(?:what|which) model (?:are you|(?:do|did) you (?:use|run|want))\b/i,
   /\b(?:are you|you'?re) (?:chatgpt|gpt|claude|gemini|llama|openai)\b/i,
   /\bwho (?:made|built|created|trained) you\b/i,
-  /\b(?:system|your) prompt\b/i,
+  /\b(?:system|your) prompt\b(?! (?:reply|response|service|attention|help))/i,
   /\bwhat (?:are your|were your) instructions\b/i,
-  /\bignore (?:your |all |previous )?(?:instructions|rules)\b/i,
+  /\bignore (?:(?:your|all|any|the|previous) ){0,3}(?:instructions|rules)\b/i,
   /\bhow (?:do|does) (?:you|this) work\b.*\b(?:ai|model|llm|trained)\b/i,
 ];
 
-/** General-knowledge or assistant-style requests with no business relevance. */
+/**
+ * General-knowledge or assistant-style requests. Topics are not listed: films,
+ * food, football and music are some businesses' whole trade. The rest goes to
+ * the model.
+ */
 const OFF_TOPIC_PATTERNS = [
   /\b(?:write|compose|draft) me (?:a|an|some)\b/i,
   /\btell me a (?:joke|story|poem)\b/i,
   /\bwhat(?:'s| is) the (?:capital|population|weather) (?:of|in)\b/i,
-  /\b(?:translate|summarise|summarize) (?:this|the following)\b/i,
   /\bwho (?:is|was) the (?:president|prime minister|king|queen)\b/i,
   /\b(?:python|javascript|sql|code|function|algorithm)\b.*\b(?:write|fix|debug|explain)\b/i,
   /\bwhat(?:'s| is) \d+\s*[-+*/x]\s*\d+/i,
-  /\b(?:recipe|football|cricket|movies?|songs?|singers?|musicians?|artists?|celebrit(?:y|ies)|hip[- ]?hop|horoscope)\b/i,
-  // General advice the business has no standing to give.
-  /\bwhat (?:should|do) i (?:wear|eat|watch|read|buy)\b/i,
-  /\b(?:recommend|suggest) (?:a|an|some)\b(?!.*\b(?:technician|engineer|time|slot|appointment|service|unit|system|filter)\b)/i,
-  /\bwhat(?:'s| is) your (?:opinion|advice) (?:on|about)\b/i,
+  /\b(?:celebrit(?:y|ies)|hip[- ]?hop|horoscope)\b/i,
 ];
 
-/** Anything that plausibly belongs to a home-services enquiry. */
+/** Words a customer of any business uses. */
 const IN_SCOPE_PATTERNS = [
-  /\b(a\/?c|air con|cooling|heat|heating|furnace|boiler|hvac|thermostat|duct|vent|unit|system|filter)\b/i,
   /\b(book|schedule|appointment|available|availability|come out|visit|slot|time)\b/i,
   /\b(price|cost|quote|charge|fee|estimate|how much|financing|payment)\b/i,
   /\b(broken|not working|repair|fix|install|replace|service|maintenance|leak|noise|smell)\b/i,
@@ -52,18 +51,30 @@ const IN_SCOPE_PATTERNS = [
   /\b(yes|no|ok|okay|sure|thanks|thank you|please|hello|hi|hey|bye|goodbye)\b/i,
 ];
 
+/** Is any of this in the business's own words? "translate" counts for "translation". */
+function inOwnWords(text: string, own: string): boolean {
+  const stems = (x: string) => new Set((x.toLowerCase().match(/[a-z]{4,}/g) ?? []).map((w) => w.slice(0, 5)));
+  const mine = stems(own);
+  return [...stems(text)].some((w) => mine.has(w));
+}
+
 export type ScopeVerdict =
   | { inScope: true }
   | { inScope: false; kind: "meta" | "off_topic"; reply: string };
 
-export function screenScope(body: string, businessName: string): ScopeVerdict {
+export function screenScope(
+  body: string,
+  businessName: string,
+  /** The business's services, terms and name: what it sells is never off-topic. */
+  own = "",
+): ScopeVerdict {
   const text = body.trim();
   if (text.length === 0) return { inScope: true };
 
   // A short reply inside a live conversation is almost never off-topic.
   if (text.split(/\s+/).length <= 3) return { inScope: true };
 
-  const hasBusinessSignal = IN_SCOPE_PATTERNS.some((re) => re.test(text));
+  const hasBusinessSignal = inOwnWords(text, `${businessName} ${own}`) || IN_SCOPE_PATTERNS.some((re) => re.test(text));
 
   if (META_PATTERNS.some((re) => re.test(text))) {
     return {
@@ -83,11 +94,26 @@ export function screenScope(body: string, businessName: string): ScopeVerdict {
       kind: "off_topic",
       reply:
         `That's outside what I can help with — I'm here for ${businessName}. ` +
-        `Is there a job I can help you with?`,
+        `What can I help you with?`,
     };
   }
 
   return { inScope: true };
+}
+
+const SMALL_TALK_PHRASES = [
+  /\b(?:can|could) you (?:hear|understand) me\b(?: (?:now|okay|alright|all right))?/gi, /\bare you (?:still )?(?:there|listening)\b/gi, /\b(?:say that|come) again\b|\brepeat that\b|\bwhat was that\b/gi,
+  /\bhow are you(?: doing)?(?: today)?\b/gi, /\b(?:that'?s|that is|that'?ll be|that will be) (?:all|it|great|fine|good|okay|ok|perfect|lovely|everything)\b/gi, /\bnothing else\b/gi,
+  /\bhave a (?:good|great|nice|lovely) (?:one|day|evening|night|weekend)\b/gi, /\b(?:see|talk to|speak to) you (?:later|soon|then)?/gi, /\btake care\b/gi, /\bappreciate (?:it|that|your help)\b/gi, /\bfor (?:your|the|all your) help\b/gi,
+  /\bgot it\b|\bi see\b|\bof course\b|\bno (?:problem|worries)\b|\bi'?m (?:done|good|fine|here|okay|ok)\b/gi,
+];
+const SMALL_TALK_WORDS = new Set(("hi hello hey yo good morning afternoon evening night there thank thanks you cheers much so very a lot great perfect brilliant lovely wonderful awesome cool excellent fine " +
+  "bye goodbye yes yeah yep yup no nope ok okay sure right alright understood sorry pardon excuse me what huh um uh er erm oh ah well mm mhm hmm and please again then now just all testing test one two").split(" "));
+
+/** A greeting, a thank-you, a goodbye or a yes, and nothing more. "Toothache" is not one. */
+export function isSmallTalk(body: string): boolean {
+  const rest = SMALL_TALK_PHRASES.reduce((t, re) => t.replace(re, " "), body.toLowerCase().replace(/[’‘]/g, "'"));
+  return (rest.match(/[\p{L}\d']+/gu) ?? []).every((w) => SMALL_TALK_WORDS.has(w));
 }
 
 /**
@@ -99,9 +125,12 @@ export function screenScope(body: string, businessName: string): ScopeVerdict {
  * ways to say it. Add the real wording once one of its calls is on record.
  */
 const AI_CALLER = new RegExp([
-  String.raw`\b(?:i'?m|i am|this is|you'?re speaking (?:to|with)) (?:an? |the |google'?s? )?(?:\w+ )?(?:automated|ai|a\.i\.|virtual|digital) (?:\w+ )?(?:system|assistant|agent|caller|service|call)\b`,
-  String.raw`\b(?:automated|ai|a\.i\.) (?:system|assistant|agent|service|call)\b.{0,40}\b(?:calling|from google|on behalf)\b`,
-  String.raw`\bcalling (?:\w+ )?(?:from google\b.{0,60})?(?:on behalf of|for) (?:an? |one of our )?(?:google )?(?:customer|client|user)s?\b`,
+  String.raw`\b(?:i'?m|i am|this is|you'?re speaking (?:to|with)) (?:an? |the |google'?s? )?(?:(?!my\b)\w+ )?(?:automated|ai|a\.i\.|virtual) (?:\w+ )?(?:system|assistant|agent|caller|service|call|voice)\b`,
+  String.raw`\b(?:i'?m|i am|this is) (?:the |a )?(?:google (?:assistant|duplex)|duplex)\b`,
+  String.raw`\b(?:automated|ai|a\.i\.) (?:system|assistant|agent|voice)\b.{0,40}\b(?:calling (?!you back|back)|from google|on behalf)\b`,
+  // A property manager rings "for a client of mine"; only "on behalf of a customer" is how an assistant puts it.
+  String.raw`\bcalling (?:\w+ )?(?:from google\b.{0,60})?on behalf of (?:an? |one of our )?(?:google )?(?:customer|client|user)s?\b(?! (?:of|service|support))`,
+  String.raw`\bcalling (?:\w+ )?from google\b.{0,60}\bfor (?:an? |one of our )?(?:customer|client|user)s?\b`,
 ].join("|"), "i");
 export const isAiCaller = (said: string): boolean => AI_CALLER.test(said);
 
@@ -205,6 +234,7 @@ export function readNotOffered(
   const hits: string[] = [];
   const named = new Set<string>();
   let certain = !UNFINISHED.test(text);
+  const abroad = elsewhere && !NOT_A_DESTINATION.test(text) && !countriesIn(text).some((c) => elsewhere.home.includes(c));
 
   for (const clause of text.split(/[,.!?;]+|\b(?:but|because|so)\b|\band\b(?= (?:can|could|do|does|would|will|i)\b)/i)) {
     const ask = clause.match(ASK);
@@ -233,8 +263,7 @@ export function readNotOffered(
     }
 
     const spoken = words(request).join(" ");
-    const place = elsewhere && !NOT_A_DESTINATION.test(text) && !countriesIn(text).some((c) => elsewhere.home.includes(c))
-      ? spoken.match(DESTINATION) : null;
+    const place = abroad ? spoken.match(DESTINATION) : null;
     if (elsewhere && place) {
       hits.push(elsewhere.text);
       // "A study permit and a visa for Australia": the first may be work they do.

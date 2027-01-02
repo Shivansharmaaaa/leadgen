@@ -34,6 +34,13 @@ is("Under the name of Leila Ahmadi.", "Leila Ahmadi");
 is("Put it under my wife's name", null);
 is("I'm a nurse, I work nights", null);
 
+console.log("\nSomeone else's name is not the caller's");
+is("My dog's name is Biscuit", null);
+is("My dogs name is Biscuit", null);
+is("Her name is Emma and she's seven", null);
+is("My son's name is Leo and my name is Dana Reyes", "Dana Reyes");
+is("This is Dr. Patel", "Patel");
+
 console.log("\nNot names");
 is("It's Tuesday at 10 that works", null);
 is("It is Saturday morning I want", null);

@@ -20,6 +20,8 @@ export type AgentOutcome = {
   /** Set when the reply must not auto-send: guardrail hold or escalation. */
   holdReason?: string;
   escalated: boolean;
+  /** They may hurt themselves: on a call, stay on the line. */
+  crisis?: boolean;
   toolCalls: ToolCallRecord[];
   costUsd: number;
   latencyMs: number;
@@ -92,6 +94,7 @@ export async function runAgentTurn(opts: {
       const outcome: AgentOutcome = {
         reply: verdict.safety ? dangerReply(verdict, businessName, tenant.country) : handoffReply(businessName),
         escalated: true,
+        crisis: verdict.crisis,
         toolCalls: [{ name: "escalate_to_human", input: verdict, output: { ok: true }, ms: 0 }],
         costUsd: 0,
         latencyMs: Date.now() - started,

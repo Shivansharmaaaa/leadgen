@@ -363,6 +363,24 @@ async function main() {
     const after = await webhook(g);
     check("the webhook then hangs up", after.xml.includes("<Hangup/>") && !after.xml.includes("<Say"), after.xml.slice(-40));
 
+    console.log("\nTalk of suicide");
+    const s = await dial();
+    speech.spoken = [];
+    s.say("I want to kill myself.");
+    await until(() => speech.spoken.some((x) => x.includes("988")) && s.silent);
+    await sleep(300);
+    check("gets the number, and the agent stays on the line", speech.spoken.join(" ").includes("988") && !s.closed);
+    speech.spoken = [];
+    s.say("I don't know what to do.");
+    check("and is still there for what they say next", await until(() => speech.spoken.join(" ").startsWith("I'm still here")) && !s.closed, speech.spoken.join(" "));
+    s.ws.close();
+    const s2 = newCall();
+    speech.ttsDown = true;
+    await webhook(s2);
+    const told = await webhook(s2, { SpeechResult: "I want to kill myself.", SequenceNumber: "1" }), still = await webhook(s2, { SpeechResult: "I don't know what to do.", SequenceNumber: "2" });
+    check("the webhook keeps listening too", /988[\s\S]*<Gather/.test(told.xml) && /still here[\s\S]*<Gather/.test(still.xml), still.xml.slice(0, 200));
+    speech.ttsDown = false;
+
     console.log("\nOpting out");
     const o = await dial();
     speech.spoken = [];
