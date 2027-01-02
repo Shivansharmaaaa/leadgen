@@ -8,7 +8,7 @@ import { coachReport } from "@/server/features/scoring";
 import { isOpen } from "@/server/features/staff-alerts";
 import { jobsToClose } from "@/server/features/appointment-outcomes";
 import { quoteBoard } from "@/server/features/quotes";
-import { getResults } from "./results";
+import { getResults, judged } from "./results";
 import { sourceRoi } from "./source-roi";
 import { overdueJobs } from "./health";
 import { todaysBookings } from "./today";
@@ -113,7 +113,7 @@ export async function getDashboard(tenantSlug: string, days = 30) {
 
   const liftReports = (
     await Promise.all(campaigns.map((c) => measureLift(tenant.id, c.campaign)))
-  ).filter((r): r is LiftReport => r !== null);
+  ).filter((r): r is LiftReport => r !== null).map(judged);
 
   const byChannel = new Map<string, number>();
   for (const c of convRows) byChannel.set(c.channel, (byChannel.get(c.channel) ?? 0) + 1);

@@ -332,7 +332,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 x.campaign,
                 `${x.treatmentN}, ${(x.treatmentRate * 100).toFixed(1)}% booked`,
                 `${x.holdoutN}, ${(x.holdoutRate * 100).toFixed(1)}% booked`,
-                <span key="w">{x.significant ? (x.absoluteLift > 0 ? `About ${count(x.incrementalConversions, "extra booking")}` : "Fewer bookings than leaving them alone") : "Too early to say"}
+                <span key="w">{x.enoughData && x.significant ? (x.absoluteLift > 0 ? `About ${count(x.incrementalConversions, "extra booking")}` : "Fewer bookings than leaving them alone") : "Too early to say"}
                   {operator && <span style={{ display: "block", fontSize: 14, color: "var(--muted)" }}>95% CI {(x.ciLow * 100).toFixed(1)} to {(x.ciHigh * 100).toFixed(1)} points</span>}</span>,
               ])}
             />

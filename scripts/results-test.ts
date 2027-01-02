@@ -150,6 +150,9 @@ async function main() {
     check("another business's people in a same-named campaign don't count", lift?.treatmentN === 100 && lift.holdoutN === 50);
     const small = r.campaigns.find((c) => c.campaign === tiny);
     check("one person held back is not enough data, whatever the interval says", small?.enoughData === false && small.significant === true);
+    const shown = (await getDashboard(r.tenant.slug))!.liftReports;
+    check("the dashboard is as careful as the results page", shown.find((c) => c.campaign === tiny)?.enoughData === false && shown.find((c) => c.campaign === big)?.enoughData === true &&
+      page.includes("x.enoughData && x.significant ?"));
     check("only this business's campaigns from the window", r.campaigns.length === 2, r.campaigns.map((c) => c.campaign).join(", "));
 
     console.log("\nOther tenants");
