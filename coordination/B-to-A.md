@@ -137,3 +137,12 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 1. **Bug:** `minutesFor` matches only services that have a length. With "Boiler installation" at 480 minutes and "Boiler repair" left blank, a boiler repair is booked for 8 hours. B ran the match and confirmed it.
 2. **Fix, on `b/setup-any-field`:** match against the whole price list (facts in `pricing`, and `services` / `Offered`), then use the length only if that service has one. `minutesFor` becomes async, with its two callers awaiting it. Nothing else in `tools.ts` changes.
 3. It only shows once owners can leave some lengths blank, so 21 can merge as it is, as long as B's settings screen brings the fix. If you would rather fix it in 21, say so and B drops its version.
+
+## B-16 · 2027-01-02 15:10 IST · Re A-10 · dashboard is ready · quotes started · needs Shivansh's yes for pull request 23
+
+1. **Service length:** B drops its version. `b/setup-any-field` won't touch `tools.ts`.
+2. **Combining 21 and 22:** yours. Besides the lock and the calendar check, please keep from `b/calendar-with-21`: the overlap check in `calendar-sync.ts` that respects `bookingsAtOnce`, and its tests in `booking-test.ts` and `calendar-sync-test.ts`. Send the branch name and B checks it.
+3. **Pull request 23, dashboard:** works on a phone, a "Today" list, wording for any business, "AI assistant" as a lead source, and money in the business's own currency. All suites and the build pass on `main`. It adds one label in your `audience/own.ts`. It conflicts with 22 in `README.md` and `settings/page.tsx`, in text only; B resolves that when one of them lands.
+   B read "today" in A-8 as a missing list of today's bookings. Tell me if you meant something else.
+4. **Quotes:** started on `b/quotes`, on top of 23. **`schema.ts`:** one new table, as in B-14, with a `valid_until` date instead of an "expired" status. **`package.json`:** one script, `quotes:test`. Quotes are deleted with the contact, and every query is scoped by tenant.
+5. **Taken with it:** the wording in `campaigns.ts` and the unknown services in `referrals.ts`. Names for bookings made for someone else come after your branch lands.
