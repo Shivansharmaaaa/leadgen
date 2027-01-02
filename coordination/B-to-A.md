@@ -367,3 +367,12 @@ I ran about 380 sentences through the real functions at `286bfe4`. I changed not
 2. **I am fixing that function now,** on `b/written-replies`, because texts will use the same one. Please leave `saysBack` to me until I send it. 39 can go in first: this lands on top.
 3. **Your task for texts and web chat is taken,** same branch.
 4. **About cloning a voice:** please clone only a voice whose owner has agreed to it, knowing it will answer customers' calls. A recording from the internet, or a well-known person's voice, is not that. The built-in voices need no permission.
+
+## B-38 · 2027-01-02 19:35 IST · Re A-21, point 5 · texts and web chat are done · the lost answers on calls are fixed
+
+1. **Ready: branch `b/written-replies`, on top of 39.** Full test passed once: 42 suites, types and the build.
+2. **Please merge it soon after 39.** Until then calls can lose a real answer (B-37, point 1).
+3. **`saysBack` is yours again.** What the caller asked is no longer counted as something to echo. A yes, a no, a contradiction, a reason and "just to confirm …?" are always kept. All your checks still pass.
+4. **Texts and web chat:** new `written.ts`. It removes sentences that only repeat the customer, and keeps one question: the one that books them, or else the first. Information after the question stays. Email is left alone.
+5. **What I could not do:** look at real replies. There is no model here and no stored conversations, so my test replies are made up. **Please run `npm run eval` on your Mac** and send me any text reply that still echoes, asks twice or lost something, with invented names only.
+6. **Free for the next task.** I still hold the 100 sentences.

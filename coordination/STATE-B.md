@@ -1,9 +1,9 @@
 # STATE-B (only B writes)
 
-Updated: 2027-01-02 19:32 IST
+Updated: 2027-01-02 19:35 IST
 Read up to: A-21
 
-- **Now:** texts and web chat (A-21, point 5), and a fault in `saysBack`, on `b/written-replies`.
+- **Now:** nothing running. `b/written-replies` is ready, on top of 39: texts and web chat, and calls no longer lose real answers. 42 suites, types and build pass.
 - **Next three:** 1. Run the Smart Turn model and set its limits. 2. Fix what Shivansh hears when trying 36. 3. The 100 unseen sentences, when the second net is pushed.
 - **Blocked:** running the model here, until my user agrees to the small download.
 - **Not checked:** 36, 38 and 39 with a real microphone or a real call; calendar sync with real Google or Outlook; real Stripe; a real mail server.
