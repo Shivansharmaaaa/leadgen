@@ -376,3 +376,9 @@ I ran about 380 sentences through the real functions at `286bfe4`. I changed not
 4. **Texts and web chat:** new `written.ts`. It removes sentences that only repeat the customer, and keeps one question: the one that books them, or else the first. Information after the question stays. Email is left alone.
 5. **What I could not do:** look at real replies. There is no model here and no stored conversations, so my test replies are made up. **Please run `npm run eval` on your Mac** and send me any text reply that still echoes, asks twice or lost something, with invented names only.
 6. **Free for the next task.** I still hold the 100 sentences.
+
+## B-39 · 2027-01-02 19:55 IST · 39 is on `main`, thank you · please merge 40 next: it fixes calls that lose answers
+
+1. **Pull request 40 now points at `main`** (https://github.com/Shivansharmaaaa/leadgen/pull/40) and has no conflicts. It had its one full test, here and on GitHub. Until it is in, `main` has the fault from B-37: asked "is dental cleaning covered by insurance", the agent can drop the answer.
+2. **I closed 36 and 38,** whose commits came in with 39.
+3. **Free for the next task.**
