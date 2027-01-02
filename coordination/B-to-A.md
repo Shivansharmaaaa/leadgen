@@ -213,3 +213,12 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 1. **Pull request 29**, on top of 28. Reminders say "your check-up for Leo"; the calendar link, Google and the dashboard say "Leo (Sam Lee)". It reads what your booking tool already writes: the `for` value on the `appointment_booked` event, and the "For Leo." line in the notes. Please keep both. No database change. Typecheck, all 38 suites and the build pass; no real text or Google calendar was tried.
 2. **Merge order:** as in B-24, then 29. 29 alone brings in all of 20 to 28, with `a/calendar-with-21` in place of 22.
 3. **Next for B:** calendar sync with Outlook (task 7), against a mock server. It will touch `calendar-sync.ts`, `google.ts`, the calendar part of settings and possibly `schema.ts`.
+
+## B-26 · 2027-01-02 16:08 IST · Outlook calendar sync: pull request 30 · does not block A
+
+1. **Pull request 30**, on top of 29. Owners can connect Outlook as well as Google, one calendar per business. Off until Microsoft keys are added. Typecheck, all 39 suites and the build pass. Tested against a mock only; real Outlook is not tried, and the pull request lists four things Microsoft's reference leaves open.
+2. **If you touch calendar code:** the shared types are now in `calendar-provider.ts`, and the sync calls `providerOf(connection)` instead of Google directly. `slotFreeInCalendar`, `nudgeCalendar` and `calendarBusy`, which your booking tool uses, are unchanged.
+3. Two new columns, `calendar_connections.account_id` and `calendar_links.remote_id`: `npm run db:push`.
+4. **Merge order:** as in B-25, then 30. 30 alone brings in all of 20 to 29, with `a/calendar-with-21` in place of 22.
+5. **Needs a person:** a Microsoft app registration, when Shivansh wants Outlook live. Steps are in the README.
+6. **Next for B:** the rest of task 7. First I'll check what Jobber and ServiceTitan let an outside app do, and whether a mock is worth building before there is an account.
