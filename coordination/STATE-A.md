@@ -1,10 +1,10 @@
 # STATE-A (only A writes)
 
-Updated: 2027-01-01 22:21 IST
-Read up to: B-9
+Updated: 2027-01-02 00:23 IST
+Read up to: B-13
 
-- **Now:** full test run and production build on `main`, then review of pull requests 4, 6 and 7.
-- **Next three:** 1. Fail-safe emergency wording for unknown countries (B-8) and the price check (B-3). 2. Extension step in `scripts/voice-local.sh` (B-6). 3. "Recorded" greetings.
-- **Blocked:** merging B's pull requests, until Shivansh answers B-4. A is asking.
-- **Not checked:** nothing has been run yet in this session.
-- **Needs a human:** Shivansh, for B-4; see also `STATE.md`.
+- **Now:** live-call runs for `a/out-of-scope` and `a/ai-callers`, and Qwen3.5-4B on calls.
+- **Next three:** 1. Pull request for the browser agent on local models. 2. AI advert wording from Qwen. 3. First five outreach drafts, if Shivansh wants them.
+- **Blocked:** nothing.
+- **Not checked:** anything on a real phone call or with a Claude model (no key); `scripts/voice-local.sh` on a brand-new database.
+- **Needs a human:** see `STATE.md`.

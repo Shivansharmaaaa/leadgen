@@ -30,6 +30,42 @@ const SAFETY_TRIGGERS = [
   "carbon monoxide", "co alarm", "co detector", "co monitor", "smoke coming", "on fire", "sparking", "sparks",
 ];
 
+/**
+ * Someone talking about ending their own life. Left to the model, it took
+ * seconds to answer and said "I can't help with that right now". Only plain
+ * statements: "this heat is killing me" and "kill the power" are not.
+ */
+const CRISIS = new RegExp([
+  String.raw`\bkill(?:ing)? my\s?self\b`, String.raw`\b(?:end|ending|take|taking) my (?:own )?life\b`, String.raw`\bend it all\b`, String.raw`\bsuicid(?:e|al)\b`,
+  String.raw`\bi(?:'?m| am)? (?:just |really |only )?(?:want|wanna|going|gonna) (?:to )?(?:die|be dead)\b(?! (?:down|on))`, String.raw`\bwish i (?:was|were) dead\b`, String.raw`\bwish i could (?:just )?die\b`, String.raw`\b(?:don'?t|do not) (?:want|wanna) (?:to )?(?:live|be alive|be here) any\s?more\b`,
+  String.raw`\bbetter off (?:dead|without me)\b`, String.raw`\bharm(?:ing)? my\s?self\b`, String.raw`\b(?:want|going|gonna|will|might) (?:to )?(?:hurt|cut) my\s?self\b`,
+].join("|"), "i");
+/** Taken back, in so many words. */
+const TAKEN_BACK = /\b(?:joking|kidding|just a joke|(?:just|only) (?:a )?test(?:ing)?|didn'?t mean (?:it|that))\b/i;
+
+/** The fixed reply to CRISIS. Kind, short, and the number that reaches a person in that country. */
+export function crisisReply(country = "US"): string {
+  const [line, danger] = country === "GB" || country === "UK"
+    ? ["Please call Samaritans now on 116 123. It's free, and someone is there day and night.", "call 999"]
+    : country === "US" || country === "CA"
+      ? ["Please call or text 988 now. It's free, and someone is there day and night.", "call 911"]
+      : ["Please call a crisis line or your local emergency number now.", "call your local emergency number"];
+  return `I'm really sorry you're going through this, and I'm glad you said it. You don't have to handle it alone. ${line} ` +
+    `If you're in danger right now, ${danger}.`;
+}
+
+/**
+ * What to say on the turns after that, while nothing says it is over: no
+ * selling, no booking. Null once they take it back.
+ */
+export function crisisFollowUp(said: string[], country = "US"): string | null {
+  const at = said.map((s) => CRISIS.test(s)).lastIndexOf(true);
+  if (at < 0 || at === said.length - 1 || said.slice(at + 1).some((s) => TAKEN_BACK.test(s))) return null;
+  const reach = country === "GB" || country === "UK" ? "Samaritans will pick up on 116 123."
+    : country === "US" || country === "CA" ? "You can call or text 988 right now and a person will answer." : "A crisis line or your local emergency number can help right now.";
+  return `I'm still here. I'm an AI, and you deserve to talk to a person about this. ${reach} Is there someone near you who can stay with you?`;
+}
+
 /** "Property manager" is a job title, not a demand for one. */
 const ROLE_BEFORE_MANAGER = /\b(?:property|building|site|project|office|account|store|branch|facilities|facility|estate|general|operations|case|my)\s+(?:manager|supervisor)\b/i;
 
@@ -55,6 +91,10 @@ export function safetyReply(businessName: string, country = "US"): string {
     "with everyone in it, don't switch anything on or off, and once you're outside " +
     `${help}. I'm alerting the ${businessName} team now and someone will call you straight back.`;
 }
+
+/** The fixed reply for a verdict with `safety` set. */
+export const dangerReply = (v: { crisis?: boolean }, businessName: string, country?: string): string =>
+  (v.crisis ? crisisReply(country) : safetyReply(businessName, country));
 
 /** Sent whenever Gate 1 hands a conversation over, so nobody is left in silence. */
 export function handoffReply(businessName: string): string {
@@ -96,8 +136,10 @@ const ANGER_MARKERS = [
 
 export type InboundVerdict = {
   escalate: boolean;
-  /** Danger to life: reply with safetyReply() and alert the on-call team. */
+  /** Danger to life: reply with dangerReply() and alert the on-call team. */
   safety?: boolean;
+  /** The danger is that they may hurt themselves. */
+  crisis?: boolean;
   /** Asked whether this is a person or a bot: answer with disclosureReply(). */
   disclose?: boolean;
   reason?: string;
@@ -128,6 +170,7 @@ export function disclosureReply(businessName: string): string {
 export function screenInbound(body: string, settings: TenantSettings): InboundVerdict {
   const text = body.toLowerCase();
 
+  if (CRISIS.test(text) && !TAKEN_BACK.test(text)) return { escalate: true, safety: true, crisis: true, reason: "safety", trigger: "may be thinking of suicide" };
   for (const t of SAFETY_TRIGGERS) {
     if (containsPhrase(text, t)) return { escalate: true, safety: true, reason: "safety", trigger: t };
   }

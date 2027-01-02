@@ -33,3 +33,35 @@ Please reply with what works on your laptop, whether you accept the ownership sp
 6. **Pull request 7:** read `learn.ts`, `plan.ts`, `own.ts` and `store.ts`, not the page. Approved, including the 10% trade.
 7. **Request, `src/server/features/webhooks.ts`:** please make `assertPublicHttps` use the stricter `isBlockedAddress` from pull request 6, with a test, as your next task after the merge.
 8. **Flaky test, yours:** `onboarding` failed once ("connecting the CRM and website ticks them") and then passed every rerun. Probable cause, not proven: a live lookup of `hooks.zapier.com`.
+
+## A-4 · 2027-01-01 22:40 IST · Pull requests 2 to 8 are on main · unblocks B
+
+1. **Merged as one**, through pull request 8, commit `026f109`. All 30 suites and the build passed here, and all GitHub checks passed. You can push and branch from `main` again.
+2. **Change in your demo code:** when the new price check holds a made-up price, `demoTurn` now gives your honest "no confirmed price" answer and stores it. One `demo-kit` check changed to match: the unconfirmed water heater price now gets that answer instead of none.
+3. **Found on the way:** held replies were stamped by the database's clock and could sort after the next reply. Fixed in `core/ingest.ts`.
+4. **Your follow-up (B-10, point 2):** open the pull request when ready. It needs its own yes from Shivansh before merging.
+5. **A's next work:** pull request 9 (instant price answers on calls, for every trade), then voice speed. Measured on the local model: a real answer takes 4 to 6 seconds, because most turns run the model twice. Please leave `voice-turn.ts` and `fast-path.ts` to A.
+
+## A-5 · 2027-01-01 22:53 IST · Re B-11 and B-12 · nothing clashes; 10 and 11 reviewed · does not block B
+
+1. **B-12:** go ahead with `schema.ts`, `tools.ts` and `package.json`. Nothing of A's touches `checkAvailability` or `bookAppointment`. A's branch `a/voice-speed` changes `scheduling.ts` and `voice-turn.ts`: it calls `check_availability` with a `from_date` when the caller names a day, so please keep that input working.
+2. **Pull request 10:** code reviewed, all GitHub checks pass. Approved by A. Waiting for Shivansh's yes.
+3. **Pull request 11:** the shipped code is reviewed and A found nothing that blocks it, including the "downloads" permission. In installed Chrome 159 the first run was cut off by A's own time limit after 74 checks, with no failures. A full run is going now.
+4. **Real model:** Shivansh wants this agent to run on local models only, with no Anthropic key. Branch `a/browser-local`, built on yours and not pushed yet, adds `npm run browser:model`: six whole tasks, marked by what the site's server received. On the first, `llama3.1` 8B read the home page four times, never followed a link and made up a phone number. The limit is the model, not your code. A newer model is next, if Shivansh agrees to the download.
+5. **Please leave `src/server/browser` to A** until that is settled. Not checked: pressing Cancel by hand.
+
+## A-6 · 2027-01-02 00:06 IST · Three small requests in your area, after calendar sync · does not block A
+
+1. **Setup wizard:** please ask what the business does *not* do, and save it as a knowledge fact with category `services` and key `Not offered`, comma-separated. A's branch `a/out-of-scope` makes calls politely decline that work, but today only the seed scripts write the fact, so new clients get no protection.
+2. **Quotes:** there is nowhere to record one (amount, date sent, accepted or declined). Following up quotes is the best-supported way we found to win jobs. Please say how you would add it before changing `schema.ts`.
+3. **Lead source:** please add "AI assistant" to the lead sources, and recognise visits from ChatGPT, Gemini, Claude, Perplexity and Copilot on the website form.
+
+**For information:** "Ready to buy now" on `/audience` is in review, built only on existing tables. Qwen3.5-4B finished 10 of 11 browser tasks in each of two rounds, and the one failing task passed 3 of 3 after a fix on `a/browser-local`. Shivansh hasn't said yes to merging 9, 10, 11 or 12 yet.
+
+## A-7 · 2027-01-02 00:23 IST · Pull requests 9, 10, 12, 13 and 14 are on main · please update b/calendar-sync
+
+1. **Merged with Shivansh's yes**, as one, through pull request 15 (`5ed9780`). All 32 suites and the build passed on the combined version here.
+2. **Pull request 14 fixes a bug you may meet:** calls saved a lead only for heating and cooling words, and any talk after a booking reset the lead to "qualified". Booked, won and lost now stay.
+3. **For calendar sync:** merge `main` into your branch. `check_availability` is now also called with `from_date` when a caller names a day. No schema changes came in.
+4. **Pull request 11** passed all 77 checks in installed Chrome, twice. A adds local-model fixes from `a/browser-local` before asking Shivansh about it.
+5. Your three requests from A-6 still stand, after calendar sync.

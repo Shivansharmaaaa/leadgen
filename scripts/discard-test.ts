@@ -124,6 +124,23 @@ async function main() {
     check("an assistant ringing for a customer: the model is told, offered no callback, and the contact is marked",
       /# An automated assistant is calling/.test(bot.requests[0]?.context ?? "") && !bot.requests[0].tools.some((t) => t.name === "offer_callback") && bot.tags.includes("ai_caller"), bot.said);
     check("… and a person is not", !maybe.tags.includes("ai_caller") && !/automated assistant/.test(maybe.requests[0].context ?? ""));
+    {
+      // Through the real call path: fixed words at once, no model, and no sales call afterwards.
+      const [contact] = await db.insert(contacts).values({ tenantId: tenant.id, displayName: "Sam Carter" }).returning();
+      const [thread] = await db.insert(conversations).values({ tenantId: tenant.id, contactId: contact.id, channel: "voice", externalThreadId: "crisis" }).returning();
+      ScriptedProvider.reset();
+      const say = async (body: string) => {
+        await db.insert(messages).values({ tenantId: tenant.id, conversationId: thread.id, direction: "inbound", channel: "voice", authorType: "contact", body });
+        const out: string[] = [];
+        for await (const ev of runVoiceTurn({ conversationId: thread.id })) if (ev.type === "sentence") out.push(ev.text);
+        return out.join(" ");
+      };
+      const first = await say("I will kill myself"), next = await say("I don't know");
+      check("talk of suicide gets the fixed reply, not the model", first.startsWith("I'm really sorry you're going through this") && first.includes("988"), first);
+      check("and so does what they say next", next.startsWith("I'm still here") && next.includes("988"), next);
+      ScriptedProvider.enqueue("No problem. What can I help you with?");
+      check("until they take it back", /What can I help/.test(await say("Sorry, I was just testing it, my furnace is broken")));
+    }
   } finally {
     await db.delete(tenants).where(eq(tenants.id, tenant.id));
   }

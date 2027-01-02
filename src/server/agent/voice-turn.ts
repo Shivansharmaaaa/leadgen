@@ -6,7 +6,7 @@ import {
 } from "@/server/db";
 import { loadKnowledge } from "@/server/core/knowledge";
 import {
-  screenInbound, screenOutbound, disclosureReply, handoffReply, safetyReply, softenIntensifiers,
+  screenInbound, screenOutbound, disclosureReply, handoffReply, dangerReply, crisisFollowUp, softenIntensifiers,
 } from "@/server/core/guardrails";
 import { recall } from "@/server/memory/store";
 import { buildSystemPrompt } from "./prompt";
@@ -439,7 +439,7 @@ export async function* runVoiceTurn(opts: {
       // caller needs to hear "leave the house" first, and nobody should be
       // left in silence with the AI paused.
       const businessName = tenant.settings?.businessName ?? tenant.name;
-      const text = verdict.safety ? safetyReply(businessName, tenant.country) : handoffReply(businessName);
+      const text = verdict.safety ? dangerReply(verdict, businessName, tenant.country) : handoffReply(businessName);
       for (const sentence of text.split(/(?<=[.!?])\s+/)) {
         yield { type: "sentence", text: sentence, msSinceStart: Date.now() - started };
       }
@@ -467,8 +467,10 @@ export async function* runVoiceTurn(opts: {
     }
 
     // Asked whether this is a person: answered truthfully without the model.
-    if (verdict.disclose) {
-      const text = disclosureReply(tenant.settings?.businessName ?? tenant.name);
+    // So is anything said after talk of suicide, until they take it back.
+    const followUp = crisisFollowUp(ordered.filter((m) => m.direction === "inbound").map((m) => m.body), tenant.country);
+    if (verdict.disclose || followUp) {
+      const text = followUp ?? disclosureReply(tenant.settings?.businessName ?? tenant.name);
       yield { type: "sentence", text, msSinceStart: Date.now() - started };
       await db.insert(messagesTable).values({
         tenantId: tenant.id, conversationId: conversation.id,
@@ -477,13 +479,13 @@ export async function* runVoiceTurn(opts: {
       await db.insert(agentRuns).values({
         tenantId: tenant.id, conversationId: conversation.id,
         inboundMessageId: opts.inboundMessageId ?? null,
-        model: "guardrail:disclosure", toolCalls: [],
+        model: followUp ? "guardrail:crisis" : "guardrail:disclosure", toolCalls: [],
         inputTokens: 0, outputTokens: 0, cacheReadTokens: 0,
         latencyMs: Date.now() - started, costUsd: "0", outcome: "replied",
       });
       yield {
         type: "done", fullText: text, latencyMs: Date.now() - started,
-        firstWordMs: Date.now() - started, provider: "guardrail", model: "disclosure",
+        firstWordMs: Date.now() - started, provider: "guardrail", model: followUp ? "crisis" : "disclosure",
       };
       return;
     }
