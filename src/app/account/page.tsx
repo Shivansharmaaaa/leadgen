@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { MIN_PASSWORD } from "@/server/auth/accounts";
 import { businessesFor, getViewer } from "@/server/auth/viewer";
+import { Section } from "../_app/parts";
+import s from "../_app/app.module.css";
 import { AccountBar } from "./AccountBar";
 import { PasswordForm } from "./PasswordForm";
 
@@ -13,20 +15,19 @@ export default async function AccountPage() {
   if (viewer.kind === "operator") redirect("/dashboard");
   const businesses = await businessesFor(viewer);
   return (
-    <main style={{ maxWidth: 600, margin: "0 auto", padding: "40px 24px 100px" }}>
+    <main className={s.page}>
       <AccountBar viewer={viewer} />
-      {businesses.length > 0 && <Link href="/dashboard" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← dashboard</Link>}
-      <h1 style={{ fontSize: 26, margin: "8px 0 24px" }}>Your account</h1>
-      <h2 style={{ fontSize: 16, margin: "0 0 8px" }}>Businesses</h2>
+      <header className={s.head}><div><h1>Your account</h1><p>{viewer.email}</p></div>{businesses.length > 0 && <Link href="/dashboard" className={s.quiet}>Back to the dashboard</Link>}</header>
+      <Section title="Businesses">
       {businesses.length === 0 ? (
-        <p style={{ fontSize: 14 }}>You can&apos;t see any business at the moment. Ask its owner to invite {viewer.email}.</p>
+        <p style={{ fontSize: 15 }}>You can&apos;t see any business at the moment. Ask its owner to invite {viewer.email}.</p>
       ) : (
-        <ul style={{ margin: "0 0 32px", paddingLeft: 18, fontSize: 14, overflowWrap: "anywhere" }}>
+        <ul style={{ margin: 0, paddingLeft: 18, fontSize: 15, overflowWrap: "anywhere" }}>
           {businesses.map(({ tenant: t, role }) => <li key={t.id}>{t.settings?.businessName ?? t.name}: {role === "owner" ? "owner" : "staff"}</li>)}
         </ul>
       )}
-      <h2 style={{ fontSize: 16, margin: "0 0 12px" }}>Password</h2>
-      <PasswordForm email={viewer.email} min={MIN_PASSWORD} />
+      </Section>
+      <Section title="Password"><PasswordForm email={viewer.email} min={MIN_PASSWORD} /></Section>
     </main>
   );
 }

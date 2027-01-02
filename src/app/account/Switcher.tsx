@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { switchBusiness } from "./actions";
+import { input, quiet } from "../_app/styles";
 
 const inCookie = () => document.cookie.match(/(?:^|; )lg_business=([^;]*)/)?.[1] ?? "";
 
@@ -30,10 +31,10 @@ export function Switcher({ current, businesses }: { current: string; businesses:
   return (
     <form action={switchBusiness} style={{ display: "flex", gap: 6, alignItems: "center", minWidth: 0 }}>
       <select name="business" key={current} defaultValue={current} aria-label="Business"
-        style={{ maxWidth: 220, padding: "6px 8px", fontSize: 13, borderRadius: 8, border: "1px solid var(--border)", background: "var(--panel)", color: "var(--text)" }}>
+        style={{ ...input, width: "auto", maxWidth: 220, background: "transparent" }}>
         {businesses.map((b) => <option key={b.slug} value={b.slug}>{b.name}</option>)}
       </select>
-      <button style={{ padding: "6px 10px", fontSize: 13, borderRadius: 8, border: "1px solid var(--border)", background: "none", color: "var(--muted)", cursor: "pointer" }}>Switch</button>
+      <button style={quiet}>Switch</button>
     </form>
   );
 }

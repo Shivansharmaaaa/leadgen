@@ -28,10 +28,10 @@ export function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][
 }
 
 /** The buttons that end a row: small beside a mouse, a thumb's size on a phone or touch screen. */
-export function RowButton({ colour, label, children, ...rest }: {
-  name: string; value: string; colour: string; label: string; children: string;
+export function RowButton({ label, children, ...rest }: {
+  name: string; value: string; label: string; children: string;
 }) {
-  return <button {...rest} aria-label={`${children}: ${label}`} className={s.button} style={{ color: colour }}>{children}</button>;
+  return <button {...rest} aria-label={`${children}: ${label}`} className={s.button}>{children}</button>;
 }
 
 /** A link that sits beside those buttons and is the same size. */

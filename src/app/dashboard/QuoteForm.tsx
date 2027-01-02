@@ -3,13 +3,8 @@
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { saveQuote, type QuoteState } from "./actions";
+import s from "../_app/app.module.css";
 
-// 16px, or an iPhone zooms the page when a field is tapped.
-const input: React.CSSProperties = {
-  width: "100%", minHeight: 44, padding: "8px 10px", fontSize: 16, fontFamily: "inherit", borderRadius: 8,
-  border: "1px solid var(--border)", background: "var(--panel-2)", color: "var(--text)", colorScheme: "dark",
-};
-const label: React.CSSProperties = { fontSize: 12, color: "var(--muted)", display: "block", minWidth: 0 };
 
 type Fields = { service: string; amount: string; sentAt: string; validUntil: string; note: string };
 
@@ -30,34 +25,34 @@ export function QuoteForm({ id, currency, now, customers, editing }: {
       style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12, marginTop: 12 }}
     >
       <input type="hidden" name="id" value={current} />
-      {editing ? <><input type="hidden" name="edit" value="1" /><div style={label}>Customer<div style={{ fontSize: 16, color: "var(--text)", paddingTop: 10 }}>{editing.customer}</div></div></> : (
-        <label style={label}>Customer
-          <select name="customer" required defaultValue="" style={input}>
+      {editing ? <><input type="hidden" name="edit" value="1" /><div className={s.field}>Customer<div style={{ fontWeight: 400, paddingTop: 10 }}>{editing.customer}</div></div></> : (
+        <label className={s.field}>Customer
+          <select name="customer" required defaultValue="">
             <option value="" disabled>Choose…</option>
             {customers.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
         </label>
       )}
-      <label style={label}>What it&apos;s for<input name="service" required maxLength={100} defaultValue={editing?.service} style={input} /></label>
-      <label style={label}>Amount ({currency})<input name="amount" required inputMode="decimal" defaultValue={editing?.amount} placeholder="1,250.00" style={input} /></label>
-      <label style={label}>When you sent it<input name="sentAt" type="datetime-local" required defaultValue={editing?.sentAt ?? now} style={input} /></label>
-      <label style={label}>Valid until (optional)<input name="validUntil" type="date" defaultValue={editing?.validUntil} style={input} /></label>
-      <label style={label}>Note to yourself (optional)<input name="note" maxLength={1000} defaultValue={editing?.note} style={input} /></label>
+      <label className={s.field}>What it&apos;s for<input name="service" required maxLength={100} defaultValue={editing?.service} /></label>
+      <label className={s.field}>Amount ({currency})<input name="amount" required inputMode="decimal" defaultValue={editing?.amount} placeholder="1,250.00" /></label>
+      <label className={s.field}>When you sent it<input name="sentAt" type="datetime-local" required defaultValue={editing?.sentAt ?? now} /></label>
+      <label className={s.field}>Valid until (optional)<input name="validUntil" type="date" defaultValue={editing?.validUntil} /></label>
+      <label className={s.field}>Note to yourself (optional)<input name="note" maxLength={1000} defaultValue={editing?.note} /></label>
       <div style={{ gridColumn: "1 / -1", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
-        <button disabled={pending} style={{ minHeight: 44, padding: "8px 16px", fontSize: 14, fontWeight: 600, borderRadius: 8, border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent)", opacity: pending ? 0.5 : 1 }}>
+        <button disabled={pending} className={s.button}>
           {pending ? "Saving…" : editing ? "Save changes" : "Add quote"}
         </button>
-        {editing && <Link href="/dashboard#quotes" style={{ color: "var(--muted)", fontSize: 14 }}>Cancel</Link>}
-        <span role="status" style={{ fontSize: 13, color: state?.error ? "var(--danger)" : "var(--accent)" }}>{state?.error ?? state?.saved}</span>
+        {editing && <Link href="/dashboard#quotes" className={s.quiet}>Cancel</Link>}
+        <span role="status" style={{ fontSize: 15, color: state?.error ? "var(--danger)" : "var(--accent)" }}>{state?.error ?? state?.saved}</span>
       </div>
     </form>
   );
   if (editing) return form;
-  if (!customers.length) return <p style={{ color: "var(--muted)", fontSize: 13 }}>Once someone has been in touch, you can record a quote for them here.</p>;
+  if (!customers.length) return <p className={s.hint}>Once someone has been in touch, you can record a quote for them here.</p>;
   return (
-    <details style={{ marginTop: 12 }}>
-      <summary style={{ cursor: "pointer", color: "var(--accent)", fontSize: 14, padding: "10px 0" }}>Add a quote you&apos;ve sent</summary>
-      {form}
+    <details className={s.fold} style={{ marginTop: 16 }}>
+      <summary><h3>Add a quote you&apos;ve sent</h3></summary>
+      <div>{form}</div>
     </details>
   );
 }

@@ -33,4 +33,9 @@ button { font: inherit; cursor: pointer; }
 }
 
 :where(h1, h2) { font-family: var(--display, "Avenir Next Condensed"), "Arial Narrow", sans-serif; font-stretch: 75%; font-weight: 800; line-height: 1.05; }
+/* Weaker than any page's own link colour. */
+:where(a) { color: var(--blue); }
 :where(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+/* Read out, not seen. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

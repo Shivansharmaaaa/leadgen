@@ -1,15 +1,11 @@
 import type { CalendarStatus, ConnectResult } from "@/server/integrations/calendar-sync";
 import type { ProviderId } from "@/server/integrations/calendar-provider";
 import { connectCalendar, disconnectOwnCalendar } from "./actions";
+import { button, quiet } from "../_app/styles";
 
 const NAME: Record<ProviderId, string> = { google: "Google Calendar", outlook: "Outlook Calendar" };
 
-const button: React.CSSProperties = {
-  padding: "8px 14px", fontSize: 14, fontWeight: 600, borderRadius: 8, border: 0,
-  background: "var(--accent)", color: "#fff", cursor: "pointer",
-};
-const quiet: React.CSSProperties = { ...button, background: "transparent", color: "var(--muted)", border: "1px solid var(--border)" };
-const line: React.CSSProperties = { fontSize: 14, margin: "0 0 12px" };
+const line: React.CSSProperties = { fontSize: 15, margin: "0 0 12px" };
 
 const RESULT: Record<Exclude<ConnectResult, "connected"> | "left_google" | "left_outlook", string> = {
   not_set_up: "That calendar isn't set up on this server yet.",
@@ -42,7 +38,7 @@ export function CalendarSync({ status, result, tz }: { status: CalendarStatus; r
         <>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>{status.available.map((id) => connect(id, `Connect ${NAME[id]}`))}</div>
           {status.available.includes("outlook") && (
-            <p style={{ fontSize: 12, color: "var(--muted)", margin: "8px 0 0" }}>
+            <p style={{ fontSize: 15, color: "var(--muted)", margin: "8px 0 0" }}>
               Microsoft will say we can change all your calendars, as it offers nothing narrower. We only use your main one.
             </p>
           )}
@@ -65,7 +61,7 @@ export function CalendarSync({ status, result, tz }: { status: CalendarStatus; r
           </p>
           {status.problem && <p role="status" style={{ ...line, color: "var(--warn)" }}>{status.problem}</p>}
           {disconnect}
-          <p style={{ fontSize: 12, color: "var(--muted)", margin: "8px 0 0" }}>Bookings already in your calendar stay there if you disconnect.</p>
+          <p style={{ fontSize: 15, color: "var(--muted)", margin: "8px 0 0" }}>Bookings already in your calendar stay there if you disconnect.</p>
         </>
       )}
     </div>

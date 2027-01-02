@@ -1,8 +1,10 @@
-import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { db, staff } from "@/server/db";
 import { listPeople } from "@/server/auth/accounts";
-import { AccountBar } from "@/app/account/AccountBar";
+import { Section } from "../_app/parts";
+import { NoBusiness, Shell } from "../_app/Shell";
+import look from "../_app/app.module.css";
+import { code, textButton } from "../_app/styles";
 import { pageBusiness } from "@/server/auth/viewer";
 import { People } from "./People";
 import { loadWorking } from "@/server/settings";
@@ -21,10 +23,7 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ calendar?: string }> }) {
   const { calendar } = await searchParams;
   const b = await pageBusiness("/settings", "owner");
-  if (!b) {
-    return <main style={{ maxWidth: 600, margin: "0 auto", padding: 64 }}><h1>No tenant found</h1>
-      <p style={{ color: "var(--muted)" }}>Run <code>npm run seed</code>.</p></main>;
-  }
+  if (!b) return <NoBusiness />;
   const { tenant, viewer } = b;
   const s = tenant.settings ?? {};
   const access = await listPeople(tenant.id);
@@ -36,11 +35,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const nobodyOnCall = !team.some((m) => m.phone && m.alerts && m.onCall);
 
   return (
-    <main style={{ maxWidth: 900, margin: "0 auto", padding: "40px 24px 100px" }}>
-      <AccountBar viewer={viewer} current={tenant.slug} />
-      <Link href="/dashboard" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← dashboard</Link>
-      <h1 style={{ fontSize: 26, margin: "8px 0 28px" }}>Settings</h1>
-
+    <Shell b={b} at="/settings" title="Settings" sub="What your assistant knows, and who it tells.">
       <Section title="Business">
         <BusinessForm businessName={s.businessName ?? tenant.name} agentName={s.agentName ?? "Alex"} asrContext={s.asrContext ?? ""} />
       </Section>
@@ -79,15 +74,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         {!nobodyReachable && nobodyOnCall && <Warn>Nobody is on call, so emergencies after hours go to everyone with alerts on.</Warn>}
         <div style={{ display: "grid", gap: 14 }}>
           {team.map((m) => (
-            <div key={m.id} style={{ padding: 12, border: "1px solid var(--border)", borderRadius: "var(--radius)" }}>
+            <div key={m.id} style={{ paddingBottom: 14, borderBottom: "1px solid var(--border)" }}>
               <StaffForm id={m.id} name={m.name} email={m.email} phone={m.phone} role={m.role} alerts={m.alerts} onCall={m.onCall} />
               <form action={deleteStaff} style={{ marginTop: 6 }}>
                 <input type="hidden" name="id" value={m.id} />
-                <button style={{ background: "none", border: 0, color: "var(--muted)", fontSize: 12, cursor: "pointer", padding: 0 }}>Remove {m.name}</button>
+                <button style={textButton}>Remove {m.name}</button>
               </form>
             </div>
           ))}
-          <div style={{ padding: 12, border: "1px dashed var(--border)", borderRadius: "var(--radius)" }}>
+          <div>
+            <h3 style={{ margin: "0 0 10px", fontSize: 17 }}>Add someone</h3>
             <StaffForm />
           </div>
         </div>
@@ -97,17 +93,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <People people={access.people} waiting={access.waiting} me={viewer.kind === "account" ? viewer.id : null} canReset={viewer.kind === "operator"} />
       </Section>
 
-      <Section title="Lead intake" hint="Leads from forms and marketplaces get a reply in seconds. Texting needs the form's consent wording to name your business; the dashboard tells you if it doesn't.">
+      <Section title="Leads from forms and listings" hint="Connect your website form, Angi, Thumbtack or Zapier, and those leads get a reply in seconds. This part is easiest for whoever looks after your website.">
         <IntakePanel enabled={Boolean(s.intakeKey)} endpoint={`${app}/api/leads?tenant=${tenant.slug}`} />
-        <p style={{ fontSize: 13, color: "var(--muted)", margin: "18px 0 6px" }}>
+        <p style={{ fontSize: 15, color: "var(--muted)", margin: "18px 0 6px" }}>
           Put this next to an unticked checkbox on your form, so leads can be texted straight away:
         </p>
-        <code style={{ display: "block", padding: "10px 12px", background: "var(--panel-2)", borderRadius: 6, fontSize: 13, whiteSpace: "pre-wrap", userSelect: "all" }}>
+        <code style={code}>
           {recommendedConsentWording(s.businessName ?? tenant.name)}
         </code>
-        <details style={{ marginTop: 12, fontSize: 13 }}>
-          <summary style={{ cursor: "pointer", color: "var(--muted)" }}>Example request for your web developer</summary>
-          <code style={{ display: "block", padding: "10px 12px", background: "var(--panel-2)", borderRadius: 6, fontSize: 12, whiteSpace: "pre-wrap", marginTop: 8 }}>
+        <details style={{ marginTop: 12, fontSize: 15 }}>
+          <summary style={{ padding: "12px 0", cursor: "pointer" }}>Example request for your web developer</summary>
+          <code style={code}>
             {`POST ${app}/api/leads?tenant=${tenant.slug}
 x-intake-key: <your key>
 content-type: application/json
@@ -134,8 +130,8 @@ content-type: application/json
         </details>
       </Section>
 
-      <Section title="Website chat" hint="Paste this before </body> on your site.">
-        <code style={{ display: "block", padding: "10px 12px", background: "var(--panel-2)", borderRadius: 6, fontSize: 13, whiteSpace: "pre-wrap", marginBottom: 14 }}>
+      <Section title="Website chat" hint="Puts a chat button on your site. Give this line to whoever looks after it: it goes just before </body>.">
+        <code style={code}>
           {`<script src="${app}/widget.js" data-tenant="${tenant.slug}" data-name="${attr(s.businessName ?? tenant.name)}" async></script>`}
         </code>
         <OriginsForm origins={s.webchatOrigins ?? []} />
@@ -157,16 +153,16 @@ content-type: application/json
         ]} />
       </Section>
 
-      <Section title="Send to your CRM" hint="Every new lead, booking, confirmation, reschedule, handover and opt-out is posted as signed JSON. Check the x-leadgen-signature header with your signing secret.">
+      <Section title="Send to your other software" hint="Every new lead, booking, change and opt-out is sent on as it happens, for a CRM, Zapier or Make. For your developer: it is posted as signed JSON, and the x-leadgen-signature header proves it came from us.">
         {(s.webhooks ?? []).length > 0 && (
           <div style={{ display: "grid", gap: 8, marginBottom: 14 }}>
             {(s.webhooks ?? []).map((w) => (
-              <div key={w.url} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 12px", border: "1px solid var(--border)", borderRadius: 8, fontSize: 13 }}>
+              <div key={w.url} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 12px", border: "1px solid var(--border)", borderRadius: 8, fontSize: 15 }}>
                 <span style={{ wordBreak: "break-all" }}>{w.url}</span>
-                <span style={{ color: "var(--muted)" }}>{w.events?.length ? w.events.join(", ") : "all events"} · secret {w.secret.slice(0, 10)}…</span>
+                <span style={{ color: "var(--muted)" }}>{w.events?.length ? w.events.map((e) => e.replace(/[._]/g, " ")).join(", ") : "everything"} · secret {w.secret.slice(0, 10)}…</span>
                 <form action={deleteWebhook} style={{ marginLeft: "auto" }}>
                   <input type="hidden" name="url" value={w.url} />
-                  <button style={{ background: "none", border: 0, color: "var(--danger)", fontSize: 12, cursor: "pointer" }}>Remove</button>
+                  <button style={textButton} aria-label={`Remove ${w.url}`}>Remove</button>
                 </form>
               </div>
             ))}
@@ -175,17 +171,7 @@ content-type: application/json
         <WebhookForm events={WEBHOOK_EVENTS} />
       </Section>
 
-    </main>
-  );
-}
-
-function Section({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <section id={id} style={{ marginBottom: 36, padding: 20, background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "var(--radius)" }}>
-      <h2 style={{ fontSize: 15, textTransform: "uppercase", letterSpacing: 0.6, color: "var(--muted)", margin: "0 0 4px" }}>{title}</h2>
-      {hint && <p style={{ color: "var(--muted)", fontSize: 13, margin: "0 0 14px" }}>{hint}</p>}
-      {children}
-    </section>
+    </Shell>
   );
 }
 
@@ -205,5 +191,5 @@ function attr(v: string): string {
 }
 
 function Warn({ children }: { children: React.ReactNode }) {
-  return <p style={{ color: "var(--warn)", fontSize: 13, margin: "0 0 12px" }}>{children}</p>;
+  return <p className={look.notice}>{children}</p>;
 }

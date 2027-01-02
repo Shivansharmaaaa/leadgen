@@ -6,18 +6,8 @@ import type { Place } from "@/server/settings";
 import { AddressFields } from "../setup/AddressFields";
 import { HOURS_HINT, HoursFields } from "../setup/HoursFields";
 import { saveAddress, saveAtOnce, saveNotOffered, saveOpeningHours, saveWays, type FormState } from "./actions";
+import { button, input, label, tick } from "../_app/styles";
 
-const input: React.CSSProperties = {
-  // 16px: iOS zooms the page when a smaller field is focused.
-  padding: "9px 10px", fontSize: 16, borderRadius: 8, border: "1px solid var(--border)",
-  background: "var(--panel-2)", color: "var(--text)", width: "100%",
-};
-const label: React.CSSProperties = { fontSize: 13, color: "var(--muted)", display: "block", marginBottom: 4 };
-const button: React.CSSProperties = {
-  padding: "10px 16px", fontSize: 14, fontWeight: 600, borderRadius: 8, border: 0,
-  background: "var(--accent)", color: "#0b0d10", cursor: "pointer", marginTop: 10,
-};
-const tick: React.CSSProperties = { display: "flex", gap: 8, alignItems: "flex-start", padding: "6px 0", fontSize: 14 };
 
 /** Not a form action: React empties the fields after one, and what was typed has to stay when it is refused. */
 function useSave(first: string, work: () => Promise<FormState>) {
@@ -36,11 +26,11 @@ function useSave(first: string, work: () => Promise<FormState>) {
     });
   };
   const field = (id: string) => ({ id, "aria-invalid": Boolean(errors[id]), "aria-describedby": errors[id] ? `${id}-error` : undefined });
-  const problem = (id: string) => errors[id] && <div id={`${id}-error`} role="alert" style={{ color: "var(--danger)", fontSize: 13, marginTop: 4 }}>{errors[id]}</div>;
+  const problem = (id: string) => errors[id] && <div id={`${id}-error`} role="alert" style={{ color: "var(--danger)", fontSize: 15, marginTop: 4 }}>{errors[id]}</div>;
   const foot = (
     <>
-      <button style={{ ...button, opacity: pending ? 0.6 : 1 }} disabled={pending}>{pending ? "Saving…" : "Save"}</button>
-      <div role="status" style={{ color: "var(--accent)", fontSize: 13, marginTop: state?.saved ? 8 : 0 }}>{state?.saved}</div>
+      <button style={{ ...button, marginTop: 14, opacity: pending ? 0.6 : 1 }} disabled={pending}>{pending ? "Saving…" : "Save"}</button>
+      <div role="status" style={{ color: "var(--accent)", fontSize: 15, marginTop: state?.saved ? 8 : 0 }}>{state?.saved}</div>
     </>
   );
   return { onSubmit, form, errors, field, problem, foot, clear: () => setState(undefined) };
@@ -67,7 +57,7 @@ export function AtOnceForm({ initial }: { initial: string }) {
       <label style={label} htmlFor="atOnce">How many customers can you see at the same time?</label>
       <input {...field("atOnce")} inputMode="numeric" placeholder="1" style={{ ...input, maxWidth: 132 }} value={text} onChange={(e) => setText(e.target.value)} />
       {problem("atOnce")}
-      <p style={{ color: "var(--muted)", fontSize: 13, margin: "4px 0 0" }}>Count the people, bays, chairs or tables you can use at once. Blank means one.</p>
+      <p style={{ color: "var(--muted)", fontSize: 15, margin: "4px 0 0" }}>Count the people, bays, chairs or tables you can use at once. Blank means one.</p>
       {foot}
     </form>
   );
@@ -124,7 +114,7 @@ export function AddressForm({ place, ways, country }: { place: Place; ways: Way[
           <label style={tick}><input id={`${at}.share`} type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)}
             aria-invalid={Boolean(errors.share)} aria-describedby={errors.share ? `${at}.share-error` : undefined} />
             <span>Customers don&apos;t come to this address. The assistant may still give it to anyone who asks.</span></label>
-          {errors.share && <div id={`${at}.share-error`} role="alert" style={{ color: "var(--danger)", fontSize: 13 }}>{errors.share}</div>}
+          {errors.share && <div id={`${at}.share-error`} role="alert" style={{ color: "var(--danger)", fontSize: 15 }}>{errors.share}</div>}
         </div>
       )}
       {foot}
@@ -152,10 +142,10 @@ export function HoursForm({ place }: { place: Place }) {
   });
   return (
     <form ref={form} noValidate onSubmit={onSubmit}>
-      <p style={{ color: "var(--muted)", fontSize: 13, margin: "0 0 14px" }}>{HOURS_HINT}</p>
+      <p style={{ color: "var(--muted)", fontSize: 15, margin: "0 0 14px" }}>{HOURS_HINT}</p>
       <HoursFields id={`${place.id}-`} hours={hours} errors={errors} onRemove={clear} onChange={setHours} />
       {foot}
-      <div role="status" style={{ color: "var(--warn)", fontSize: 14, marginTop: outside ? 6 : 0 }}>{outside}</div>
+      <div role="status" style={{ color: "var(--warn)", fontSize: 15, marginTop: outside ? 6 : 0 }}>{outside}</div>
     </form>
   );
 }
