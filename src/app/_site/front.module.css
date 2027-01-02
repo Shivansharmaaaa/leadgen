@@ -9,7 +9,7 @@
 .front :is(h1, h2) { margin: 0; font-family: var(--display); font-weight: 900; line-height: 0.82; text-transform: uppercase; letter-spacing: -0.02em; text-wrap: initial; }
 .front h2 { font-size: clamp(3rem, 8.6vw, 8.5rem); font-stretch: 75%; }
 
-/* 1. Hero: directory yellow, a street of signs, one handset across the roofs. */
+/* 1. Hero: directory yellow, a street of signs, one telephone on the roofs. */
 .front > .hero { position: relative; display: grid; gap: 28px; padding-top: 8px; padding-bottom: 0; background: var(--yolk); color: var(--ink); }
 .hero h1 { font-size: 19.5vw; font-stretch: 75%; }
 .say { max-width: 30em; font-size: 1.1875rem; line-height: 1.45; }
@@ -18,7 +18,9 @@
 .front .go:hover { background: var(--red); translate: 0 -3px; }
 
 .street { container-type: size; position: relative; display: flex; align-items: flex-end; aspect-ratio: 1 / 1.05; margin-inline: -6px; }
-.handset { position: absolute; top: 0; left: -2%; width: 104%; z-index: 1; pointer-events: none; transform-origin: 50% 100%; }
+.phone { position: absolute; top: 2cqw; left: 17%; width: 70%; z-index: 1; overflow: visible; pointer-events: none; }
+.phone g { transform-box: fill-box; transform-origin: 50% 100%; }
+.phone .dial { transform-box: view-box; transform-origin: 360px 292px; }
 .tower {
   --light: var(--red); --dark: #9c1a0c; --paint: var(--paper);
   flex: 1; min-width: 0; height: calc(100cqh - var(--top) * 1cqw); padding: 0; border: 0;
@@ -33,8 +35,8 @@
 .tower[aria-pressed="true"] { --light: var(--ink); --dark: #000; --paint: var(--yolk); }
 .pets { --light: #0d6f63; --dark: #064a41; }
 .salon { --light: var(--pink); --dark: #d65e8d; --paint: var(--ink); }
-/* These two stand under the mouthpiece and earpiece, so their signs hang lower. */
-.salon, .tutor { padding-top: 9cqw; }
+/* These stand under the phone, so their signs hang lower. */
+.garage, .plumber, .florist, .heating { padding-top: 5cqw; }
 .garage { --light: var(--blue); --dark: #0f2683; }
 .florist { --light: var(--paper); --dark: #cfcabb; --paint: var(--red); }
 .heating { --light: #f0701a; --dark: #b54a06; --paint: var(--ink); }
@@ -47,19 +49,19 @@
 .exchange .picked { min-height: 0; font-size: clamp(2.5rem, 5vw, 4.5rem); line-height: 1; color: var(--yolk); text-transform: uppercase; }
 .exchange small { font-size: 0.9375rem; color: #bdb6c4; }
 
-/* 2. Contact sheet, marked up in red pencil. */
-.front > .sheet { padding-top: 40px; background: var(--ink); color: var(--paper); }
+/* 2. A wall of posters, each struck through in white china pencil like a contact sheet. */
+.front > .sheet { padding-top: 40px; padding-bottom: 0; background: var(--ink); color: var(--paper); }
 .sheetHead { display: grid; gap: 22px; margin-bottom: 44px; }
 .sheetHead p { margin: 0; max-width: 34em; font-size: 1.125rem; }
-.roll { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px 5px; }
-.roll p { margin: 7px 4px 0; font-size: 0.9375rem; color: #cfc9d6; }
-.roll time { color: var(--yolk); font-variant-numeric: tabular-nums; }
-.frame { position: relative; aspect-ratio: 3 / 2; display: grid; place-items: center; overflow: clip; overflow-clip-margin: 14px; color: #1b1a1e; background: radial-gradient(circle at 50% 42%, #e9e9e6, #9b9a9c 62%, #57565b); }
-.frame::after { content: ""; position: absolute; inset: 0; background: radial-gradient(#0006 28%, #0000 30%) 0 0 / 4px 4px; mix-blend-mode: multiply; }
-.frame > svg:first-child { height: 86%; filter: drop-shadow(5px 9px 5px #0007); }
-.frame .pencil { position: absolute; inset: -5%; width: 110%; height: 110%; max-width: none; z-index: 1; fill: none; stroke: #ff3b21; stroke-width: 3.6; stroke-linecap: round; }
-/* Sprocket holes: the strip runs above each row of frames. */
-.roll li::before { content: ""; display: block; height: 20px; margin-bottom: 4px; background: repeating-linear-gradient(90deg, #0000 0 9px, #8d8795 9px 20px, #0000 20px 27px) 0 50% / 27px 9px repeat-x; }
+.roll { margin: 0 calc(-1 * clamp(18px, 4vw, 64px)); padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); }
+.roll li { container-type: inline-size; background: var(--ink); }
+.roll figure { position: relative; margin: 0; aspect-ratio: 4 / 5; overflow: hidden; }
+.roll svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.roll .pencil { fill: none; stroke: var(--paper); stroke-width: 9; stroke-linecap: round; }
+.roll li:nth-child(8) .pencil { stroke: var(--blue); }
+.roll p { display: grid; gap: 2px; margin: 0; padding: 5cqw 6cqw 8cqw; }
+.roll time { font: 900 11cqw/0.9 var(--display); font-stretch: 75%; color: var(--yolk); }
+.roll span { font-size: max(0.9375rem, 4.6cqw); font-weight: 600; line-height: 1.2; }
 
 /* 3. Type specimen: each line stretched to the full measure, in two colours like chromatic wood type. */
 .front > .specimen { background: var(--paper); color: var(--ink); }
@@ -131,13 +133,19 @@
 @media (prefers-reduced-motion: no-preference) {
   .tower { animation: rise 0.7s cubic-bezier(0.2, 1.1, 0.4, 1) calc(var(--i) * 55ms) backwards; }
   @keyframes rise { from { translate: 0 100%; } }
-  .handset { animation: ring 0.9s 0.1s; }
-  .street:not(:focus-within) .handset { animation: drop 0.5s 0.75s cubic-bezier(0.5, 0, 0.8, 0.5) backwards, ring 0.9s 1.3s; }
+  .phone { animation: drop 0.5s 0.75s cubic-bezier(0.5, 0, 0.8, 0.5) backwards; }
+  .receiver { animation: ring 0.9s 1.3s; }
+  .body { animation: shake 0.9s 1.3s; }
+  .phone.ringing { animation: none; }
+  .ringing .receiver, .ringing .body { animation-delay: 0.1s; }
+  .ringing .dial { animation: dial 1s cubic-bezier(0.4, 0, 0.3, 1); }
   @keyframes drop { from { translate: 0 -30%; opacity: 0; } 30% { opacity: 1; } }
+  @keyframes dial { 45% { rotate: 150deg; } }
+  @keyframes shake { 0%, 100% { translate: 0 0; } 10%, 30%, 50%, 70% { translate: -3px 0; } 20%, 40%, 60%, 80% { translate: 3px 0; } }
   @keyframes ring {
     0%, 100% { rotate: 0deg; translate: 0 0; }
-    10%, 30%, 50%, 70% { rotate: -2.2deg; translate: 0 -5%; }
-    20%, 40%, 60%, 80% { rotate: 2.2deg; translate: 0 -5%; }
+    10%, 30%, 50%, 70% { rotate: -3deg; translate: 0 -16%; }
+    20%, 40%, 60%, 80% { rotate: 3deg; translate: 0 -16%; }
   }
   @supports (animation-timeline: view()) {
     .pencil path { stroke-dasharray: 1; animation: mark linear both; animation-timeline: view(); animation-range: entry 60% cover 42%; }
