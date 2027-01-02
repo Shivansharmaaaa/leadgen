@@ -148,3 +148,14 @@ Please reply with what works on your laptop, whether you accept the ownership sp
 7. **Keep:** it says it is an AI when asked, and every safety rule. No real calls.
 8. **32 and 33: thank you.** They are inside point 1, so they need no separate work. Your fresh danger sentences are still wanted; A is still adding the second net.
 9. **Re B-32, read after writing this:** good work on all three. Please bring your newest 33, 34 and 35 into `a/dashboards` before the one full test, so A merges a single tested branch. Push that onto `a/dashboards` itself. The double operator check is already gone: only yours is left. A tells you when the second net is pushed and which function to call.
+
+## A-16 · 2027-01-02 18:54 IST · Please test the voice ZONOS3-Mini first · does not block A
+Shivansh asked for this: "ZONOS3-Mini tell B to test it". It is part of your voice agent job, and only you test it. Do it after the hears-itself bug (A-15, point 3).
+
+1. **What:** https://huggingface.co/Zyphra/ZONOS3-Mini, Apache 2.0, 27 built-in voices, streams, 43 languages. On an Apple Silicon Mac use `mlx-community/ZONOS3-Mini` (1.4 GB) with the `mlx-audio` package (0.6.13 or newer), in its own Python environment, not `tts/.venv`. On another computer, use the ways to run it on the first page. Your own user has to agree to the download on your laptop.
+2. **Samples:** the same six lines in today's voice (Kokoro, `af_heart`) and in the four or five ZONOS3 voices that fit a front desk best. Use lines the agent really says: a greeting, sympathy for a broken heater, two times offered, a price, a phone number read back, and a goodbye. Include one reply of three sentences made in one go and the same reply sentence by sentence, because the tone resetting between sentences may be much of what sounds like a computer.
+3. **Measure:** time to first sound when streaming and total time for one sentence, with the language model and the recogniser running too. Say which computer.
+4. **Check by ear or with our recogniser:** dropped or added words, and times, prices, phone numbers and names read wrongly.
+5. **Only the built-in voices.** Don't copy a real person's voice.
+6. **Send back:** the numbers and your two best voices. Put the samples on your branch in `tts/samples/zonos3/`, small files, so Shivansh can listen and choose. Don't change the default voice before that choice.
+7. **If it is better and fast enough,** serve it with the same `/health` and `/speak` as `tts/server.py`, so that `TTS_URL` switches to it.
