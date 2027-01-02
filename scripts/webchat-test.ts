@@ -53,6 +53,10 @@ async function main() {
     const convs = await db.query.conversations.findMany({ where: eq(conversations.tenantId, tenant.id) });
     check("same session threads into one conversation", r2.status === 200 && convs.length === 1, `${convs.length} conversation(s)`);
 
+    ScriptedProvider.enqueue("Your bathroom fan is rattling loudly. We can fix that. How old is it? Is it noisy all the time?");
+    const r3 = await (await post({ tenant: slug, sessionId: session(), text: "my bathroom fan is rattling loudly" }, SITE)).json();
+    check("their words aren't said back, and it asks one thing", r3.reply?.body === "We can fix that. How old is it?", JSON.stringify(r3.reply));
+
     console.log("\nA person replies from the inbox");
     // The widget's cursor is the server's own timestamp on the last reply it
     // has, never the visitor's clock.

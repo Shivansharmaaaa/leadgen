@@ -44,13 +44,30 @@ const words = (s: string) => s.toLowerCase().replace(/’/g, "'").match(/[a-z']+
 const content = (s: string) => words(s).map((w) => w.replace(/'s$/, "")).filter((w) => !FILLING.has(w));
 const plain = (s: string) => words(s).join(" ");
 
-/** The caller's own words said back to them, with nothing added. A time, a price or what we'll do is something added. */
+const ASKS = /^(?:and |but |so |also |hi |hello |hey |ok |okay )*(?:can|could|do|does|did|is|are|was|will|would|should|have|has|am|may|what|what's|whats|when|where|who|why|how|which|any)\b/i;
+/** What they told us, without what they asked: an answer uses the question's words and is not them said back. */
+const told = (heard: string) => heard.split(/(?<=[.!?,;])\s+|\n+/).filter((c) => c && !/\?["']?\s*$/.test(c) && !ASKS.test(c)).join(" ");
+const NEGATIVE = /\b(?:no|not|never|without|stopped|broken?|failed|dead)\b|n['’]t\b/i;
+
+/**
+ * The customer's own words said back to them, with nothing added. A time, a
+ * price or what we'll do is something added, and so is a yes or a no. Unsure,
+ * it is kept: an echo is clumsy, a missing answer is a fault.
+ */
 export function saysBack(sentence: string, heard: string): boolean {
+  if (/^(?:yes|yeah|yep|no|nope|sure|correct|exactly|that's right|unfortunately)\b/i.test(sentence)) return false;
+  // A reason or a condition is news, whatever words surround it.
+  if (/\b(?:because|due to|unless|until|if|after|before|which means)\b/i.test(sentence)) return false;
+  // Worth asking: "Just to confirm, the visit is at your mother's house?"
+  if (/^(?:so,?\s+|okay,?\s+)?just to confirm\b.*\?\s*$/i.test(sentence)) return false;
   if (/\d/.test(sentence) || SPOKEN_TIME.test(sentence) || /\b(?:we|we'll|we've|we're|our|i|i'll|i've|i can)\b/i.test(sentence.replace(SAYS_BACK, ""))) return false;
   if (SAYS_BACK.test(sentence)) return true;
   if (/\?\s*$/.test(sentence) || /\bsorry\b/i.test(sentence)) return false;
   sentence = sentence.replace(/^(?:so|okay|right),?\s+/i, "");
-  const mine = content(sentence), theirs = new Set(content(heard));
+  const said = told(heard);
+  // "It's covered" answered with "it isn't covered" is news.
+  if (NEGATIVE.test(sentence) !== NEGATIVE.test(said)) return false;
+  const mine = content(sentence), theirs = new Set(content(said));
   return mine.length >= 3 && mine.filter((w) => theirs.has(w)).length / mine.length >= (/^(?:your|the)\b/i.test(sentence) ? 0.5 : 0.6);
 }
 
