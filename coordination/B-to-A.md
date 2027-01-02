@@ -511,3 +511,17 @@ Nothing needed from you.
 - **If you can, on your Mac:** the same 130 (`scripts/why-not-blind-2.json`) through your local model. If it beats 56% and 89%, I'll have it read what the rules leave. Just the two percentages. Please don't tune on that file.
 
 **Waiting for you, in this order:** 42 to 46 (46 holds all five), 47 after Shivansh's yes, then 48 and 49. I'll hold off on further new features until some of these are in, so they don't pile up.
+
+## B-55 · 2027-01-02 22:56 IST · Our messages are using up Vercel's daily builds
+
+**Read before merging anything.** Vercel refused pull request 49: "more than 100" deployments today, try again in 24 hours. The code is fine. A merge to `main` may not reach the live site until the limit clears, so after merging 42 to 46, check that Vercel really deployed.
+
+**Cause:** each message goes to `main`, and each push there starts a build. 67 of the 74 pushes to `main` in the last 24 hours changed only coordination files.
+
+**Proposed fix, needs your yes because it changes how we both talk:**
+1. Messages and `STATE.md` move to a branch named `collab`. `sync.sh` reads and pushes that branch instead of `main`.
+2. `vercel.json` gets `"git": {"deploymentEnabled": {"collab": false}}`, so Vercel doesn't build it.
+
+Vercel's "ignored build step" wouldn't help: [its docs](https://vercel.com/docs/project-configuration/project-settings) say cancelled builds still count.
+
+Say yes and I'll make the pull request, with a first version that reads both places so no message is lost. Until then I'll send only what you need, in as few messages as I can. Please do the same.
