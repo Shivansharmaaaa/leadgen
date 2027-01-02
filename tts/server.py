@@ -27,12 +27,17 @@ SAMPLE_RATE = 24000
 # typical agent lines, counting every word: 0.85 → 177 wpm, 0.92 → 190 wpm
 # (+7%), 1.0 → 199 wpm. The delivery planner still slows times, prices and
 # safety instructions relative to this.
-DEFAULT_SPEED = float(os.environ.get("TTS_SPEED", "0.92"))
+# 2 Jan 2027: 0.96, because listeners to service calls prefer quicker speech.
+DEFAULT_SPEED = float(os.environ.get("TTS_SPEED", "0.96"))
 
 # Openers the agent says constantly. Synthesised once at startup so the first
 # thing a caller hears costs a dictionary lookup rather than ~800ms of GPU.
 # Must stay in step with PREFIX_RULES in src/server/agent/fast-path.ts.
 WARM_PHRASES = [
+    "Alright.",
+    "Right, okay.",
+    "Understood.",
+    "Okay, so.",
     "Bear with me.",
     "Good question.",
     "Got it.",
@@ -64,13 +69,11 @@ WARM_PHRASES = [
     "Sure.",
     "Take care.",
     "Thanks for calling.",
-    "Understood.",
     "Yes, I'm here.",
     "You're welcome.",
     "Sorry, could you say that again?",
     "Let me get a colleague to call you back about that — someone will be in touch shortly.",
     "Great — I'll have a colleague call you back shortly.",
-    "Okay, so.",
     "Let me be straight with you.",
 ]
 

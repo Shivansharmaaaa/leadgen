@@ -219,8 +219,7 @@ const PREFIX_RULES: PrefixRule[] = [
       "Okay.",
       "Got it.",
       "Sure.",
-      "Mm-hmm.",
-      "Understood.",
+      "Right, okay.",
     ],
   },
   {
@@ -238,8 +237,8 @@ const PREFIX_RULES: PrefixRule[] = [
     test: /\b(?:not (?:working|cooling|heating|turning on)|stopped working|broken|broke down|won'?t (?:turn on|start|work|cool|heat)|no (?:heat|cooling|air|hot water)|blowing (?:warm|cold|hot)|emergency|urgent|right away|as soon as possible|asap|freezing|flooding|burst|noise|noisy|banging|rattling|grinding|leak|leaking|dripping|smells?|hurts?|pain)\b/i,
     openers: [
       "Okay.",
-      "Understood.",
-      "Okay, so.",
+      "Right, okay.",
+      "Alright.",
     ],
   },
   {
@@ -291,9 +290,8 @@ const PREFIX_RULES: PrefixRule[] = [
     intent: "yes_no_question",
     test: /^(?:can|could|do|does|is|are|would|should|will|have|has)\b/i,
     openers: [
-      "Good question.",
       "Let me check.",
-      "Okay, so.",
+      "Alright.",
     ],
   },
   {
@@ -302,7 +300,6 @@ const PREFIX_RULES: PrefixRule[] = [
     openers: [
       "Sure.",
       "Let me help with that.",
-      "Good question.",
     ],
   },
 ];

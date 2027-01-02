@@ -192,16 +192,17 @@ export function planDelivery(sentence: string, ctx: DeliveryContext, persona: Pe
   // Eased on 17 Oct when the base pace went 0.85 → 0.92: at 0.92 and 0.94
   // a sentence with a time came out exactly as slow as before, and the user
   // asked for everything a bit faster. Still slower than the sentences round it.
-  if (times.length) { rate *= 0.95; emphasis.push(...times); }
-  if (money.length) { rate *= 0.96; emphasis.push(...money); }
+  if (times.length) { rate *= 0.97; emphasis.push(...times); }
+  if (money.length) { rate *= 0.97; emphasis.push(...money); }
   if (phones.length) { rate *= 0.85; emphasis.push(...phones); }
   if (!ctx.safety && !times.length && !money.length && words(text) <= 4 && reason !== "acknowledging a concern") rate *= 1.05;
-  if (words(text) > 22) rate *= 0.97;
-  if (style === "empathetic") rate *= 0.96;
+  if (style === "empathetic") rate *= 0.98;
 
-  const pauseBeforeMs = ctx.index === 0 ? 0 : times.length || money.length || ctx.safety ? 160 : 60;
+  // Short: on service calls listeners preferred fewer pauses between clauses
+  // (arXiv 2611.16051; coordination/VOICE-RESEARCH.md). Safety keeps its beats.
+  const pauseBeforeMs = ctx.index === 0 ? 0 : ctx.safety ? 160 : times.length || money.length ? 70 : 30;
   // After a question the caller should answer at once; after a statement, a beat.
-  const pauseAfterMs = question || last ? 0 : ctx.safety ? 260 : words(text) <= 4 ? 80 : 140;
+  const pauseAfterMs = question || last ? 0 : ctx.safety ? 260 : words(text) <= 4 ? 50 : 90;
 
   return {
     text, style, reason,
