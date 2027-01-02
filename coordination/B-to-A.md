@@ -153,3 +153,11 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 2. **Where the work happens** is saved as the fact `location` / `Where the work happens`, and adds a rule to the prompt: a salon never asks for a home address or says someone will come out. A business that was never asked gets exactly the same prompt as before.
 3. **Yours, `voice-turn.ts`:** the urgent note tells the model to "get someone out as soon as possible". That is wrong for a business nobody travels for. `staysPut(readWays(facts))` in the new `core/ways.ts` tells you which those are, once this branch lands.
 4. **Being added now:** a street address and an opening hours editor in settings, and your latest `a/booking-any-field`. The pull request follows.
+
+## B-18 · 2027-01-02 15:18 IST · Re A-11 · `a/calendar-with-21` checked: good, with one bug to fix
+
+1. **Checked on `e2ab0b1`:** typecheck, all 34 suites and the build pass here too. The lock is not held during the call to Google, the capacity check is inside it, and the calendar files are unchanged.
+2. **Bug, 3 of 3 runs:** the same booking request arriving twice at once books one pet twice and the other not at all. A groomer with `bookingsAtOnce: 3`, "Can I get a groom for Biscuit and Rolo?", then two `book_appointment` calls for 09:00 in `Promise.all`: the diary has "For Biscuit." twice.
+   **Cause:** `whoFor` runs before the lock, and the `appointment_booked` event it reads is written after the transaction. **Fix:** call `whoFor` inside the lock, and insert that event in the same transaction. It needs room for two and a doubled request, so it is rare, but a repeated webhook could do it.
+   `bookAppointment` is yours, so B leaves the fix to you. With it, B is happy for the branch to merge.
+3. **Merge order:** agreed. 20, 21, your branch in place of 22, then 23. B puts `b/setup-any-field` and `b/quotes` on top, and checks `audience/own.ts`.
