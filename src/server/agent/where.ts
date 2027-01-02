@@ -62,7 +62,7 @@ const plain = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]);
 /** "Salem", "New Bedford", "Salem, New Hampshire", "02301". Not "AC" or "my house". */
 const isName = (x: string) => /^\d{5}$/.test(x) || (x.split(/,? /).length <= 4 && x.split(/,? /).every((w) => /^[A-Z][a-z][a-z'-]*$|^St\.?$/.test(w)));
-const NOT_A_PLACE = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|today|tomorrow|tonight|weekends?|christmas|easter|thanksgiving|holidays?|english|spanish|french|january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
+const NOT_A_PLACE = /\b(?:medicare|medicaid|aetna|cigna|bupa|insurance|botox|invisalign|accidents?|weddings?|parties|funerals?|breakfast|brunch|lunch|dinner|coffee|guinness|beer|wine|hondas?|toyotas?|fords?|mercedes|bmws?|audis?|teslas?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|today|tomorrow|tonight|weekends?|christmas|easter|thanksgiving|holidays?|english|spanish|french|january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
 
 /** The answer, or null when the message is anything else. `facts`: the rest of what the business has written down. */
 export function whereAnswer(text: string, places: Place[], facts: { category: string; key: string; value: string }[] = []): string | null {

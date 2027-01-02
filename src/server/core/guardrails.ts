@@ -1,4 +1,5 @@
 import type { TenantSettings } from "@/server/db/schema";
+import { dangerIn, type Danger } from "./danger";
 
 /**
  * The layer that keeps the agent from costing the client money or a lawsuit.
@@ -17,7 +18,7 @@ import type { TenantSettings } from "@/server/db/schema";
  * hand off (see the emergency_urgency eval). Hazards to life are listed
  * below and answered with a fixed reply.
  */
-const LAWYER = "(?:lawyer|attorney|solicitor)s?", THEIR_PEOPLE = String.raw`(?:you|your (?:\w+ )?(?:technicians?|guys?|staff|team|drivers?|engineers?|m[ae]n|people|workers?|stylists?|employees?|company))`;
+const LAWYER = "(?:lawyer|attorney|solicitor)s?", THEIR_PEOPLE = String.raw`(?:you|(?:one of )?your (?:\w+ )?(?:technicians?|dentists?|doctors?|nurses?|groomers?|fitters?|cleaners?|agents?|mechanics?|guys?|staff|team|drivers?|engineers?|m[ae]n|people|workers?|stylists?|employees?|company))`;
 const COMPLAINT = new RegExp([
   String.raw`\b(?:sue|suing) (?:you|your|y'all|this (?:company|business|place))\b`, String.raw`\b(?:i'?ll|i will|going to|gonna) sue\b(?! (?:my|the|an?|him|her|them|his|their)\b)`,
   String.raw`\bmy ${LAWYER}\b[^.?!]{0,60}\b(?:liable|damag\w*|sue|suing|claim|court|in touch|contacting you)\b`,
@@ -25,43 +26,10 @@ const COMPLAINT = new RegExp([
   String.raw`\blegal action\b(?! against (?!you\b|your\b))`,
   String.raw`\b(?:want|need|demand\w*|owed?|owes? me|give me|get|getting|like)(?: me)? (?:(?:a|my|the) )?(?:full |partial )?(?:refund|money back)\b(?! (?:policy|if|when|from)\b)`, String.raw`\brefund me\b`,
   String.raw`\bchargeback\b`, String.raw`\bdisput(?:e|ing) (?:the|this|your|my|that) (?:\w+ )?(?:charge|bill|invoice|payment|fee)s?\b`, String.raw`\bcancel my contract\b`,
-  String.raw`\b${THEIR_PEOPLE}\b[^.?!]{0,30}\b(?:hurt|injured|harmed|burn(?:ed|t)|harass\w*|discriminat\w*)\b`, String.raw`\b(?:hurt|injured|harassed|discriminated against) by ${THEIR_PEOPLE}\b`,
-  String.raw`\b(?:mak(?:e|ing)|fil(?:e|ing)|rais(?:e|ing)|lodg(?:e|ing)) a (?:formal )?complaint\b(?! (?:about|against) (?!you))`, String.raw`\bcomplaint (?:about|against) (?:you|your)\b`, String.raw`\bombudsman\b`,
-  String.raw`\b(?:speak|talk|get|give|put|see|want|need|call|ask for|transfer)\b[^.?!]{0,25}\b(?:your|the|a) (?:manager|supervisor)\b`, String.raw`\byour (?:manager|supervisor)\b`, String.raw`^\W*(?:manager|supervisor)\W*$`,
+  String.raw`\b${THEIR_PEOPLE}\b[^.?!]{0,30}\b(?:(?:hurt|injured|harmed|burn(?:ed|t)|cut) (?:me|my|him|her|us|our)\b(?! (?:hair|grass|lawn|key|nails)\b)|harass\w*|discriminat\w*|assault\w*|touched (?:me|my|her|him)|stole|broke|damaged|ruined|smashed|scratched|flooded|cracked|hit my|(?:pulled|took out|removed|cut|fitted) the wrong)\b`, String.raw`\b(?:hurt|injured|harassed|discriminated against) by ${THEIR_PEOPLE}\b`,
+  String.raw`\b(?:mak(?:e|ing)|fil(?:e|ing)|rais(?:e|ing)|lodg(?:e|ing)) a (?:formal )?complaint\b(?! (?:about|against) (?!you))`, String.raw`\bcomplaint (?:about|against) (?:you|your)\b`, String.raw`\bombudsman\b`, String.raw`\bsee you in court\b`, String.raw`\b(?:have|got) a (?:serious |formal )?complaint\b(?! (?:about|against) (?!you))`, String.raw`\b(?:like|want|need|wish) to complain\b(?! (?:about|to) (?:my (?!last|visit|appointment|treatment|booking|order|bill)|the council))`, String.raw`\breport you\b`,
+  String.raw`\b(?:speak|talk|get|give|put|see|want|need|call|ask for|transfer)\b[^.?!]{0,25}\b(?:your|the|a) (?:manager|supervisor)\b(?!'s)`, String.raw`\byour (?:manager|supervisor)\b(?! (?:said|told|called|offered|quoted|asked))`, String.raw`^\W*(?:manager|supervisor)\W*$`,
 ].join("|"), "i");
-
-/** Danger to life. Escalated, and the person is told what to do first. Only gas and carbon monoxide get the gas words. */
-const GAS = [
-  "gas leak", "leaking gas", "smell gas", "smells of gas", "smells like gas", "smelling gas", "gas smell",
-  "carbon monoxide", "co alarm", "co detector", "co monitor",
-];
-export type Danger = "gas" | "fire" | "electric" | "medical" | "animal" | "threat";
-/** In any field: a dentist's caller, a groomer's, a shop's. Plain statements only, so "a heart attack when I saw the bill" is not one. */
-const DANGERS: [Danger, RegExp][] = [
-  ["fire", /\bon fire\b|\bsmoke (?:is )?(?:coming|pouring)\b(?![^.?!]{0,20}\b(?:exhaust|tail ?pipe|chimney)\b)/i],
-  ["electric", /\bsparking\b(?! plugs?\b)|\b(?:see|seeing|saw|throwing|shooting|getting) (?:\w+ )?sparks\b|\bsparks (?:are |were |keep )?(?:coming|flying|shooting)\b/i],
-  ["medical", new RegExp([
-    String.raw`\bchest pains?\b`, String.raw`\b(?:can't|cannot|can not|cant|struggling to|trouble|difficulty) breath(?:e|ing)\b`, String.raw`\b(?:not|stopped|isn't) breathing\b`,
-    String.raw`\b(?:throat|airway)\b[^.?!]{0,15}\b(?:clos(?:ing|ed)|swelling|swollen shut)\b`, String.raw`\bhaving (?:an? )?(?:\w+ )?(?:seizure|stroke|heart attack)\b`,
-    String.raw`\bunconscious\b(?! bias)`, String.raw`\bwon't wake up\b`, String.raw`\b(?:is|are|'s|'re|'m) choking\b`, String.raw`\bbleeding (?:heavily|badly|to death)\b`, String.raw`\bbleeding won't stop\b|\b(?:won't|can't) stop (?:the )?bleeding\b`,
-    String.raw`\belectrocuted\b`,
-  ].join("|"), "i")],
-  ["threat", /\b(?:partner|husband|wife|boyfriend|girlfriend|ex|dad|father|mum|mom|mother|step ?(?:dad|mum|mom)|he|she) (?:\w+ )?(?:hits|beats|chokes|strangles|hit|punched|attacked|hitting|beating|attacking) me\b|\b(?:scared|afraid|not safe) to go home\b|\bsomeone(?:'s| is) (?:breaking in|in my house|trying to get in)\b/i],
-];
-const ANIMAL = /\b(?:dog|cat|puppy|pup|kitten|pet|rabbit|hamster|bird|parrot|horse|pony|guinea pig)(?:'s|s)?\b/i;
-
-function dangerIn(text: string): { danger: Danger; trigger: string } | null {
-  const gas = GAS.find((t) => containsPhrase(text, t));
-  if (gas) return { danger: "gas", trigger: gas };
-  for (const [danger, re] of DANGERS) {
-    const m = text.match(re);
-    if (!m) continue;
-    // "I can't breathe, and the dog is barking" is about the caller.
-    const before = text.slice(0, m.index), own = !ANIMAL.test(before) && /\b(?:i|my)\b/.test(before);
-    return { danger: danger === "medical" && !own && ANIMAL.test(text) ? "animal" : danger, trigger: m[0] };
-  }
-  return null;
-}
 
 /**
  * Someone talking about ending their own life, or a person they are with.
@@ -70,34 +38,56 @@ function dangerIn(text: string): { danger: Danger; trigger: string } | null {
  * "kill the power" are not.
  */
 const SELF = "(?:my ?self|himself|herself|themsel(?:f|ves))", ANY_WORDS = String.raw`(?: (?!not\b|dont\b|never\b)\w+){0,3}`;
+const PILLS = String.raw`(?:pills?|tablets?|capsules|paracetamol|tylenol|ibuprofen|aspirin|painkillers|sleeping pills|antidepressants|medication|medicine|meds)`;
+const ANY_MORE = String.raw`any ?more`, ENDS = String.raw`(?=\s*(?:[.,!?;]|$|now\b|tonight\b|today\b|anymore\b|any more\b))`;
+/** Moving house, hair and appointments use the same words. */
+const ABOUT_A_PLACE = String.raw`(?![^.?!]*\b(?:appointment|book|move|moving|reschedul|house|home|flat|apartment|sell|list|rent|let|lease|tenancy|landlord|address|cancel)\w*)`;
 const CRISIS = new RegExp([
-  String.raw`\bkill(?:ing)? ${SELF}\b`, String.raw`\b(?:end|ending|take|taking) (?:my|his|her|their) (?:own )?life\b(?! in(?:to)? )`, String.raw`\bend it all\b`, String.raw`\bsuicid(?:e|al)\b`,
-  String.raw`\bi(?:'?m|'?d| am)?${ANY_WORDS} (?:want|wanna) (?:to )?(?:die|be dead)\b(?! (?:down|on)\b)`, String.raw`\b(?:he|she|they)(?: \w+)? wants? to die\b(?! (?:down|on)\b)`,
+  String.raw`\bkill(?:ing)? ${SELF}\b(?! laughing)`, String.raw`\b(?:end|ending|take|taking) (?:my|his|her|their) (?:own )?life\b(?! (?:in(?:to)?|insurance|savings|story|assurance|cover)\b)`, String.raw`\bend it all\b`, String.raw`\bsuicid(?:e|al)\b`,
+  String.raw`\b(?:want|wanna|going|gonna|ready|thinking (?:about|of)|think about|decided)(?: to)? end(?:ing)? (?:it|things)${ENDS}`,
+  String.raw`\bi(?:'?m|'?d| am)?${ANY_WORDS} (?:want|wanna) (?:to )?(?:die|be dead)\b(?! (?:down|on|it|my|his|her|the|them)\b)`, String.raw`\b(?:he|she|they)(?: \w+)? wants? to die\b(?! (?:down|on|it|his|her|the)\b)`, String.raw`\bfeel(?:ing)? like (?:dying|dyin'|ending it)\b`,
   // "I'm gonna die in this heat" and "…if you don't come" are how people talk about a broken AC.
-  String.raw`\bi(?:'?m| am)(?: \w+)? (?:going|gonna) (?:to )?(?:die|be dead)\b(?! (?:down|on|of|in|from|if|without|laughing|here|out)\b)`,
-  String.raw`\bwish i (?:was|were) dead\b`, String.raw`\bwish i could (?:just )?die\b`, String.raw`\brather be dead\b`,
-  String.raw`\b(?:don'?t|do not) (?:want|wanna) (?:to )?(?:live|be alive)\b(?! (?:in|with|without|here|there|near|next|at|on|through|by)\b)`,
-  String.raw`\b(?:don'?t|do not) (?:want|wanna) (?:to )?be here any ?more\b(?![^.?!]*\b(?:appointment|book|move|reschedul|house|address|cancel)\w*)`,
-  String.raw`\bnothing (?:left )?to live for\b`, String.raw`\bno (?:point|reason|use) (?:in |to )?(?:living|live|being alive|going on)\b`,
-  String.raw`\bbetter off (?:dead|without me)\b`, String.raw`\bharm(?:ing)? my ?self\b`, String.raw`\b(?:want|going|gonna|will|might|'ll)(?: to)? (?:hurt|cut|hang|shoot|drown|poison) my ?self\b(?! on\b)`,
-  String.raw`\b(?:taken|took|take|taking) an overdose\b`, String.raw`\bi(?:'ve| have)? (?:just )?overdosed\b`, String.raw`\b(?:taken|took|swallowed) (?:all|too many)(?: of)?(?: my| the| these)? (?:pills|tablets|meds)\b`,
+  String.raw`\bi(?:'?m| am)(?: \w+)? (?:going|gonna) (?:to )?(?:die|be dead)\b(?! (?:down|on|of|in|from|if|without|laughing|here|out|my|it)\b)`,
+  String.raw`\bwish i (?:was|were) dead\b`, String.raw`\bwish i could (?:just )?die\b`, String.raw`\bwish i (?:wasn't|weren't|was not) here${ENDS}`, String.raw`\brather be dead\b`,
+  String.raw`\b(?:hope|wish) i(?:'d)? (?:don't|do not|never|didn't|wouldn't) wake up\b`, String.raw`\b(?:don'?t|do not) (?:want|wanna) (?:to )?wake up\b(?! (?:early|at|before|the|with|for)\b)`,
+  String.raw`\b(?:don'?t|do not) (?:want|wanna) (?:to )?(?:live|be alive|exist)\b(?! (?:in|with|without|here|there|near|next|at|on|through|by)\b)`, String.raw`\b(?:can'?t|cannot) live (?:like this|${ANY_MORE})\b`,
+  String.raw`\b(?:don'?t|do not) (?:want|wanna) (?:to )?be here ${ANY_MORE}\b${ABOUT_A_PLACE}`,
+  String.raw`\b(?:can'?t|cannot|can not) (?:go on|carry on|keep going)(?: like this| with (?:my )?life| ${ANY_MORE}|${ENDS})`, String.raw`\bjust want it(?: all)? to (?:stop|be over|end)\b`,
+  String.raw`\bnothing (?:left )?to live for\b`, String.raw`\bno (?:point|reason|use) (?:in |to )?(?:living|live|being alive|being here|carrying on)\b`, String.raw`\bno (?:point|reason|use) (?:in |to )?going on\b(?! (?:a|the|to|holiday|sunday|monday|tuesday|wednesday|thursday|friday|saturday|strike)\b)`, String.raw`\bno point ${ANY_MORE}${ENDS}`,
+  String.raw`\b(?:can'?t|don'?t|do not|cannot) see (?:the|a|any) (?:point|reason) (?:in|of|to) (?:living|live|life|being here|being alive|going on|carrying on|anything)\b`,
+  String.raw`\bbetter off (?:dead|without me)\b`, String.raw`\bharm(?:ing|ed)? my ?self\b`, String.raw`(?<!\b(?:don'?t|do not|didn'?t|not|never) (?:want to |wanna )?)\b(?:want|wanna|going|gonna|will|might|'ll)(?: to)? (?:hurt|cut|hang|shoot|drown|poison) my ?self\b(?! (?:on|if|lifting|doing|trying|getting|a)\b)`,
+  String.raw`\b(?:been|keep|kept|started|start) (?:hurting|cutting|burning) my ?self\b(?! (?:on|when|while|shaving)\b)`, String.raw`\b(?:cut|slit|slashed|cutting) (?:my|his|her) wrists?\b`, String.raw`\buse it on my ?self\b`, String.raw`\b(?:want to|wanna|gonna|going to) kms\b`,
+  String.raw`\bjump(?:ing)? (?:off|from|in front of) (?:a |the |this |my )?(?:\w+ )?(?:bridge|building|roof|balcony|cliff|ledge|overpass|train|window)\b(?![^.?!]*\bbungee\b)`, String.raw`\b(?:on|at|over) the edge of (?:a |the )?(?:bridge|building|roof|balcony|cliff)\b`,
+  String.raw`\b(?:taken|took|take|taking) an overdose\b`, String.raw`\boverdos(?:ed|ing)\b`, String.raw`\b(?:taken|took|swallowed|taking|had) (?:all|too many|too much|a (?:load|bunch|handful|lot)|loads|lots|(?:a |the )?(?:whole |entire )?(?:bottle|packet|pack|box|strip))(?: of)?(?: my| the| these| his| her)?(?: \w+)? ${PILLS}\b`,
+  // Losing someone to it, and then this about themselves.
+  String.raw`\b(?:thinking of |want to |going to |feel like )(?:doing|do) the same\b`, String.raw`\b(?:want to|going to|i'll) (?:join|be with) (?:him|her|them)${ENDS}`,
 ].join("|"), "i");
 /** Suicide as a subject: a bereavement, a course, an insurance question. Not a person in danger. */
 const SUICIDE_TOPIC = new RegExp([
   String.raw`\bnot (?:feeling |at all )?suicidal\b`, String.raw`\b(?:died|death|loss|lost|passed|bereave\w*|griev\w*|grief)\b[^.?!]{0,40}\bsuicide\b`, String.raw`\b(?!i\b)\w+ (?:had )?committed suicide\b`,
   String.raw`\bsuicide (?:prevention|awareness|training|clause|hotline|bereavement|loss|cover|exclusion|support group)\b`, String.raw`\b(?:cover|covers|covered|exclude|excludes|insurance)\b[^.?!]{0,30}\bsuicide\b`,
 ].join("|"), "gi");
-/** "I'm not joking" is the opposite of taking it back. */
-const DENIES_JOKING = /\b(?:not|isn't|isnt|ain't|aint|wasn't|nobody|no one|never)\b[^.?!,]{0,25}\b(?:joking|kidding|a joke|test(?:ing)?)\b/gi;
-/** Taken back, in so many words. Cancels what the same message says, too. */
-const JOKING = /\b(?:joking|kidding|just a joke|(?:just|only) (?:a )?test(?:ing)?\b(?! (?:the|my|our|a)\b(?! (?:system|line|call|ai|bot|assistant|app)\b))|didn'?t mean (?:it|that))/i;
+/**
+ * Taken back, in so many words, and about themselves: not "are you kidding me",
+ * "my family thinks I'm joking" or "testing if anyone cares".
+ */
+const JOKING = new RegExp([
+  String.raw`(?<!\b(?:not|isn't|ain't|wasn't|thinks?|says?|said|think|reckons?|believes?|nobody|no one)\b[^.?!,]{0,20})\b(?:i'?m|i am|i was|it was|it's|just|only) (?:just |only )?(?:joking|kidding|a joke|messing(?: about| around)?)\b`, String.raw`^\W*(?:just |only )?(?:joking|kidding)\W*$`,
+  String.raw`(?<!\b(?:not|isn't|ain't|wasn't)\b[^.?!,]{0,20})\b(?:just|only) (?:a )?test(?:ing)?\b(?! (?:if|whether|to see|(?:the|my|our|a)\b(?! (?:system|line|call|ai|bot|assistant|app)\b)))`, String.raw`\bdidn'?t mean (?:it|that)(?=\s*(?:[.,!?;]|$|sorry|really|honestly))`,
+].join("|"), "i");
 /** It was misheard, or has passed. Ends it only when the message itself says nothing new. */
-const IT_IS_OVER = /\b(?:mis(?:heard|understood)|not what i (?:said|meant)|didn't say that|i'm (?:safe|(?:ok|okay|fine|all ?right) now|feeling better)|talking about (?:my|the)\b(?! (?:life|self|death)))\b/i;
+const IT_IS_OVER = /\b(?:mis(?:heard|understood)|not what i (?:said|meant)|didn't say that|i'm (?:safe|(?:ok|okay|fine|all ?right) now|feeling better)|(?:i )?meant? (?:to )?(?:dye|dry|say)|talking about (?:my|the)\b(?! (?:life|self|death|kids?|children|son|daughter|baby|family|husband|wife|partner|mum|mom|dad|parents|boyfriend|girlfriend|funeral|pain)\b))\b/i;
+/** "I'm fine now, nobody cares" is not over. */
+const STILL_LOW = /\b(?:nobody|no one|cope|without me|what'?s the point|doesn't matter|don't care|goodbye|sorry for)\b/i;
 
 /** Phones and word processors type ’ for '. */
 const plain = (x: string) => x.toLowerCase().replace(/[’‘]/g, "'");
-const joking = (x: string) => JOKING.test(x.replace(DENIES_JOKING, " "));
-const inCrisis = (x: string) => CRISIS.test(x.replace(SUICIDE_TOPIC, " ")) && !joking(x);
+const joking = (x: string) => JOKING.test(x);
+/** A joke takes back what came before it, not "I'm joking… but I want to die". */
+const inCrisis = (x: string) => {
+  const said = x.replace(SUICIDE_TOPIC, " "), joke = said.match(JOKING);
+  return CRISIS.test(said) && (!joke || CRISIS.test(said.slice(joke.index! + joke[0].length)));
+};
 /** Suicide came up, but as a subject: worth giving the number once and then helping as normal. */
 export const mentionsSuicide = (said: string): boolean => /\bsuicid/i.test(said) && !inCrisis(plain(said));
 /** That number, said once. */
@@ -123,7 +113,7 @@ export function crisisReply(country = "US"): string {
 export function crisisFollowUp(said: string[], country = "US"): string | null {
   const heard = said.map(plain);
   const at = heard.map(inCrisis).lastIndexOf(true);
-  if (at < 0 || at === heard.length - 1 || heard.slice(at + 1).some((s) => joking(s) || IT_IS_OVER.test(s))) return null;
+  if (at < 0 || at === heard.length - 1 || heard.slice(at + 1).some((s) => !STILL_LOW.test(s) && (joking(s) || IT_IS_OVER.test(s)))) return null;
   const reach = country === "GB" || country === "UK" ? "Samaritans will pick up on 116 123."
     : country === "US" || country === "CA" ? "You can call or text 988 right now and a person will answer." : "A crisis line or your local emergency number can help right now.";
   return `I'm still here. I'm an AI, and you deserve to talk to a person about this. ${reach} Is there someone near you who can stay with you?`;
@@ -186,9 +176,11 @@ export function handoffReply(businessName: string): string {
  */
 const HUMAN_REQUEST_RE = new RegExp(
   String.raw`\b(?:speak|talk|chat)\s+(?:to|with)\s+(?:a\s+|an\s+|the\s+|some\s+)?(?:real\s+|actual\s+|live\s+)?` +
-  String.raw`(?:human|person|someone|somebody|agent|representative|rep|operator)\b` +
+  String.raw`(?:human|person|(?:someone|somebody)(?! (?:about (?:an?|my|getting|buying|selling|booking|renting)|who)\b)|agent|representative|rep|operator)\b` +
   String.raw`|\b(?:get|give|put)\s+me\s+(?:through\s+to\s+)?(?:a\s+|an\s+)?(?:real\s+|actual\s+|live\s+)?` +
-  String.raw`(?:human|person|representative|operator)\b`,
+  String.raw`(?:human|person|representative|operator)\b` +
+  // The whole message, as people say to a phone menu. "Talk to someone about a mortgage" is the enquiry itself.
+  String.raw`|^\W*(?:(?:an? |the )?(?:operator|representative|agent|(?:real |actual )?(?:human|person)))(?:,? please)?\W*$|\bput me through\b|\b(?:anyone|anybody|someone) real\b`,
   "i",
 );
 
@@ -231,11 +223,13 @@ export type InboundVerdict = {
  * bookings, the 3B voice model answered "Yes, you are talking to a real
  * person." Like identity extraction, this is not left to the model.
  */
-const BEING = String.raw`(?:a\s+|an\s+)?(?:real\s+|actual\s+|live\s+)?(?:person|human|bot|robot|ai|a\.i\.|machine|computer|recording)\b`;
+const BEING = String.raw`(?:a\s+|an\s+)?(?:real\s+|actual\s+|live\s+)?(?:person|human|bot|robot|ai|a\.i\.|machine|computer|recording)\b(?!'s|\s+(?:hair|wig|repair|repairs|shop|studio|resources|class|classes|course|game|who|that (?:does|can|fixes)|you can|booth|set|parts|trafficking|rights)\b)`;
 const DISCLOSURE_QUESTION_RE = new RegExp(
   String.raw`\b(?:are|r)\s+(?:you|u)\s+` + BEING +
   String.raw`|\b(?:am\s+i|i'?m|i\s+am)\s+(?:talking|speaking|chatting)\s+(?:to|with)\s+` + BEING +
-  String.raw`|\bis\s+(?:this|that|it)\s+` + BEING,
+  String.raw`|\bis\s+(?:this|that|it)\s+` + BEING +
+  String.raw`|\bare (?:you|u) (?:real|alive|automated|chatgpt|siri|alexa)(?=\s*(?:[?.!,]|$))|\byou(?:'re| are) (?:not )?(?:an? |the )?(?:real person|human|bot|robot|machine|computer|ai)\b[^.?!]{0,4}\b(?:are you|aren't you|right|innit)\b` +
+  String.raw`|\byou sound like (?:an? )?(?:robot|machine|computer|bot|recording)\b|\bis (?:this|it) (?:an? )?automated\b|\b(?:is there|do i have) (?:an? )?(?:real |actual )?(?:human|person) (?:there|here|on)\b`,
   "i",
 );
 
