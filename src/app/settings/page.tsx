@@ -72,12 +72,13 @@ x-intake-key: <your key>
 content-type: application/json
 
 {
-  "source": "website",
+  "referrer": "<document.referrer on the first page the visitor opened>",
+  "utmSource": "<utm_source from that page's address, if any>",
   "externalId": "<your form's submission id>",
   "name": "Priya Patel",
   "phone": "(617) 555-0142",
-  "service": "AC repair",
-  "message": "AC is blowing warm air",
+  "service": "First appointment",
+  "message": "Do you have anything on Thursday afternoon?",
   "consent": {
     "sms": true,
     "language": "<the exact wording shown next to the box>",
@@ -85,6 +86,10 @@ content-type: application/json
   }
 }`}
           </code>
+          <p style={{ color: "var(--muted)", margin: "8px 0 0" }}>
+            &quot;referrer&quot; and &quot;utmSource&quot; show whether a lead was sent by ChatGPT, Gemini, Claude, Perplexity or Copilot. They aren&apos;t
+            stored. If your form sends its own &quot;source&quot;, that is used instead: leave it out to have AI assistants counted.
+          </p>
         </details>
       </Section>
 
@@ -95,15 +100,15 @@ content-type: application/json
         <OriginsForm origins={s.webchatOrigins ?? []} />
       </Section>
 
-      <Section title="Jobs in your calendar" hint="Subscribe to this link in Google Calendar (Other calendars → From URL), Apple Calendar or Outlook, and every booking appears with the customer's name and number. It carries customer details: share it only with your team.">
+      <Section title="Bookings in your calendar" hint="Subscribe to this link in Google Calendar (Other calendars → From URL), Apple Calendar or Outlook, and every booking appears with the customer's name and number. It carries customer details: share it only with your team.">
         <CalendarPanel url={s.calendarToken ? `${app}/api/calendar/${s.calendarToken}.ics` : null} />
       </Section>
 
-      <Section title="What you pay for leads" hint="Monthly spend per source. The dashboard turns it into cost per lead and cost per booked job, so you can see which sources are worth it.">
+      <Section title="What you pay for leads" hint="Monthly spend per source. The dashboard turns it into cost per lead and cost per booking, so you can see which sources are worth it.">
         <SpendForm spend={s.sourceSpend ?? {}} sources={[
           { key: "google_lsa", label: "Google Local Services" }, { key: "angi", label: "Angi" },
           { key: "thumbtack", label: "Thumbtack" }, { key: "facebook_lead_ad", label: "Facebook lead ads" },
-          { key: "website", label: "Website / SEO" }, { key: "voice", label: "Phone (ads, listings)" },
+          { key: "website", label: "Website / SEO" }, { key: "ai_assistant", label: "AI assistants (ChatGPT, Gemini…)" }, { key: "voice", label: "Phone (ads, listings)" },
         ]} />
       </Section>
 

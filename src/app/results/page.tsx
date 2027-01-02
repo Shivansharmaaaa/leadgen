@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getResults, type CampaignResult } from "@/server/queries/results";
+import { SOURCE_LABEL } from "@/server/queries/source-roi";
 import { currentTenantSlug } from "@/server/settings";
 import { PrintButton } from "./PrintButton";
 
@@ -42,7 +43,7 @@ export default async function ResultsPage() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
           <Stat label="Conversations handled" value={r.conversationsHandled} hint="Customers the AI replied to" />
           <Stat label="Leads captured" value={r.leadsCaptured} />
-          <Stat label="Jobs booked by the AI" value={booked.standing} hint={fellThrough ? `Not counting ${fellThrough}` : undefined} />
+          <Stat label="Bookings made by the AI" value={booked.standing} hint={fellThrough ? `Not counting ${fellThrough}` : undefined} />
           <Stat label="Answered outside opening hours" value={r.outsideHours ?? "—"}
             hint={r.outsideHours === null ? "Opening hours aren't set" : "Part of the conversations handled"} />
           <Stat label="Handed to a person" value={r.handovers} hint="Conversations the AI passed to the team" />
@@ -50,7 +51,19 @@ export default async function ResultsPage() {
         {r.testCallsLeftOut > 0 && <p style={note}>{r.testCallsLeftOut} test call{r.testCallsLeftOut === 1 ? "" : "s"} from the voice page left out.</p>}
       </Section>
 
-      <Section title="Estimated value of those jobs">
+      {r.leadSources.length > 0 && (
+        <Section title="Where the leads came from">
+          <ul className="card" style={{ ...card, listStyle: "none", margin: 0, lineHeight: 1.9 }}>
+            {r.leadSources.map((s) => (
+              <li key={s.source} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                <span>{SOURCE_LABEL[s.source] ?? s.source}</span><strong>{s.leads}</strong>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      <Section title="Estimated value of those bookings">
         <div className="card" style={card}>
           <div style={{ fontSize: 26, fontWeight: 600 }}>
             {e.total === null ? "Not enough data yet"
@@ -58,14 +71,14 @@ export default async function ResultsPage() {
           </div>
           <p style={{ ...note, marginBottom: 0 }}>
             {e.total === null
-              ? e.jobs ? "None of the jobs the AI booked has an estimated value." : "The AI hasn't booked a job in this period."
-              : `An estimate, not revenue. It adds up the rough job value noted from each conversation, for ${e.jobsWithEstimate} of the ${e.jobs} jobs booked by the AI. ` +
-                `${e.jobsWithEstimate < e.jobs ? "Jobs with no estimate count as zero. " : ""}What was invoiced may differ.`}
+              ? e.jobs ? "None of the bookings the AI made has an estimated value." : "The AI hasn't made a booking in this period."
+              : `An estimate, not revenue. It adds up the rough value noted from each conversation, for ${e.jobsWithEstimate} of the ${e.jobs} booking${e.jobs === 1 ? "" : "s"} made by the AI. ` +
+                `${e.jobsWithEstimate < e.jobs ? "Bookings with no estimate count as zero. " : ""}What was invoiced may differ.`}
           </p>
         </div>
       </Section>
 
-      <Section title="Did the campaigns bring extra jobs?">
+      <Section title="Did the campaigns bring extra bookings?">
         <p style={{ ...note, marginTop: 0 }}>
           Each campaign leaves a random group uncontacted. The difference in bookings between the two groups is what the messages added.
         </p>

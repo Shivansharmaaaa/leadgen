@@ -9,6 +9,7 @@ import { isOpen } from "@/server/features/staff-alerts";
 import { jobsToClose } from "@/server/features/appointment-outcomes";
 import { sourceRoi } from "./source-roi";
 import { overdueJobs } from "./health";
+import { todaysBookings } from "./today";
 import { buildReactivationList } from "@/server/features/reactivation";
 import { findCrossSellOpportunities } from "@/server/features/referrals";
 import { measureLift, type LiftReport } from "@/server/learning/incrementality";
@@ -74,11 +75,12 @@ export async function getDashboard(tenantSlug: string, days = 30) {
   // for 8-5 Eastern, wrong for every other tenant).
   const tz = location?.timezone ?? tenant.timezone;
   const hours = (location?.hours ?? []) as BusinessHours[];
+  const today = await todaysBookings(tenant.id, tz);
   const afterHoursConversations = hours.length
     ? convRows.filter((c) => !isOpen(c.createdAt, hours, tz)).length
     : 0;
 
-  // Which lead sources turn into jobs. A source is the form or marketplace
+  // Which lead sources turn into bookings. A source is the form or marketplace
   // when intake recorded one, otherwise the channel the person used.
   const sourceRows = new Map<string, { source: string; leads: number; booked: number }>();
   for (const l of leadRows) {
@@ -113,6 +115,7 @@ export async function getDashboard(tenantSlug: string, days = 30) {
 
   return {
     tenant,
+    timezone: tz,
     days,
     headline: {
       conversationsHandled: convRows.length,
@@ -149,10 +152,7 @@ export async function getDashboard(tenantSlug: string, days = 30) {
     overdue,
     byChannel: [...byChannel.entries()].sort((a, b) => b[1] - a[1]),
     recentLeads: leadRows.slice(0, 10),
-    upcomingAppointments: apptRows
-      .filter((a) => a.startsAt > new Date())
-      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
-      .slice(0, 6),
+    today,
     reactivation,
     crossSell,
     liftReports,

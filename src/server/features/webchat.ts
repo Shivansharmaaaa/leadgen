@@ -1,5 +1,5 @@
-import { and, asc, eq, gt } from "drizzle-orm";
-import { db, conversations, messages, tenants } from "@/server/db";
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { db, conversations, leads, messages, tenants } from "@/server/db";
 import { handleInbound } from "@/server/core/ingest";
 
 /**
@@ -71,6 +71,8 @@ export type ChatTurn = {
 
 export async function chatTurn(args: {
   tenantId: string; sessionId: string; text: string; clientMessageId?: string;
+  /** The visit came from an AI assistant. Only this is kept, not where exactly. */
+  aiAssistant?: boolean;
 }): Promise<ChatTurn> {
   const result = await handleInbound({
     tenantId: args.tenantId,
@@ -79,8 +81,10 @@ export async function chatTurn(args: {
     externalThreadId: args.sessionId,
     from: { channel: "webchat", externalId: args.sessionId },
     body: args.text,
+    meta: args.aiAssistant ? { intakeSource: "ai_assistant" } : undefined,
   });
   if (result.duplicate) return { reply: null, waitingForTeam: false };
+  await creditAiAssistant(args.tenantId, result.conversationId);
   // The reply as stored, so the widget can match it against what it polls.
   const [reply] = result.sent
     ? await db.query.messages.findMany({
@@ -94,6 +98,20 @@ export async function chatTurn(args: {
     reply: reply ? { id: reply.id, body: reply.body, from: "assistant", at: reply.createdAt.toISOString() } : null,
     waitingForTeam: !reply,
   };
+}
+
+/**
+ * A lead from a chat belongs to the visit that started the chat. The agent
+ * may save it several messages later, so the first message is what says so.
+ */
+async function creditAiAssistant(tenantId: string, conversationId: string) {
+  const first = await db.query.messages.findFirst({
+    where: and(eq(messages.conversationId, conversationId), eq(messages.direction, "inbound")),
+    orderBy: asc(messages.createdAt),
+  });
+  if (first?.meta?.intakeSource !== "ai_assistant") return;
+  await db.update(leads).set({ source: "ai_assistant" })
+    .where(and(eq(leads.tenantId, tenantId), eq(leads.conversationId, conversationId), isNull(leads.source)));
 }
 
 /** Replies sent into this session's thread after `after`: how a person's inbox reply reaches the visitor. */

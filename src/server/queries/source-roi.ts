@@ -1,8 +1,16 @@
 /**
- * Cost per lead and per booked job, by source: the number that answers "is
+ * Cost per lead and per booking, by source: the number that answers "is
  * Angi worth it?". Monthly spend is prorated to the window being shown, and a
  * source with spend but no bookings says so rather than dividing by zero.
  */
+/** What each recorded source or channel is called on the dashboard and results. */
+export const SOURCE_LABEL: Record<string, string> = {
+  website: "Website form", google_lsa: "Google Local Services", angi: "Angi", thumbtack: "Thumbtack",
+  facebook_lead_ad: "Facebook lead ads", zapier: "Zapier", ai_assistant: "AI assistants", other: "Other form", missed_call: "Missed calls",
+  voice: "Phone calls", sms: "Texts", webchat: "Web chat", instagram: "Instagram",
+  messenger: "Messenger", whatsapp: "WhatsApp", email: "Email",
+};
+
 export type SourceRow = { source: string; leads: number; booked: number };
 export type SourceRoi = SourceRow & { spend: number | null; costPerLead: number | null; costPerBooked: number | null };
 

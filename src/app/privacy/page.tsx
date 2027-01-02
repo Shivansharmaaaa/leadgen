@@ -27,6 +27,12 @@ export default function Privacy() {
           This page and the home page set no cookies and have no analytics or advertising trackers. Signing in as an owner sets one cookie that keeps
           you signed in for up to 12 hours. The website chat saves your chat session in your browser so the conversation is still there when you come back.
         </p>
+        <p>
+          On a business&rsquo;s own website, the chat also reads which site sent you there and the link&rsquo;s &ldquo;utm_source&rdquo; tag, to tell whether an AI
+          assistant such as ChatGPT recommended the business. It keeps the site&rsquo;s name, not the full address, in your browser until you close the tab, and
+          sends it with your messages. A business&rsquo;s contact form may send us the linking address and tag too. We check
+          them, don&rsquo;t save them, and record only whether an AI assistant sent you.
+        </p>
 
         <h2>If you contact a business that uses Leadgen</h2>
         <p>That business decides how your details are used, so ask them first. On their behalf, Leadgen stores:</p>
@@ -35,6 +41,7 @@ export default function Privacy() {
           <li>what you write, and what you say on a call, as text;</li>
           <li>the time and length of calls, and your bookings and enquiries;</li>
           <li>facts from the conversation that help with the job, such as the equipment you have or how to get in;</li>
+          <li>how you got in touch, such as a call, a form or a link from an AI assistant;</li>
           <li>your contact permissions, including any request to stop.</li>
         </ul>
         <p>Leadgen doesn&rsquo;t save audio recordings of phone calls today.</p>

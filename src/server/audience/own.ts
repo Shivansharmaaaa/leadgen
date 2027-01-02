@@ -23,7 +23,7 @@ const DAY = 86400_000;
 const SOURCES: Record<string, { name: string; channel?: ChannelId }> = {
   website: { name: "Your website" }, google_lsa: { name: "Google local lead ads", channel: "google_local" },
   angi: { name: "Angi" }, thumbtack: { name: "Thumbtack" }, facebook_lead_ad: { name: "Facebook lead ads", channel: "meta_broad" },
-  zapier: { name: "Zapier" }, other: { name: "Other forms" }, voice: { name: "Phone calls" }, sms: { name: "Texts" },
+  zapier: { name: "Zapier" }, ai_assistant: { name: "AI assistants" }, other: { name: "Other forms" }, voice: { name: "Phone calls" }, sms: { name: "Texts" },
   webchat: { name: "Website chat" }, email: { name: "Email" }, instagram: { name: "Instagram messages" },
   messenger: { name: "Facebook messages" }, whatsapp: { name: "WhatsApp" }, gbp_review: { name: "Google reviews" },
 };

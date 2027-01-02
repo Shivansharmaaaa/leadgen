@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
-import { db, tenants, locations, conversations } from "@/server/db";
+import { db, tenants, locations, conversations, leads, messages } from "@/server/db";
 import { deliver } from "@/server/core/ingest";
 import { ScriptedProvider } from "@/server/agent/providers";
 import { resetRateLimits, limits, allowedOrigin } from "@/server/features/webchat";
@@ -74,6 +75,43 @@ async function main() {
     await post(dupBody, SITE);
     const dup = await (await post(dupBody, SITE)).json();
     check("a double-submitted message is not answered twice", dup.reply === null && dup.waitingForTeam === false, JSON.stringify(dup));
+
+    console.log("\nSent by an AI assistant");
+    const chatLead = async (...visits: object[]) => {
+      const sid = session();
+      for (const [i, visit] of visits.entries()) {
+        // The agent saves the lead on the last message, not the first.
+        if (i === visits.length - 1) ScriptedProvider.enqueue({ toolCalls: [{ name: "qualify_lead", input: { service: "Full groom", intent: "book", urgency: "this_week", score: 70 } }] });
+        ScriptedProvider.enqueue("Sure, which day suits?");
+        await post({ tenant: slug, sessionId: sid, text: `message ${i}`, ...visit }, SITE, "198.51.100.77");
+      }
+      const convo = await db.query.conversations.findFirst({ where: eq(conversations.externalThreadId, sid) });
+      return db.query.leads.findFirst({ where: eq(leads.conversationId, convo!.id) });
+    };
+    ScriptedProvider.reset();
+    const ai = await chatLead({ referrer: "https://chatgpt.com" }, {});
+    check("the lead is sourced ai_assistant, even when it is saved messages later", ai?.source === "ai_assistant" && ai.sourceChannel === "webchat", String(ai?.source));
+    check("a tagged link counts too", (await chatLead({ utmSource: "chatgpt.com" }))?.source === "ai_assistant");
+    const lookalike = await chatLead({ referrer: "https://evil-chatgpt.com", utmSource: { $ne: 1 } });
+    check("a lookalike address stays plain web chat", Boolean(lookalike) && lookalike!.source === null);
+    const later = await chatLead({ referrer: "https://www.google.com" }, { referrer: "https://claude.ai" });
+    check("the visit that started the chat is the one credited", Boolean(later) && later!.source === null);
+    const stored = JSON.stringify(await db.query.messages.findMany({ where: eq(messages.tenantId, tenant.id) }));
+    check("no address is stored", !/chatgpt\.com|google\.com|claude\.ai/.test(stored));
+
+    // What the widget itself sends, run from the shipped file with a stand-in page.
+    const source = readFileSync("public/widget.js", "utf8").match(/function arrival\(\) \{[\s\S]*?\n {2}\}/)![0];
+    const store = new Map<string, string>();
+    const visit = (href: string, referrer: string) => {
+      const u = new URL(href);
+      return new Function("tenant", "location", "document", "sessionStorage", `${source}; return arrival();`)("t", { search: u.search, origin: u.origin }, { referrer },
+        { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) }) as { referrer?: string; utmSource?: string };
+    };
+    const landed = visit(`${SITE}/?utm_source=chatgpt.com`, "https://chatgpt.com/c/private?q=secret");
+    check("the widget sends the linking site's name, not its address", landed.referrer === "https://chatgpt.com" && landed.utmSource === "chatgpt.com", JSON.stringify(landed));
+    check("and remembers it on the next page", visit(`${SITE}/contact`, `${SITE}/`).referrer === "https://chatgpt.com");
+    store.clear();
+    check("moving around the site itself sends nothing", JSON.stringify(visit(`${SITE}/contact`, `${SITE}/`)) === "{}");
 
     console.log("\nAbuse");
     check("unknown tenant → 404", (await post({ tenant: "nope", sessionId: session(), text: "hi" })).status === 404);
