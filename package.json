@@ -63,6 +63,8 @@
     "discard:test": "tsx --env-file=.env scripts/discard-test.ts",
     "ready:test": "tsx --env-file=.env scripts/ready-test.ts",
     "audience:test": "tsx --env-file=.env scripts/audience-test.ts",
+    "marketing-replies:test": "tsx --env-file=.env scripts/marketing-replies-test.ts",
+    "objections:test": "tsx --env-file=.env scripts/objections-test.ts",
     "plays:test": "tsx scripts/plays-test.ts",
     "prospects:test": "tsx --env-file=.env scripts/prospects-test.ts",
     "prospects:import": "tsx --env-file=.env scripts/prospects-import.ts",

@@ -752,6 +752,29 @@ export const prospectOutcomes = pgTable("prospect_outcomes", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("prospect_outcomes_prospect_idx").on(t.prospectId, t.id)]);
 
+/** What a prospect wrote back, read by marketing/replies.ts. The reasons, counted, are the objection list. */
+export const prospectReplies = pgTable("prospect_replies", {
+  id: serial("id").primaryKey(),
+  prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }),
+  /** The mail's own id, so the same reply is never counted twice. */
+  messageId: text("message_id").unique(),
+  /** Their words, without the quoted email. */
+  text: text("text").notNull(),
+  reason: text("reason").notNull(),
+  /** The product they use, or who to ask for. */
+  detail: text("detail"),
+  stop: boolean("stop").notNull().default(false),
+  /** rule | model | guess | person */
+  decidedBy: text("decided_by").notNull(),
+  followUpAt: timestamp("follow_up_at", { withTimezone: true }),
+  /** The approach they were answering, as "id@version". */
+  play: text("play"),
+  /** What a person wrote back, if anything: an answer that led to a demo is worth using again. */
+  answer: text("answer"),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("prospect_replies_prospect_idx").on(t.prospectId, t.id)]);
+
 /**
  * Places Google returned that still need researching. Only the place ID is
  * kept: Google's terms forbid storing the name, phone, rating or website.
