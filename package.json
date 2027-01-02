@@ -35,6 +35,7 @@
     "erasure:test": "tsx --env-file=.env scripts/erasure-test.ts",
     "campaigns:test": "tsx --env-file=.env scripts/campaigns-test.ts",
     "outcomes:test": "tsx --env-file=.env scripts/outcomes-test.ts",
+    "quotes:test": "tsx --env-file=.env scripts/quotes-test.ts",
     "digest:test": "tsx --env-file=.env scripts/digest-test.ts",
     "doctor": "tsx --env-file=.env scripts/doctor.ts",
     "demo-kit:test": "tsx --env-file=.env scripts/demo-kit-test.ts",

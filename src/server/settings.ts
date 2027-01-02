@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db, staff, tenants, type TenantSettings } from "@/server/db";
 import { normalizePhone } from "@/server/core/phone";
+import type { QuoteSettings } from "@/server/features/quotes";
 import { assertPublicHttps, WEBHOOK_EVENTS } from "@/server/features/webhooks";
 
 /**
@@ -166,6 +167,12 @@ export async function setSourceSpend(tenantId: string, raw: Record<string, strin
   }
   await patchSettings(tenantId, { sourceSpend: Object.keys(spend).length ? spend : undefined });
   return { ok: true, value: spend };
+}
+
+/** Quote follow-ups (features/quotes.ts): off until the owner turns them on. */
+export async function setQuoteFollowUps(tenantId: string, on: boolean): Promise<Result> {
+  const patch: Partial<QuoteSettings> = { quoteFollowUps: on };
+  return patchSettings(tenantId, patch);
 }
 
 /** A new calendar feed URL. The old one stops working at once. */

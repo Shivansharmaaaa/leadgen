@@ -27,7 +27,8 @@ import { buildReactivationList } from "./reactivation";
  * burst, and every one says how to stop.
  */
 
-const SEND_FROM = 10, SEND_UNTIL = 19, STAGGER_MS = 45_000;
+export const SEND_FROM = 10, SEND_UNTIL = 19;
+const STAGGER_MS = 45_000;
 
 export type LaunchReport = {
   campaign: string;
@@ -152,13 +153,13 @@ export function nextSendTime(at: Date, tz: string): Date {
   return fromZonedTime(`${formatInTimeZone(day, tz, "yyyy-MM-dd")}T${String(SEND_FROM).padStart(2, "0")}:00:00`, tz);
 }
 
-async function timezoneFor(tenantId: string): Promise<string> {
+export async function timezoneFor(tenantId: string): Promise<string> {
   const loc = await db.query.locations.findFirst({ where: eq(locations.tenantId, tenantId) });
   const tenant = loc?.timezone ? null : await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
   return loc?.timezone ?? tenant?.timezone ?? "UTC";
 }
 
-async function threadFor(tenantId: string, contactId: string, channel: "sms" | "email", address: string): Promise<string> {
+export async function threadFor(tenantId: string, contactId: string, channel: "sms" | "email", address: string): Promise<string> {
   const existing = await db.query.conversations.findFirst({
     where: and(eq(conversations.tenantId, tenantId), eq(conversations.contactId, contactId), eq(conversations.channel, channel)),
     orderBy: desc(conversations.lastMessageAt),

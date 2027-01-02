@@ -5,6 +5,7 @@ import { deliver } from "@/server/core/ingest";
 import { screenOutbound } from "@/server/core/guardrails";
 import { recordOutreachOutcome } from "@/server/learning/incrementality";
 import { requireOwner } from "@/server/auth/owner";
+import { claimHeldFollowUp } from "@/server/features/quotes";
 import { eraseContact } from "@/server/features/erasure";
 
 export const runtime = "nodejs";
@@ -145,6 +146,13 @@ async function approveDraft(messageId: string, editedBody?: string) {
   const body = (editedBody ?? draft.body).trim();
   const to = resolveAddress(convo.channel, contact);
   if (!to) return NextResponse.json({ error: "no address for this contact" }, { status: 400 });
+
+  // A quote follow-up may have waited here for days: they may have answered,
+  // decided or opted out since.
+  if (draft.meta?.quoteId) {
+    const go = await claimHeldFollowUp(draft);
+    if (!go.ok) return NextResponse.json({ error: go.reason }, { status: 409 });
+  }
 
   const sent = await deliver({
     tenantId: convo.tenantId,

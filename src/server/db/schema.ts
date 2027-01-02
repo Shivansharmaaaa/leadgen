@@ -1,6 +1,6 @@
 import {
   pgTable, pgEnum, uuid, text, timestamp, jsonb, integer, boolean,
-  numeric, index, uniqueIndex, primaryKey, vector, serial,
+  numeric, index, uniqueIndex, primaryKey, vector, serial, date,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -288,6 +288,30 @@ export const appointments = pgTable("appointments", {
   rescheduleRequestedAt: timestamp("reschedule_requested_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("appointments_tenant_idx").on(t.tenantId, t.startsAt)]);
+
+/**
+ * A quote the owner sent, entered and edited by a person, never by the AI.
+ * "Expired" is not a status: it is valid_until compared with today.
+ */
+export const quotes = pgTable("quotes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  contactId: uuid("contact_id").notNull().references(() => contacts.id, { onDelete: "cascade" }),
+  leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  service: text("service").notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  currency: text("currency").notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+  /** The last day it holds, on the business's calendar. Null = no end date. */
+  validUntil: date("valid_until"),
+  status: text("status").$type<"sent" | "accepted" | "declined">().notNull().default("sent"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("quotes_tenant_idx").on(t.tenantId, t.status, t.sentAt),
+  index("quotes_contact_idx").on(t.contactId),
+]);
 
 export const calls = pgTable("calls", {
   id: uuid("id").primaryKey().defaultRandom(),

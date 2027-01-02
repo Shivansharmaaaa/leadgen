@@ -7,6 +7,7 @@ import { slaReport } from "@/server/features/sla";
 import { coachReport } from "@/server/features/scoring";
 import { isOpen } from "@/server/features/staff-alerts";
 import { jobsToClose } from "@/server/features/appointment-outcomes";
+import { quoteBoard } from "@/server/features/quotes";
 import { sourceRoi } from "./source-roi";
 import { overdueJobs } from "./health";
 import { todaysBookings } from "./today";
@@ -75,7 +76,7 @@ export async function getDashboard(tenantSlug: string, days = 30) {
   // for 8-5 Eastern, wrong for every other tenant).
   const tz = location?.timezone ?? tenant.timezone;
   const hours = (location?.hours ?? []) as BusinessHours[];
-  const today = await todaysBookings(tenant.id, tz);
+  const [today, quotes] = await Promise.all([todaysBookings(tenant.id, tz), quoteBoard(tenant, tz)]);
   const afterHoursConversations = hours.length
     ? convRows.filter((c) => !isOpen(c.createdAt, hours, tz)).length
     : 0;
@@ -153,6 +154,7 @@ export async function getDashboard(tenantSlug: string, days = 30) {
     byChannel: [...byChannel.entries()].sort((a, b) => b[1] - a[1]),
     recentLeads: leadRows.slice(0, 10),
     today,
+    quotes,
     reactivation,
     crossSell,
     liftReports,

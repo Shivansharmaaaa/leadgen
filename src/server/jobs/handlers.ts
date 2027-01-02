@@ -5,6 +5,7 @@ import { sendAppointmentReminder } from "@/server/features/reminders";
 import { alertStaff, type AlertUrgency } from "@/server/features/staff-alerts";
 import { deliverWebhook } from "@/server/features/webhooks";
 import { sendCampaignMessage } from "@/server/features/campaigns";
+import { sendQuoteFollowUp } from "@/server/features/quotes";
 import { sendDigest } from "@/server/features/digest";
 import { buildReactivationList, logReactivationRun } from "@/server/features/reactivation";
 import { buildConversionEvent, sendToMetaCapi } from "@/server/features/conversions";
@@ -40,6 +41,11 @@ export const HANDLERS: Record<string, JobHandler> = {
   /** One reactivation message, consent re-checked at send time, only inside 10am-7pm. */
   async campaign_message(payload, tenantId) {
     return sendCampaignMessage(payload, tenantId);
+  },
+
+  /** One of at most two messages about a quote; every reason to stop is checked now. */
+  async quote_follow_up(payload, tenantId) {
+    return sendQuoteFollowUp(payload, tenantId);
   },
 
   /** One signed POST to a tenant's CRM / Zapier URL; throws to retry with backoff. */

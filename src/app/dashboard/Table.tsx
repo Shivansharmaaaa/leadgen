@@ -1,3 +1,4 @@
+import Link from "next/link";
 import s from "./table.module.css";
 
 /**
@@ -31,6 +32,11 @@ export function RowButton({ colour, label, children, ...rest }: {
   name: string; value: string; colour: string; label: string; children: string;
 }) {
   return <button {...rest} aria-label={`${children}: ${label}`} className={s.button} style={{ color: colour }}>{children}</button>;
+}
+
+/** A link that sits beside those buttons and is the same size. */
+export function RowLink({ href, label, children }: { href: string; label: string; children: string }) {
+  return <Link href={href} aria-label={`${children}: ${label}`} className={`${s.button} ${s.link}`}>{children}</Link>;
 }
 
 export const rowButtons = s.buttons;

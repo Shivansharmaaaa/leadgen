@@ -19,6 +19,7 @@
   font-size: 12px; padding: 3px 10px; border-radius: 20px;
   background: transparent; border: 1px solid currentColor; cursor: pointer;
 }
+.link { display: inline-flex; align-items: center; color: var(--muted); text-decoration: none; }
 .button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 @media (pointer: coarse) {
   .button { min-height: 44px; min-width: 44px; padding: 0 16px; font-size: 14px; }

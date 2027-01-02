@@ -101,6 +101,7 @@ sign-in), and each piece has its own test suite that runs without a model
 | **Lead sources and cost per booking** | `/dashboard`, spend in `/settings` | Booked rate, cost per lead and cost per booking for each source, AI assistants included; missed calls count as leads; paid sources with no bookings are flagged. |
 | **Reactivation campaigns** | `/dashboard` → Start campaign | Messages the top dormant leads who agreed to hear from you, ranked by expected *incremental* value. Every campaign holds a random ~15% back first, so "Did it actually work?" can answer honestly. 10am–7pm only; a STOP after launch wins. |
 | **Closing bookings** | `/dashboard` → How did these bookings go? | Done / No-show / Cancelled on past jobs. Done wins the lead and asks for a review three hours later. |
+| **Quotes** | `/dashboard` → Open quotes | Record a quote you sent, then mark it accepted or declined; accepting sets the lead's estimated value. Once you turn follow-ups on, each open quote gets at most two messages, 3 and 10 days after it was sent, 10am–7pm and only with consent. They stop on any reply, decision, opt-out, expiry or booking. The AI never creates a quote or changes its amount. |
 | **Morning summary** | email, 8am local | What happened in the last day and what needs the owner, with links. |
 | **Calendar feed** | `/settings` → Bookings in your calendar | A private iCalendar link: every booking, with the customer's name and number, in Google, Apple or Outlook calendar. |
 | **Erasure** | `/inbox` → erase | Deletes everything about a person on request (UK GDPR Art. 17, CCPA, PIPEDA), and keeps a hashed do-not-contact entry so they're never contacted again. |
@@ -164,6 +165,7 @@ the morning summary and the nightly retrain go out.
 | `npm run email:test` | Email in and out through a real SMTP conversation |
 | `npm run auth:test` / `settings:test` | Sign-in, middleware, and every settings rule |
 | `npm run erasure:test` / `campaigns:test` / `outcomes:test` / `digest:test` | Erasure, campaigns with holdouts, closing jobs, the morning summary |
+| `npm run quotes:test` | Quotes: exact money, tenant isolation, double clicks, and every reason a follow-up stops |
 | `npm test` | Typecheck plus every suite below; non-zero exit on any failure |
 | `npm run imports:test` | Loads every entry point first, each in a fresh process (catches import cycles) |
 

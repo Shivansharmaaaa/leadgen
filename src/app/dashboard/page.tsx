@@ -1,14 +1,17 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { getDashboard } from "@/server/queries/dashboard";
 import { SOURCE_LABEL } from "@/server/queries/source-roi";
+import { formatAmount } from "@/server/features/quotes";
 import { currentTenantSlug } from "@/server/settings";
 import { CampaignButton } from "./CampaignButton";
-import { RowButton, rowButtons, Table } from "./Table";
-import { closeJob, markLead } from "./actions";
+import { QuoteForm } from "./QuoteForm";
+import { RowButton, rowButtons, RowLink, Table } from "./Table";
+import { closeJob, markLead, markQuote, switchQuoteFollowUps } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ quote?: string }> }) {
   const data = await getDashboard(currentTenantSlug(), 30);
   if (!data) return <Empty />;
 
@@ -18,6 +21,11 @@ export default async function DashboardPage() {
 
   // The business's clock, not the server's: a 9am booking is 9am where the business is.
   const local = (d: Date, options: Intl.DateTimeFormatOptions) => d.toLocaleString("en-US", { ...options, timeZone: data.timezone });
+
+  // A date with no time in it, so no time zone may move it.
+  const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const { quote: editId } = await searchParams;
+  const editing = data.quotes.open.find((q) => q.id === editId);
 
   return (
     <main style={{ maxWidth: 1100, margin: "0 auto", padding: "40px 24px 100px" }}>
@@ -88,6 +96,45 @@ export default async function DashboardPage() {
           />
         </Section>
       )}
+
+      <div id="quotes">
+        <Section title="Open quotes" hint="Quotes you've sent that are waiting for an answer, longest wait first. Accepting one sets the lead's estimated value; you still mark the lead won yourself.">
+          {data.quotes.open.length > 0 && (
+            <Table
+              head={["Customer", "For", "Amount", "Sent", "Valid until", ""]}
+              rows={data.quotes.open.map((q) => [
+                q.customer,
+                <span key="s">{q.service}{q.note && <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{q.note}</span>}</span>,
+                <strong key="a">{formatAmount(q.amount, q.currency)}</strong>,
+                q.ageDays === 0 ? "Today" : `${q.ageDays} day${q.ageDays === 1 ? "" : "s"} ago`,
+                q.validUntil == null ? "No end date" : q.expired
+                  ? <span key="v" style={{ color: "var(--warn)" }}>{day(q.validUntil)} (expired)</span> : day(q.validUntil),
+                <form key="f" action={markQuote} className={rowButtons}>
+                  <input type="hidden" name="quoteId" value={q.id} />
+                  <RowButton name="outcome" value="accepted" colour="var(--accent)" label={`${q.customer}, ${q.service}`}>Accepted</RowButton>
+                  <RowButton name="outcome" value="declined" colour="var(--muted)" label={`${q.customer}, ${q.service}`}>Declined</RowButton>
+                  <RowLink href={`/dashboard?quote=${q.id}#quotes`} label={`${q.customer}, ${q.service}`}>Edit</RowLink>
+                </form>,
+              ])}
+            />
+          )}
+          {editing
+            ? <QuoteForm key={editing.id} id={editing.id} currency={editing.currency} now={data.quotes.nowLocal} customers={[]}
+                editing={{ customer: editing.customer, service: editing.service, amount: editing.amount, sentAt: editing.sentLocal, validUntil: editing.validUntil ?? "", note: editing.note ?? "" }} />
+            : <QuoteForm key="new" id={randomUUID()} currency={data.quotes.currency} now={data.quotes.nowLocal} customers={data.quotes.customers} />}
+          <form action={switchQuoteFollowUps} style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 14, fontSize: 13, color: "var(--muted)" }}>
+            <input type="hidden" name="on" value={data.quotes.followUps ? "no" : "yes"} />
+            <span style={{ flex: "1 1 320px" }}>
+              <strong style={{ color: data.quotes.followUps ? "var(--accent)" : "var(--text)" }}>Follow-ups are {data.quotes.followUps ? "on" : "off"}.</strong>{" "}
+              When on, each open quote gets two short messages, 3 and 10 days after you sent it, between 10am and 7pm, if the customer agreed to hear from you.
+              They stop if the customer gets in touch, books or opts out, if the quote is decided or expires, or if you take over the conversation.
+            </span>
+            <div className={rowButtons}>
+              <RowButton name="switch" value="1" colour={data.quotes.followUps ? "var(--muted)" : "var(--accent)"} label="quote follow-ups">{data.quotes.followUps ? "Turn off" : "Turn on"}</RowButton>
+            </div>
+          </form>
+        </Section>
+      </div>
 
       {data.coach.needsAttention.length > 0 && (
         <Section title="Needs your attention"
