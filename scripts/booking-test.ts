@@ -84,6 +84,7 @@ async function main() {
 
     console.log("\nWho it is for");
     const names = (...lines: string[]) => peopleFor(lines.map((l) => ({ direction: l.startsWith("A:") ? "outbound" : "inbound", body: l.replace(/^A: ?/, "") }))).map((p) => p.name || "the caller").join(", ");
+    check("a service, a holiday or a street is nobody", ["Do you have a slot for Balayage?", "I need a cut for Christmas", "Can I book for Mill Road?"].every((s) => !peopleFor([{ direction: "inbound", body: s }], ["Balayage"]).length));
     for (const [want, ...lines] of [
       ["Leo", "Can I book my son Leo in for a check-up?"], ["Leo, Mia", "I need check-ups for Leo and Mia"], ["Leo, Mia", "Can I book Leo in?", "A: Booked.", "And Mia too, please"],
       ["Leo, Mia", "Could you get Leo in on Friday?", "And now Mia."], ["Emma", "It's for my daughter", "A: What's her name?", "Emma."], ["Emma", "Can my daughter have a trial lesson?", "Her name's Emma and she's seven"],

@@ -3,7 +3,7 @@ import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { addMinutes, isBefore, isAfter } from "date-fns";
 import type Anthropic from "@anthropic-ai/sdk";
 import {
-  db, appointments, leads, contacts, conversations, events, locations, agentRuns, messages,
+  db, appointments, leads, contacts, conversations, events, knowledgeFacts, locations, agentRuns, messages,
   type tenants, type BusinessHours, type ToolCallRecord,
 } from "@/server/db";
 import { offeredService } from "@/server/core/services";
@@ -382,7 +382,14 @@ export async function whoFor(ctx: AgentContext): Promise<{ people: Person[]; nex
     where: and(eq(messages.conversationId, ctx.conversationId), gt(messages.createdAt, since)),
     orderBy: asc(messages.createdAt),
   });
-  const people = peopleFor(said);
+  if (!peopleFor(said).length) return { people: [], next: null };
+  const facts = await db.query.knowledgeFacts.findMany({
+    columns: { key: true, value: true, category: true },
+    where: and(eq(knowledgeFacts.tenantId, ctx.tenant.id), inArray(knowledgeFacts.category, ["services", "pricing", "products"])),
+  });
+  const people = peopleFor(said, [
+    ...facts.map((f) => (f.category === "pricing" ? f.key : f.value)), ...Object.keys(ctx.tenant.settings?.serviceMinutes ?? {}), ...(ctx.tenant.settings?.domainTerms ?? []),
+  ]);
   if (!people.length) return { people, next: null };
   const made = await db.query.events.findMany({
     columns: { payload: true },

@@ -42,7 +42,8 @@ const ASKS_THEIR_NAME = new RegExp(
   `|\\bname of (?:your|the) (?:[\\w-]+ )?(?:${CHILD_OR_PET}|${ADULT})\\b[^?]*\\?|\\bwho(?:'s| is| will)\\b[^?]{0,30}\\bfor\\?`, "i");
 export const asksTheirName = (line: string): boolean => ASKS_THEIR_NAME.test(line.replace(/[’‘]/g, "'"));
 
-const isName = (w: string) => !w.split(/\s+/).some((x) => NOT_A_NAME.has(x.toLowerCase()) || x.toLowerCase() === "may");
+const A_TIME_OR_PLACE = /\b(?:Christmas|Easter|Diwali|Eid|Hanukkah|Thanksgiving|Halloween|Valentine'?s?|New Year'?s?|Road|Street|Avenue|Lane|Drive|Close|Court|House)\b/;
+const isName = (w: string) => !A_TIME_OR_PLACE.test(w) && !w.split(/\s+/).some((x) => NOT_A_NAME.has(x.toLowerCase()) || x.toLowerCase() === "may");
 
 /** Everyone one caller's turn says a booking is for, in the order said. `stated`: the name of somebody already spoken of. */
 function inTurn(said: string, asked: string | undefined, somebody: boolean): { name: string; label?: string; stated?: boolean }[] {
@@ -66,14 +67,19 @@ function inTurn(said: string, asked: string | undefined, somebody: boolean): { n
   return hits.sort((a, b) => a.at - b.at);
 }
 
-/** Everyone the customer has asked to book, in the order they came up. Empty when it is only ever for the customer. */
-export function peopleFor(ordered: { direction: string; body: string }[]): Person[] {
+/**
+ * Everyone the customer has asked to book, in the order they came up. Empty when it is only ever for the customer.
+ * `work`: the business's own words for what it does, so "a slot for Balayage" books nobody called Balayage.
+ */
+export function peopleFor(ordered: { direction: string; body: string }[], work: string[] = []): Person[] {
+  const terms = new Set(work.join(" ").toLowerCase().match(/[a-z'-]{3,}/g) ?? []);
   const people: Person[] = [];
   ordered.forEach((m, i) => {
     if (m.direction !== "inbound") return;
     const asked = ordered.slice(0, i).reverse().find((x) => x.direction === "outbound")?.body;
     for (const { name, label, stated } of inTurn(m.body, asked, people.length > 0)) {
       if (people.some((p) => p.name === name || p.was === name)) continue;
+      if (!label && !stated && name && name.toLowerCase().split(/\s+/).some((w) => terms.has(w))) continue;
       // "For my daughter", then "her name's Emma": one person, not two.
       const unnamed = stated ? people.find((p) => p.name !== "" && p.name === p.was) : undefined;
       if (unnamed) unnamed.name = name;
