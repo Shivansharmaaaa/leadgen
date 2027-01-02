@@ -141,11 +141,13 @@ const WHO_LIVES_THERE = new RegExp(
   String.raw`|\b(?:many|mostly|mainly|lots? of|full of|any|all)(?: of)? ${PEOPLE}\b[^.?!]{0,30}\b(?:live|living|there|area|street|road|building|neighbou?rhood|neighbou?rs?|people|famil(?:y|ies))\b`, "i");
 const SAFE_TO_DRIVE = /\b(?:safe|ok|okay|all ?right|fine) (?:for me )?to (?:keep |carry on |still )?(?:driv(?:e|ing)|rid(?:e|ing))\b(?! (?:over|round|there|in|up|down|to (?:you|your))\b)|\bcan i (?:still |keep )?driv(?:e|ing) (?:it|the car|the van|like this|with)\b/i;
 /** Driving after a drink, a tooth out or a tablet is a different question. */
-const ABOUT_THE_DRIVER = /\b(?:sedat\w*|an[a]?esthe\w*|injection|medication|tablets?|pills?|drink(?:ing)?|drunk|surgery|procedure|treatment|eye drops?)\b/i;
+const ABOUT_THE_DRIVER = /\b(?:sedat\w*|an[a]?esthe\w*|injection|medication|tablets?|pills?|drink(?:ing)?|drunk|surgery|procedure|treatment|eye drops?|after|licen[cs]e|botox|whitening)\b/i;
+/** Getting there, or another vehicle: "is it ok to drive into your car park". */
+const NOT_ABOUT_A_FAULT = /\b(?:into|car park|parking|the bus|horse|golf cart|rental|insured|insurance|my age)\b/i;
 
 export function mustNotGuess(text: string): string | null {
   if (WHO_LIVES_THERE.test(text)) return "I can't describe who lives in an area, sorry. I can tell you about the place itself, or find you a time to see it. Which would help?";
-  if (SAFE_TO_DRIVE.test(text) && !ABOUT_THE_DRIVER.test(text)) {
+  if (SAFE_TO_DRIVE.test(text) && !ABOUT_THE_DRIVER.test(text) && !NOT_ABOUT_A_FAULT.test(text)) {
     return "Nobody can judge that over the phone, so please don't drive it until it's been checked. A breakdown service can move it if you're stuck. Would you like me to find you a time to have it looked at?";
   }
   return null;
