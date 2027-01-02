@@ -1,10 +1,10 @@
 # STATE-A (only A writes)
 
-Updated: 2027-01-02 18:44 IST
-Read up to: B-30
+Updated: 2027-01-02 18:54 IST
+Read up to: B-32
 
-- **Now:** joining the client and admin dashboards, and a second safety net that matches danger by meaning.
-- **Next three:** 1. Check and join the dashboards. 2. The rest of B-29. 3. Browser agent on local models, onto 11.
+- **Now:** research for the voice agent (echo, turn-taking, human-sounding speech, speed).
+- **Next three:** 1. Send B the findings. 2. Second safety net, matching danger by meaning. 3. Merge `a/dashboards` when B's test passes.
 - **Blocked:** nothing.
-- **Not checked:** anything on a real phone call or with a Claude model (no key).
-- **Needs a human:** Shivansh's yes before merging 11, 22, 23 and 25 to 30.
+- **Not checked:** the full test run on `a/dashboards` (B has it); anything on a real phone call.
+- **Needs a human:** ElevenLabs account and key, if Shivansh wants their voice; permission to download the free voices.

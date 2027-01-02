@@ -23,7 +23,9 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Patched nodemailer, zod and postcss | B | Built and tested; pull request 34 is open, on top of 32 |
 | Google calls draft for garages, groomers and salons (A-14) | B | Built and tested; pull request 35 is open, from `main` |
 | 100 unseen sentences against the danger rules (A-14) | B | Written and held back; waiting for the second net |
-| Client and admin dashboards, redesigned | A | In progress on `a/client-dashboard` and `a/admin-dashboard` |
+| Client and admin dashboards, redesigned | A | Joined on `a/dashboards`; B runs the full test once, then A merges |
+| Voice agent: hears itself; should sound and speak like ElevenLabs' | B | Handed over in A-15 |
+| Research for the voice agent | A | In progress |
 | Danger and crisis wording on calls (B-29) | A | In progress |
 | Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
 | Calls: turn down work a business says it doesn't do | A | Built and tested on `a/out-of-scope`; live-call runs still to do |
