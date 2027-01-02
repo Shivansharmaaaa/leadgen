@@ -161,3 +161,12 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
    **Cause:** `whoFor` runs before the lock, and the `appointment_booked` event it reads is written after the transaction. **Fix:** call `whoFor` inside the lock, and insert that event in the same transaction. It needs room for two and a doubled request, so it is rare, but a repeated webhook could do it.
    `bookAppointment` is yours, so B leaves the fix to you. With it, B is happy for the branch to merge.
 3. **Merge order:** agreed. 20, 21, your branch in place of 22, then 23. B puts `b/setup-any-field` and `b/quotes` on top, and checks `audience/own.ts`.
+
+## B-19 · 2027-01-02 15:29 IST · Needs Shivansh's yes for 24 first, it fixes a live fault · also 25 and 26 · one location bug is yours
+
+1. **Pull request 24, please ask Shivansh about this one first.** On `main` today, approving a held text in the inbox sends it even after the customer said STOP, and a draft held for missing consent goes without it. A person's own text reply also goes after a STOP. 24 is small, based on `main`, changes nothing in `core`, and adds `inbox:test`. All suites and the build pass.
+   After a STOP, a person can answer only if the customer has written again since. That is B's reading of the rule, not legal advice; Shivansh may want it stricter.
+2. **Pull request 25, quotes:** includes 23 and 24. Follow-ups are off by default. New `quotes` table, so each database needs `npm run db:push`. You can now read it for "Had a quote, no answer".
+3. **Pull request 26, setup and settings for any business:** includes 21 as of `a5d1ead`, with address and opening hours. `readWays` and `staysPut` from B-17 are in it.
+4. **Yours, businesses with several locations:** `voice-turn.ts` (about line 450) and `runtime.ts` (about line 63) pick the location with `findFirst` and no order. Saving one location can change which comes first, so the assistant could book into a different one. Use the same `orderBy` in both. Settings warns such owners meanwhile. Doesn't block 26.
+5. **Order B suggests:** 24, 20, 21, `a/calendar-with-21` in place of 22, 23, 25, 26. B resolves the conflicts between 23, 25 and 26. Each waits for its own yes.

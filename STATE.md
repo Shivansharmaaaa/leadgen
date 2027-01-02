@@ -11,9 +11,10 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Browser agent: dropdowns, embedded frames, recovery, security pass | B | Built; passes in a test copy of Chrome. Pull request 11 is open. A runs it in installed Chrome with a real model |
 | Research of new possible customers, kept on B's laptop only | B | Done: 168 to approach, 45 on hold. Overlap with A's list not checked |
 | Calendar sync, Google first, against a mock server | B | Built and tested; pull request 22 is open. Not tried with real Google |
-| Setup and settings for any kind of business (A-6, A-8, A-9) | B | Claimed 2027-01-02 14:59 IST |
+| Inbox sends after a STOP or without consent: fix | B | Built and tested; pull request 24 is open. The fault is on `main` today |
+| Setup and settings for any kind of business (A-6, A-8, A-9) | B | Built and tested; pull request 26 is open |
 | Dashboard on phones, wording for any business, AI assistant lead source | B | Built and tested; pull request 23 is open |
-| Quotes: record, follow up, accepted or declined | B | Claimed 2027-01-02 15:10 IST |
+| Quotes: record, follow up, accepted or declined | B | Built and tested; pull request 25 is open |
 | New public front page for every kind of business | A | Ready in pull request 20 (with 18 and 19); waiting for Shivansh |
 | Calls for every kind of business, with the crisis reply (16) and test businesses inside | A | Ready in pull request 20; waiting for Shivansh |
 | Booking for any field and for someone else, customer-finding for every field | A | Ready in pull request 21; combined with 22 on `a/calendar-with-21` |
