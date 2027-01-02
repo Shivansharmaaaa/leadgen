@@ -24,9 +24,12 @@ check("only known signals are used", PLAYS.every((p) => (p.fits.signals ?? []).e
 check("every signal leads to a play", SIGNALS.every((s) => PLAYS.some((p) => p.fits.signals?.includes(s))));
 check("Google's calls are a US play", ids("HVAC", "US", ["closed_evenings"]).includes("google_call_check"));
 for (const c of ["CA", "GB"]) check(`… and not offered in ${c}`, !ids("HVAC", c, ["closed_evenings"]).includes("google_call_check"));
+for (const t of ["Dog grooming", "Nail salon", "Car repair"]) check(`… and offered to ${t} in the US only`, ids(t, "US", ["closed_evenings"]).includes("google_call_check") && !ids(t, "GB", ["closed_evenings"]).includes("google_call_check"));
+for (const t of ["Letting agent", "Photographer", "Roofing"]) check(`… and not to ${t}, which no source names`, !ids(t, "US", SIGNALS).includes("google_call_check"));
+check("Google's calls: look for Google's offer before writing", PLAYS.find((p) => p.id === "google_call_check")!.steps.some((x) => /have AI check prices/.test(x)));
 check("a roofer isn't offered a play for other trades", !ids("Roofing", "US", ["new_licence"]).includes("new_licence"));
 check("'Plumbing/HVAC' counts as both trades", ids("Plumbing/HVAC", "US", ["new_licence"])[0] === "new_licence");
-for (const t of NOT_HOME) check(`${t}: met where they work, not at a trade counter or about licences`, ids(t, "US", SIGNALS).includes("quiet_visit") && !["trade_counter", "google_call_check", "new_licence"].some((id) => ids(t, "US", SIGNALS).includes(id)));
+for (const t of NOT_HOME) check(`${t}: met where they work, not at a trade counter or about licences`, ids(t, "US", SIGNALS).includes("quiet_visit") && !["trade_counter", "new_licence"].some((id) => ids(t, "US", SIGNALS).includes(id)));
 check("home trades keep the trade counter", ids("HVAC", "US", []).includes("trade_counter") && !ids("HVAC", "US", []).includes("quiet_visit"));
 check("a car garage isn't a garage door firm", readTrades("Garage").join() === "car_repair" && readTrades("Garage doors").join() === "garage" && readTrades("Garage door repair").join() === "garage" && readTrades("Wedding photographer").length === 0);
 check("only home trades are spoken to as trades", PLAYS.filter((p) => !p.fits.trades || p.fits.trades.includes("other")).every((p) => !/\btrades?\b|on a job|what the job is/i.test(p.draft({ business: "Acme" }))));
