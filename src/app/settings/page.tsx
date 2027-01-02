@@ -13,13 +13,13 @@ import { deleteStaff, deleteWebhook } from "./actions";
 import { BusinessForm, CalendarPanel, IntakePanel, OriginsForm, SpendForm, StaffForm, WebhookForm } from "./forms";
 import { AddressForm, AtOnceForm, HoursForm, NotOfferedForm, WaysForm } from "./WorkingForms";
 import { PricesEditor } from "./PricesEditor";
-import { GoogleCalendar } from "./GoogleCalendar";
+import { CalendarSync } from "./CalendarSync";
 import { calendarStatus } from "@/server/integrations/calendar-sync";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ google?: string }> }) {
-  const { google } = await searchParams;
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ calendar?: string }> }) {
+  const { calendar } = await searchParams;
   const b = await pageBusiness("/settings", "owner");
   if (!b) {
     return <main style={{ maxWidth: 600, margin: "0 auto", padding: 64 }}><h1>No tenant found</h1>
@@ -141,11 +141,11 @@ content-type: application/json
         <OriginsForm origins={s.webchatOrigins ?? []} />
       </Section>
 
-      <Section id="google-calendar" title="Google Calendar" hint="Bookings go into your calendar within seconds, with the customer's name and number, and anything you mark as busy there stops being offered. Move or delete a booking in Google and it changes here too; you tell the customer. Uses your main calendar. Anyone you share that calendar with sees these details.">
-        <GoogleCalendar status={await calendarStatus(tenant.id)} result={google} tz={tenant.timezone} />
+      <Section id="calendar" title="Google or Outlook calendar" hint="Bookings go into your calendar within seconds, with the customer's name and number, and anything you mark as busy there stops being offered. Move or delete a booking there and it changes here too; you tell the customer. Uses your main calendar. Anyone you share that calendar with sees these details.">
+        <CalendarSync status={await calendarStatus(tenant.id)} result={calendar} tz={tenant.timezone} />
       </Section>
 
-      <Section title="Bookings in your calendar" hint="For Apple Calendar, Outlook, or Google without connecting it above. Subscribe to this link (in Google: Other calendars → From URL) and every booking appears with the customer's name and number. It carries customer details: share it only with your team.">
+      <Section title="Bookings in your calendar" hint="For Apple Calendar, or Google and Outlook without connecting them above. Subscribe to this link (in Google: Other calendars → From URL) and every booking appears with the customer's name and number. It carries customer details: share it only with your team.">
         <CalendarPanel url={s.calendarToken ? `${app}/api/calendar/${s.calendarToken}.ics` : null} />
       </Section>
 

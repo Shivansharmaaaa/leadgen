@@ -45,6 +45,7 @@
     "demo:seed": "tsx --env-file=.env scripts/demo-seed.ts",
     "calendar:test": "tsx --env-file=.env scripts/calendar-test.ts",
     "calendar-sync:test": "tsx --env-file=.env scripts/calendar-sync-test.ts",
+    "outlook-sync:test": "tsx --env-file=.env scripts/outlook-sync-test.ts",
     "imports:test": "tsx scripts/imports-test.ts",
     "extract:test": "tsx scripts/extract-test.ts",
     "onboarding:test": "tsx --env-file=.env scripts/onboarding-test.ts",

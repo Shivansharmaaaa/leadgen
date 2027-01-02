@@ -18,9 +18,10 @@ import { buildDigest } from "@/server/features/digest";
 import { eraseContact } from "@/server/features/erasure";
 import { eventIdFor, slotFreeInCalendar } from "@/server/integrations/calendar-busy";
 import {
-  calendarFlags, calendarStatus, disconnectGoogle, finishGoogleConnect, resolveCalendarFlag, startGoogleConnect, syncCalendar, syncDueCalendars,
+  calendarFlags, calendarStatus, disconnectCalendar, finishConnect, resolveCalendarFlag, startConnect, syncCalendar, syncDueCalendars,
 } from "@/server/integrations/calendar-sync";
-import { CONNECT_COOKIE, connectCookieOptions, googleConfig, pointAtTestServer, SCOPE } from "@/server/integrations/google";
+import { connectCookie, connectCookieOptions } from "@/server/integrations/calendar-provider";
+import { googleConfig, pointAtTestServer, SCOPE } from "@/server/integrations/google";
 import { seal, unseal } from "@/server/integrations/secrets";
 import { keepCalendarsSynced } from "@/server/jobs/worker";
 import { MockGoogle, type Account } from "./mock-google";
@@ -101,8 +102,8 @@ async function sync(s: Shop) {
   return syncCalendar(s.tenant.id);
 }
 async function connect(google: MockGoogle, s: Shop, account: Account) {
-  const { url, cookie } = startGoogleConnect(s.tenant.id)!;
-  return finishGoogleConnect({ tenantId: s.tenant.id, cookie, state: new URL(url).searchParams.get("state"), code: google.consent(url, account), error: null });
+  const { url, cookie } = startConnect("google", s.tenant.id)!;
+  return finishConnect("google", { tenantId: s.tenant.id, cookie, state: new URL(url).searchParams.get("state"), code: google.consent(url, account), error: null });
 }
 const ours = (a: Account, id: unknown) => a.events.get(eventIdFor(String(id)));
 const startOf = (a: Account, id: unknown) => new Date(ours(a, id)!.start.dateTime!).getTime();
@@ -120,11 +121,11 @@ async function main() {
     for (const k of Object.keys(SETTINGS)) if (k !== "APP_URL") delete process.env[k];
     process.env.TENANT_SLUG = a.tenant.slug;
     check("settings say it isn't set up, and there is nothing to start",
-      (await calendarStatus(a.tenant.id)).state === "not_set_up" && startGoogleConnect(a.tenant.id) === null);
+      (await calendarStatus(a.tenant.id)).state === "not_set_up" && startConnect("google", a.tenant.id) === null);
     check("every slot is offered as before", (await a.open(day(2))) === ALL, await a.open(day(2)));
     check("booking works as before", (await a.book(day(2), "09:00")).ok === true);
     check("a visit to the return address says so and changes nothing",
-      (await callback(new NextRequest("http://localhost:3100/settings/google/callback?code=x&state=y"))).headers.get("location")!.includes("google=not_set_up") && !(await row(a)));
+      (await callback(new NextRequest("http://localhost:3100/settings/google/callback?code=x&state=y"))).headers.get("location")!.includes("calendar=not_set_up") && !(await row(a)));
     setUp(); process.env.TOKEN_ENCRYPTION_KEY = "short";
     check("a key too short to protect anything counts as not set up", googleConfig() === null);
     setUp();
@@ -138,19 +139,19 @@ async function main() {
     env.NODE_ENV = "production";
     check("and not even that in production", refused(() => pointAtTestServer(google.origin)));
     delete env.NODE_ENV;
-    check("until then the owner is sent to Google itself", new URL(startGoogleConnect(a.tenant.id)!.url).origin === "https://accounts.google.com");
+    check("until then the owner is sent to Google itself", new URL(startConnect("google", a.tenant.id)!.url).origin === "https://accounts.google.com");
     pointAtTestServer(google.origin);
 
     /* ── */ console.log("\nConnecting");
     const mail = google.account("owner@shop.example");
     const b = await shop(`${base}-b`);
-    const started = startGoogleConnect(a.tenant.id)!;
+    const started = startConnect("google", a.tenant.id)!;
     const q = new URL(started.url).searchParams;
     check("asks for one permission: events on calendars they own", q.get("scope") === SCOPE && SCOPE.endsWith("/calendar.events.owned"));
     check("uses PKCE, offline access and our own return address", q.get("code_challenge_method") === "S256" && q.get("code_challenge")!.length === 43 &&
       q.get("access_type") === "offline" && q.get("redirect_uri") === "http://localhost:3100/settings/google/callback");
     check("the cookie doesn't show the state or the business", !started.cookie.includes(q.get("state")!) && !started.cookie.includes(a.tenant.id));
-    const back = (o: { tenantId?: string; cookie?: string; state?: string | null; code?: string | null; error?: string | null }) => finishGoogleConnect({
+    const back = (o: { tenantId?: string; cookie?: string; state?: string | null; code?: string | null; error?: string | null }) => finishConnect("google", {
       tenantId: a.tenant.id, cookie: started.cookie, state: q.get("state"), code: "stolen", error: null, ...o });
     const forged = await asked(async () => {
       check("no cookie: refused", (await back({ cookie: undefined })) === "expired");
@@ -163,18 +164,18 @@ async function main() {
     });
     check("none of those reached Google, and nobody is connected", forged.length === 0 && !(await row(a)) && !(await row(b)));
     check("saying no at Google connects nothing", (await back({ code: null, error: "access_denied" })) === "declined" && !(await row(a)));
-    check("the wrong PKCE verifier is refused by Google", (await back({ code: google.consent(startGoogleConnect(a.tenant.id)!.url, mail) })) === "failed" && !(await row(a)));
+    check("the wrong PKCE verifier is refused by Google", (await back({ code: google.consent(startConnect("google", a.tenant.id)!.url, mail) })) === "failed" && !(await row(a)));
     const untick = google.consent(started.url, mail, { scope: "openid" });
     check("unticking the calendar permission is noticed, and the access handed back", (await back({ code: untick })) === "not_ticked" && !(await row(a)) && mail.accessTokens.size === 0);
 
     const ret = (cookie: string, state: string, code: string, session?: string) => new NextRequest(
       `http://localhost:3100/settings/google/callback?state=${state}&code=${code}`,
-      { headers: { cookie: `${CONNECT_COOKIE}=${cookie}${session ? `; ${SESSION_COOKIE}=${session}` : ""}` } });
+      { headers: { cookie: `${connectCookie("google")}=${cookie}${session ? `; ${SESSION_COOKIE}=${session}` : ""}` } });
     process.env.ADMIN_PASSWORD = "test-password-1";
     const code = google.consent(started.url, mail);
     check("not signed in: the return route itself refuses", (await callback(ret(started.cookie, q.get("state")!, code))).status === 401 && !(await row(a)));
     const done = await callback(ret(started.cookie, q.get("state")!, code, await createSession("test-password-1")));
-    check("signed in: connected, and back on settings", done.status === 303 && done.headers.get("location") === "http://localhost:3100/settings?google=connected#google-calendar", done.headers.get("location"));
+    check("signed in: connected, and back on settings", done.status === 303 && done.headers.get("location") === "http://localhost:3100/settings?calendar=connected#calendar", done.headers.get("location"));
     check("the cookie is used up, and the page isn't cached", /lg_google=;.*Max-Age=0/i.test(done.headers.get("set-cookie") ?? "") && done.headers.get("cache-control") === "no-store");
     const saved = await row(a);
     const secrets = [...mail.refreshTokens, ...mail.accessTokens];
@@ -187,10 +188,10 @@ async function main() {
     check("the booking made before connecting is now in the calendar", mail.live().length === 1);
 
     /* ── */ console.log("\nComing back from Google: cookies and the gate");
-    const shown = new NextResponse(); shown.cookies.set(CONNECT_COOKIE, "x", connectCookieOptions(googleConfig()!));
+    const shown = new NextResponse(); shown.cookies.set(connectCookie("google"), "x", connectCookieOptions("google", googleConfig()!));
     check("the connect cookie is Lax and HttpOnly, and only for this path", /SameSite=lax/i.test(shown.headers.get("set-cookie")!) && /HttpOnly/i.test(shown.headers.get("set-cookie")!) &&
       /Path=\/settings\/google/.test(shown.headers.get("set-cookie")!), shown.headers.get("set-cookie"));
-    check("and Secure on https", connectCookieOptions({ ...googleConfig()!, appUrl: "https://app.example" }).secure === true);
+    check("and Secure on https", connectCookieOptions("google", { ...googleConfig()!, appUrl: "https://app.example" }).secure === true);
     const form = new FormData(); form.set("password", "test-password-1");
     const session = (await login(new Request("http://localhost:3100/api/auth/login", { method: "POST", body: form }))).headers.get("set-cookie") ?? "";
     check("the sign-in cookie is Lax, not Strict, so it comes along when Google sends them back", /SameSite=lax/i.test(session), session.replace(/lg_session=[^;]*/, "lg_session=…"));
@@ -494,11 +495,11 @@ async function main() {
 
     /* ── */ console.log("\nDisconnecting");
     const before = mail.live().length;
-    const off = await disconnectGoogle(a.tenant.id);
-    check("access is handed back and every token is gone", off.revoked && mail.refreshTokens.size === 0 && !(await row(a)) && (await calendarStatus(a.tenant.id)).state === "disconnected");
+    const off = await disconnectCalendar(a.tenant.id);
+    check("access is handed back and every token is gone", off.left === null && mail.refreshTokens.size === 0 && !(await row(a)) && (await calendarStatus(a.tenant.id)).state === "disconnected");
     check("the owner's calendar is left as it was, and its busy times no longer block", mail.live().length === before && (await a.open(d(8))) === ALL);
     google.fault = (r) => (r.path === "/revoke" ? { status: 500, reason: "backendError" } : null);
-    check("if Google can't be told, it is still gone here and the owner is told where to remove it", (await disconnectGoogle(b.tenant.id)).revoked === false && !(await row(b)));
+    check("if Google can't be told, it is still gone here and the owner is told where to remove it", (await disconnectCalendar(b.tenant.id)).left === "google" && !(await row(b)));
     google.fault = null;
     await connect(google, a, mail); await sync(a);
     check("connecting again later doesn't add anything twice", mail.live().length === before, `${before} → ${mail.live().length}`);

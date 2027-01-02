@@ -14,8 +14,8 @@ import type { Address } from "@/server/core/ways";
 import { saveHours, type HoursSaved } from "@/server/features/hours";
 import { loadPrices, reviewPrices, savePrices, type PriceEdit, type PriceFailure, type PriceList } from "@/server/features/prices";
 
-import { CONNECT_COOKIE, connectCookieOptions, googleConfig } from "@/server/integrations/google";
-import { disconnectGoogle, startGoogleConnect } from "@/server/integrations/calendar-sync";
+import { connectCookie } from "@/server/integrations/calendar-provider";
+import { disconnectCalendar, startConnect } from "@/server/integrations/calendar-sync";
 
 /** What a form shows after submitting: an error, or something to copy once. */
 export type ActionState = { error?: string; saved?: string; reveal?: string } | undefined;
@@ -137,19 +137,19 @@ export async function newCalendarLink(_: ActionState): Promise<ActionState> {
   return done("New calendar link created. Any old subscription stops updating.");
 }
 
-export async function connectGoogleCalendar(): Promise<void> {
+export async function connectCalendar(form: FormData): Promise<void> {
   const t = await tenantOrThrow();
-  const cfg = googleConfig();
-  const start = startGoogleConnect(t.id);
-  if (!cfg || !start) redirect("/settings?google=not_set_up#google-calendar");
-  (await cookies()).set(CONNECT_COOKIE, start.cookie, connectCookieOptions(cfg));
+  const id = form.get("provider") === "outlook" ? "outlook" : "google";
+  const start = startConnect(id, t.id);
+  if (!start) redirect("/settings?calendar=not_set_up#calendar");
+  (await cookies()).set(connectCookie(id), start.cookie, start.cookieOptions);
   redirect(start.url);
 }
 
-export async function disconnectGoogleCalendar(): Promise<void> {
+export async function disconnectOwnCalendar(): Promise<void> {
   const t = await tenantOrThrow();
-  const { revoked } = await disconnectGoogle(t.id);
-  redirect(`/settings${revoked ? "" : "?google=still_allowed"}#google-calendar`);
+  const { left } = await disconnectCalendar(t.id);
+  redirect(`/settings${left ? `?calendar=left_${left}` : ""}#calendar`);
 }
 
 /** What a save would change, without saving it. */

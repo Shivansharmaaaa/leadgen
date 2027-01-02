@@ -5,6 +5,7 @@ import { POST as inbox } from "@/app/api/inbox/route";
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
 import { GET as googleReturn } from "@/app/settings/google/callback/route";
+import { GET as outlookReturn } from "@/app/settings/outlook/callback/route";
 import { config, middleware } from "@/middleware";
 import {
   acceptInvite, ACCOUNT_COOKIE, accountFor, cancelInvite, changePassword, invite, listPeople, newPasswordLink, readInvite, removeAccess, signIn,
@@ -125,6 +126,8 @@ async function main() {
     check("staff are refused what owners may do", (await businessFor("staff", jar(sam.cookie)))?.role === "staff" && (await businessFor("owner", jar(sam.cookie))) === null);
     const ret = (c: Cookies) => googleReturn(new NextRequest("http://app.local/settings/google/callback?code=x&state=y", { headers: header(c) }));
     check("the Google return page refuses staff and strangers", (await ret(sam.cookie)).status === 401 && (await ret({})).status === 401 && (await ret(ann.cookie)).status === 303);
+    const ms = (c: Cookies) => outlookReturn(new NextRequest("http://app.local/settings/outlook/callback?code=x&state=y", { headers: header(c) }));
+    check("so does the Microsoft one", (await ms(sam.cookie)).status === 401 && (await ms({})).status === 401 && (await ms(ann.cookie)).status === 303);
 
     console.log("\nAt the door");
     const go = (path: string, c: Cookies) => middleware(new NextRequest(`http://app.local${path}`, { headers: header(c) }));

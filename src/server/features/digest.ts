@@ -67,9 +67,9 @@ export async function buildDigest(tenantId: string, now = new Date()): Promise<D
     lines.push("");
   }
   if (calendarChanges.length) {
-    lines.push(`${calendarChanges.length} booking${calendarChanges.length === 1 ? "" : "s"} changed or clashed in your Google Calendar; those customers haven't been told.${app ? ` ${app}/dashboard` : ""}`, "");
+    lines.push(`${calendarChanges.length} booking${calendarChanges.length === 1 ? "" : "s"} changed or clashed in your ${calendar.label}; those customers haven't been told.${app ? ` ${app}/dashboard` : ""}`, "");
   }
-  if (calendar.state === "reconnect") lines.push(`Google Calendar needs reconnecting: bookings aren't reaching it.${app ? ` ${app}/settings` : ""}`, "");
+  if (calendar.state === "reconnect") lines.push(`Your ${calendar.label} needs reconnecting: bookings aren't reaching it.${app ? ` ${app}/settings` : ""}`, "");
   if (toClose.length) lines.push(`${toClose.length} past job${toClose.length === 1 ? "" : "s"} to mark done or no-show, so review requests go out.${app ? ` ${app}/dashboard` : ""}`, "");
   if (numbers.optOuts) lines.push(`${numbers.optOuts} person${numbers.optOuts === 1 ? "" : "s"} opted out; they won't be contacted again.`, "");
   if (!attention) lines.push("Nothing needs you this morning.", "");

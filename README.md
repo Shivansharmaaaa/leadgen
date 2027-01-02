@@ -104,7 +104,7 @@ sign-in), and each piece has its own test suite that runs without a model
 | **Quotes** | `/dashboard` → Open quotes | Record a quote you sent, then mark it accepted or declined; accepting sets the lead's estimated value. Once you turn follow-ups on, each open quote gets at most two messages, 3 and 10 days after it was sent, 10am–7pm and only with consent. They stop on any reply, decision, opt-out, expiry or booking. The AI never creates a quote or changes its amount. |
 | **Morning summary** | email, 8am local | What happened in the last day and what needs the owner, with links. |
 | **Calendar feed** | `/settings` → Bookings in your calendar | A private iCalendar link: every booking, with the customer's name and number, in Google, Apple or Outlook calendar. |
-| **Google Calendar** | `/settings` → Google Calendar | Two-way. Bookings, reschedules and cancellations appear in the owner's main calendar within seconds; anything marked busy there stops being offered, and is checked again as a slot is booked. If the owner moves or deletes a booking in Google, it changes here too and the team is told which customer to ring; the customer is never told automatically. Needs Google keys (below) and `npm run worker`. |
+| **Google or Outlook calendar** | `/settings` → Google or Outlook calendar | Two-way. Bookings, reschedules and cancellations appear in the owner's main calendar within seconds; anything marked busy there stops being offered, and is checked again as a slot is booked. If the owner moves or deletes a booking there, it changes here too and the team is told which customer to ring; the customer is never told automatically. Needs Google or Microsoft keys (below) and `npm run worker`. |
 | **Erasure** | `/inbox` → erase | Deletes everything about a person on request (UK GDPR Art. 17, CCPA, PIPEDA), and keeps a hashed do-not-contact entry so they're never contacted again. |
 | **Set up a business** | `/setup` | For any local business: name, hours (breaks and late closing included), services, prices, how long each takes, what it doesn't do, how many customers at once, whether it goes to them, they come in (and where) or it is online, and who gets urgent messages. Prices are saved only after the owner confirms them. Ends with what is still missing before going live. |
 | **Change prices** | `/settings` → Services and prices | View, add, change and remove prices, and how long each service takes, after setup. Shows old and new, and any other text that still gives the old price, then saves once the owner confirms. The agent uses it from its next reply. |
@@ -153,9 +153,34 @@ Someone with a Google account does this once per deployment, in
    ends their access after 7 days. Publish it and pass Google's verification
    before real customers use it.
 
-How it behaves: the worker reads each calendar every minute, 120 days ahead,
+### Connecting Outlook Calendar
+
+The same for Microsoft accounts, work and personal. Someone with a Microsoft
+account does this once per deployment, in the
+[Microsoft Entra admin center](https://entra.microsoft.com/):
+
+1. Register an application for accounts in any organisation **and** personal
+   Microsoft accounts.
+2. Add a **Web** redirect address: `<APP_URL>/settings/outlook/callback`.
+3. Under API permissions, add the delegated Microsoft Graph permissions
+   `Calendars.ReadWrite` and `offline_access`. Microsoft has no narrower one that
+   can add bookings; only the main calendar is used.
+4. Create a client secret. Put it in `MICROSOFT_CLIENT_SECRET` and the
+   application's id in `MICROSOFT_CLIENT_ID`. `TOKEN_ENCRYPTION_KEY` is shared
+   with Google. Then `npm run db:push`, and restart the app and the worker.
+5. The secret runs out. Note the date: syncing stops for every Outlook owner
+   until there is a new one. Nobody has to reconnect.
+
+A company's own rules can stop its staff from approving apps; then its
+administrator has to. This has been tested against a mock only. Microsoft's
+reference doesn't say how it sends all-day events or deleted ones, so try those
+two first with a real account.
+
+### How calendar sync behaves
+
+The worker reads each calendar every minute, 120 days ahead,
 and keeps only busy times, never titles. Offering times reads that copy. Booking
-asks Google directly for at most 0.8 seconds; if Google is slow or down, the
+asks the calendar directly for at most 0.8 seconds; if it is slow or down, the
 booking goes ahead on the last known busy times, and a clash found later is
 flagged on the dashboard and texted to the team. Only the main calendar is used.
 
@@ -212,6 +237,7 @@ the morning summary and the nightly retrain go out.
 | `npm run accounts:test` | People's own sign-ins: invitations, guessing, and that nobody sees or changes a business they weren't given |
 | `npm run auth:test` / `settings:test` | Sign-in, middleware, and every settings rule |
 | `npm run calendar-sync:test` | Google Calendar both ways against a mock Google: connecting, busy times, retries, outages, lost access |
+| `npm run outlook-sync:test` | What differs in Outlook, against a mock Microsoft: its own event ids, lost answers, deleted and all-day events, changing accounts |
 | `npm run erasure:test` / `campaigns:test` / `outcomes:test` / `digest:test` | Erasure, campaigns with holdouts, closing jobs, the morning summary |
 | `npm run quotes:test` | Quotes: exact money, tenant isolation, double clicks, and every reason a follow-up stops |
 | `npm test` | Typecheck plus every suite below; non-zero exit on any failure |
@@ -242,7 +268,7 @@ book anyway. The return is in the *persuadables*, so outreach ranks by
 holdout is also the client's ROI proof, reported with a 95% confidence
 interval that says "not yet proven" when it crosses zero.
 
-**Not built yet:** calendar sync with Outlook, ServiceTitan and
+**Not built yet:** sync with ServiceTitan and
 Jobber (the webhooks and the read-only calendar feed bridge it until then), and charging by use.
 
 ## Things deliberately NOT built

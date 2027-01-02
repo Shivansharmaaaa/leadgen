@@ -4,6 +4,7 @@ import { currentTenantSlug, getTenant } from "@/server/settings";
 import { calendarStatus } from "@/server/integrations/calendar-sync";
 import { stripeConfig } from "@/server/integrations/stripe";
 import { googleConfig } from "@/server/integrations/google";
+import { outlookConfig } from "@/server/integrations/outlook";
 import { overdueJobs } from "@/server/queries/health";
 
 /**
@@ -34,6 +35,8 @@ async function main() {
     "Point your provider's inbound parse at /api/webhooks/email?token=<EMAIL_INBOUND_TOKEN>.");
   add(googleConfig() ? true : "warn", "Google Calendar (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_ENCRYPTION_KEY)",
     "Optional: lets owners connect their calendar at /settings. TOKEN_ENCRYPTION_KEY needs 32 characters or more. Steps are in the README.");
+  add(outlookConfig() ? true : "warn", "Outlook Calendar (MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET, TOKEN_ENCRYPTION_KEY)",
+    "Optional, as above, for Microsoft accounts.");
   add(stripeConfig() ? true : "warn", "Payments (STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_USD / CAD / GBP)",
     stripeConfig() ? `${stripeConfig()!.live ? "LIVE: real money" : "Test mode"}.` : "Optional: lets owners pay at /billing. Steps are in the README.");
   add(env("APP_URL") ? true : "warn", "Links in alerts and the summary (APP_URL)", "Set APP_URL to where the app is reachable.");
@@ -55,8 +58,8 @@ async function main() {
     add(s.webchatOrigins?.length ? true : "warn", "Website chat allowed on your site",
       "List your site at /settings → Website chat.");
     const calendar = await calendarStatus(tenant.id);
-    if (calendar.state === "reconnect") add(false, "Google Calendar has lost access", "Reconnect it at /settings → Google Calendar.");
-    else if (calendar.problem) add("warn", "Google Calendar", calendar.problem);
+    if (calendar.state === "reconnect") add(false, `${calendar.label} has lost access`, "Reconnect it at /settings.");
+    else if (calendar.problem) add("warn", calendar.label, calendar.problem);
     add(s.webhooks?.length ? true : "warn", "CRM / Zapier webhooks", "Optional: add one at /settings → Send to your CRM.");
   }
 

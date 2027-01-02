@@ -771,6 +771,8 @@ export const calendarConnections = pgTable("calendar_connections", {
   refreshToken: text("refresh_token").notNull(),
   accessToken: text("access_token"),
   accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }),
+  /** Which Outlook calendar, so connecting another account is noticed. Null for Google, where an id of ours can't be in two. */
+  accountId: text("account_id"),
   /** What the calendar is called, usually the account's address, so the owner can see which one it is. */
   calendarName: text("calendar_name"),
   /** When the owner is busy, as [start, end] in epoch ms. Times only: no titles, guests or ids. */
@@ -793,6 +795,8 @@ export const calendarLinks = pgTable("calendar_links", {
   connectionId: uuid("connection_id").notNull().references(() => calendarConnections.id, { onDelete: "cascade" }),
   /** Null once the appointment is gone (its customer was erased): the event must go too. */
   appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+  /** What Outlook calls the event. Null for Google, which uses our id. */
+  remoteId: text("remote_id"),
   /** "start/end/status" as last written to Google, or "cancelled". Null until the first write is known to have worked. */
   pushed: text("pushed"),
   /** "start/end" Google had when we last agreed. Anything else there now is the owner's change. */

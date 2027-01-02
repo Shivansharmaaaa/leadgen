@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { CalendarFlag, CalendarStatus } from "@/server/integrations/calendar-sync";
 import { calendarChangeDone } from "./actions";
 
-/** What changed in the owner's Google Calendar that a customer may not know yet. */
+/** What changed in the owner's calendar that a customer may not know yet. */
 export function CalendarChanges({ flags, status, tz }: { flags: CalendarFlag[]; status: CalendarStatus; tz: string }) {
   const say = (d: Date) => d.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz });
   const what = (f: CalendarFlag) => {
@@ -18,13 +18,13 @@ export function CalendarChanges({ flags, status, tz }: { flags: CalendarFlag[]; 
     <>
       {status.state === "reconnect" && (
         <div role="alert" style={{ ...box, border: "1px solid var(--danger)", color: "var(--danger)" }}>
-          Google Calendar is disconnected: bookings aren&apos;t reaching it.{" "}
-          <Link href="/settings#google-calendar" style={{ color: "inherit" }}>Reconnect</Link>
+          {status.label} is disconnected: bookings aren&apos;t reaching it.{" "}
+          <Link href="/settings#calendar" style={{ color: "inherit" }}>Reconnect</Link>
         </div>
       )}
       {flags.length > 0 && (
         <div role="alert" style={{ ...box, border: "1px solid var(--warn)" }}>
-          <strong>From your Google Calendar: these customers need a word</strong>
+          <strong>From your {status.label}: these customers need a word</strong>
           <p style={{ color: "var(--muted)", fontSize: 13, margin: "4px 0 10px" }}>We haven&apos;t told them, and reminders for a moved job wait until you have.</p>
           {flags.map((f) => (
             <form key={f.eventId} action={calendarChangeDone} style={{ display: "flex", gap: 12, alignItems: "center", padding: "6px 0" }}>
