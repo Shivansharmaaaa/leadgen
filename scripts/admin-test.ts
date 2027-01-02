@@ -108,7 +108,7 @@ async function main() {
     const header = (c: Record<string, string>) => ({ host: "app.local", cookie: Object.entries(c).map(([k, v]) => `${k}=${v}`).join("; ") });
     const operator = { [SESSION_COOKIE]: await createSession(process.env.ADMIN_PASSWORD!) };
     const account = async (role: string) => {
-      const i = await invite(busy.id, `${role}@${base}.example`, role); if (!i.ok) throw new Error(i.error);
+      const i = await invite(busy.id, `${role}@${base}.example`, role, null); if (!i.ok) throw new Error(i.error);
       const r = await acceptInvite(i.token, "correct horse battery"); if (!r.ok) throw new Error(r.error);
       return { [ACCOUNT_COOKIE]: r.token };
     };
@@ -121,7 +121,7 @@ async function main() {
     check("what the page and its action ask says the same", (await kind(operator)) === "operator" && (await kind(owner)) === "account" && (await kind(member)) === "account" && (await kind({})) === undefined);
     check("an account wins over an operator sign-in left in the same browser", (await kind({ ...operator, ...owner })) === "account");
     const read = (f: string) => readFileSync(`src/app/${f}`, "utf8");
-    const unguarded = ["admin", "prospects", "demos", "setup", "setup/done"].filter((d) => !/export default async function[^]*?\{\n  await operatorPage\(/.test(read(`${d}/page.tsx`)));
+    const unguarded = ["admin", "prospects", "demos", "setup", "setup/done"].filter((d) => !/export default async function[^]*?\{\n  await pageOperator\(/.test(read(`${d}/page.tsx`)));
     check("every operator page asks before it does anything else", unguarded.length === 0, unguarded.join());
     check("opening a business asks too", /openBusiness[^]*?\{\n  if \(\(await getViewer\(\)\)\?\.kind !== "operator"\) redirect/.test(read("admin/actions.ts")));
     const sign = async (next: string) => (await login(new Request("http://app.local/api/auth/login", { method: "POST", body: new URLSearchParams({ password: process.env.ADMIN_PASSWORD!, next }) }))).headers.get("location");

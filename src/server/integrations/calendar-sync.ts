@@ -1,5 +1,5 @@
 import { whoIsComing } from "@/server/features/booked-for";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { addDays } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import {
@@ -363,6 +363,16 @@ async function pass(c: Connection, p: CalendarProvider): Promise<{ refused: numb
       .where(and(eq(appointments.tenantId, c.tenantId), gt(appointments.endsAt, addDays(now, -2))))).map((a) => eventIdFor(a.id)),
     ...(await db.select({ id: calendarLinks.eventId }).from(calendarLinks).where(eq(calendarLinks.tenantId, c.tenantId))).map((l) => l.id),
   ]);
+  // Cancelled while nothing was connected, and too far ahead to have been listed: noted
+  // here, or its event would stay. Removing one that isn't there does no harm.
+  if (!c.lastSyncedAt) {
+    const unseen = await db.select({ id: appointments.id }).from(appointments)
+      .where(and(eq(appointments.tenantId, c.tenantId), eq(appointments.status, "cancelled"), gte(appointments.startsAt, until)));
+    if (unseen.length) {
+      await db.insert(calendarLinks).values(unseen.map((a) => ({ eventId: eventIdFor(a.id), tenantId: c.tenantId, connectionId: c.id, appointmentId: a.id })))
+        .onConflictDoNothing();
+    }
+  }
   const busy = merge(listed.filter((e) => e.blocks && !ours.has(e.id)).map((e) => [e.start.getTime(), e.end.getTime()]));
   await db.update(calendarConnections).set({ busy, ...(name ? { calendarName: name } : {}), lastSyncedAt: new Date() }).where(eq(calendarConnections.id, c.id));
 

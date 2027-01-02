@@ -1,4 +1,5 @@
 import { db } from "@/server/db";
+import { refuseUnlessOperator } from "@/server/auth/owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
  * settings (a booking noun and reasons to call). Names and reasons only.
  */
 export async function GET() {
+  const refused = await refuseUnlessOperator();
+  if (refused) return refused;
   const rows = await db.query.tenants.findMany();
   const businesses = rows
     .filter((t) => t.settings?.bookingNoun && t.settings?.outboundReasons)

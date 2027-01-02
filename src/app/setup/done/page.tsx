@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { AdminNav } from "@/app/admin/AdminNav";
 import s from "@/app/admin/admin.module.css";
-import { operatorPage } from "@/server/auth/owner";
 import { goLiveStatus } from "@/server/features/onboarding";
+import { pageOperator } from "@/server/auth/owner";
 import { switchBusiness } from "@/app/account/actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function SetupDonePage({ searchParams }: { searchParams: Promise<{ b?: string | string[] }> }) {
-  await operatorPage("/setup");
+  await pageOperator("/setup/done");
   const { b } = await searchParams;
   const status = typeof b === "string" ? await goLiveStatus(b) : null;
   if (!status) {

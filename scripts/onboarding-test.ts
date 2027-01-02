@@ -37,6 +37,9 @@ function check(label: string, ok: boolean, detail = "") {
   if (!ok) failures++;
 }
 
+// Nobody is signed in here, and a password in .env would close the pages and routes these call.
+delete process.env.ADMIN_PASSWORD;
+
 async function main() {
   const base = await testSlug("onboarding-test");
   const mine = like(tenants.slug, `${base}%`);
@@ -226,7 +229,7 @@ async function main() {
     check("a number without Twilio is still not ready", !(await done("Phone number")));
     Object.assign(env, { TWILIO_ACCOUNT_SID: "ACtest", TWILIO_AUTH_TOKEN: "test" });
     check("with Twilio set it is", await done("Phone number"));
-    const link = await invite(tenant.id, `owner@${base}.example`, "owner");
+    const link = await invite(tenant.id, `owner@${base}.example`, "owner", null);
     const joined = link.ok && await acceptInvite(link.token, "correct horse battery");
     check("an owner who has joined ticks sign-in", joined && joined.ok && (await done("Someone who can sign in")));
     await db.delete(accounts).where(eq(accounts.email, `owner@${base}.example`));

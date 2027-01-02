@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
-import { operatorPage } from "@/server/auth/owner";
+import { pageOperator } from "@/server/auth/owner";
 import { listDemoRequests, type StoredDemoRequest } from "@/server/features/demo-request";
 import { adminOverview, services, type BusinessRow } from "@/server/queries/admin";
 import { openBusiness } from "./actions";
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "All businesses | Leadgen", robots: {
 const REQUESTS = 50;
 
 export default async function AdminPage() {
-  await operatorPage("/admin");
+  await pageOperator("/admin");
   // The health list is most needed when the database is down.
   const data = await Promise.all([adminOverview(), listDemoRequests(REQUESTS)]).catch((e: unknown) => {
     console.error("admin overview failed", (e as { code?: string }).code ?? (e as Error).name);

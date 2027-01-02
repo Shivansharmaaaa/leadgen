@@ -177,7 +177,9 @@ const joinLink = (token: string) => `${(process.env.APP_URL ?? "http://localhost
 
 export async function invitePerson(_: ActionState, form: FormData): Promise<ActionState> {
   const t = await tenantOrThrow();
-  const r = await invite(t.id, String(form.get("email") ?? ""), String(form.get("role") ?? ""));
+  const viewer = await getViewer();
+  if (!viewer) return { error: "Sign in again." };
+  const r = await invite(t.id, String(form.get("email") ?? ""), String(form.get("role") ?? ""), viewer.kind === "account" ? viewer.id : null);
   return r.ok ? done(`Send this link to ${r.email} yourself. It works once, for 7 days, and isn't shown again. Anyone who has it can use it.`, joinLink(r.token)) : { error: r.error };
 }
 

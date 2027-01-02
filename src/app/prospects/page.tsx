@@ -1,12 +1,12 @@
 import { AdminNav } from "@/app/admin/AdminNav";
 import s from "@/app/admin/admin.module.css";
-import { operatorPage } from "@/server/auth/owner";
 import { allowedPlays, contactRoute } from "@/server/marketing/contact";
 import { ENOUGH, LOST_REASONS, pickBatch, predict, recommendPlay, seeded, WAIT_DAYS, whatItLearned, type BatchPick, type LostReason, type Model, type PlayModel } from "@/server/marketing/learn";
 import { PLAYS } from "@/server/marketing/plays";
 import { SIGNAL_KIND_KEYS, SIGNAL_KINDS, TRADES, TRADE_KEYS } from "@/server/marketing/signals";
 import { httpUrl } from "@/server/marketing/sources";
 import { loadProspects, playSignals, type Prospect } from "@/server/marketing/store";
+import { pageOperator } from "@/server/auth/owner";
 import { saveOutcome } from "./actions";
 import { PlayPanel } from "./PlayPanel";
 import { SignalForm } from "./SignalForm";
@@ -19,7 +19,7 @@ const STATUS: Record<string, string> = {
 };
 
 export default async function ProspectsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await operatorPage("/prospects");
+  await pageOperator("/prospects");
   const q = await searchParams;
   const param = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : "");
   const [trade, city, status] = [param("trade"), param("city"), param("status")];

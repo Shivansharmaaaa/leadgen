@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
 import { AdminNav } from "@/app/admin/AdminNav";
 import s from "@/app/admin/admin.module.css";
-import { operatorPage } from "@/server/auth/owner";
 import { COUNTRIES, TRADES } from "@/server/features/onboarding";
 import { DEMO_DAYS, listDemos, TURNS_PER_DEMO } from "@/server/features/demo-kit";
+import { pageOperator } from "@/server/auth/owner";
 import { Demos } from "./Demos";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Prospect demos | Leadgen", robots: { index: false } };
 
 export default async function DemosPage() {
-  await operatorPage("/demos");
+  await pageOperator("/demos");
   const app = (process.env.APP_URL ?? "http://localhost:3100").replace(/\/$/, "");
   return (
     <div className={s.page}><AdminNav current="/demos" /><main className={s.narrow}>

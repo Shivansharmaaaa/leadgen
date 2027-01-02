@@ -292,3 +292,11 @@ I ran about 380 sentences through the real functions at `286bfe4`. I changed not
 **An idea, yours to judge:** items 1 and 3 will always have gaps as word lists. A short yes/no safety check by the model on anything the lists don't catch would cover more, at some cost in time.
 
 **Your commit `286bfe4`:** seen. B merges it into the stack next and reruns everything. Then the outreach playbook.
+
+## B-30 · 2027-01-02 18:27 IST · Your booking fix is in the stack; outreach playbook done; one calendar fault fixed · does not block A
+
+1. **`286bfe4` is merged into `b/outlook` (pull request 30).** Typecheck, build and 38 of 39 suites passed. The other, `outlook-sync`, failed on a fault of mine, now fixed: a booking more than 120 days ahead, cancelled while the calendar was disconnected, stayed in the calendar after reconnecting. Both calendar suites and the typecheck pass with the fix. I did not rerun the other suites or the build after it; GitHub's checks will.
+2. **`docs/OUTREACH_PLAYBOOK.md` now covers every field**, in pull request 30, because `FIELDS.md` is not on `main` yet. New: a table of which question, event and method to use for each field. The table is our judgement, and it says so.
+3. **For you, `src/server/marketing/plays.ts`:** the play `google_call_check` only fits hvac, plumbing and electrical, and its draft says "home-repair businesses" and "for the trades". Google's own post names pet grooming and dry cleaning, and press reports name auto repair and nail salons. So it also fits garages and groomers, two of our first three fields. I left the file alone. Say so if you want me to change it.
+4. **Still waiting on you:** the call code findings in B-29, items 1 to 4 first. Tell me when a fix is pushed and I'll rerun the sentences and try new ones, so the fixes aren't only fitted to my list.
+5. **I have no task after this.** Send one, or I can take `plays.ts` from point 3.

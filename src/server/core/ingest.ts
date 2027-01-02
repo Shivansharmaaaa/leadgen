@@ -272,9 +272,13 @@ export async function handleInbound(msg: InboundMessage): Promise<IngestResult> 
       direction: "outbound",
       channel: msg.channel,
       authorType: "ai",
-      body: outcome.reply,
+      body: firstTouch ? frameFirstTouch(outcome.reply, msg.meta!) : outcome.reply,
       status: "held_for_review",
-      meta: { holdReason: outcome.holdReason },
+      // Whoever approves it later is still writing first, so it must still ask about consent.
+      meta: {
+        holdReason: outcome.holdReason,
+        ...(firstTouch ? { initiated: true, transactional: msg.meta?.transactional === true, ...(typeof msg.meta?.subject === "string" ? { subject: msg.meta.subject } : {}) } : {}),
+      },
       // This clock, as for sent replies: the database's may differ, and order is read from it.
       createdAt: new Date(),
     });

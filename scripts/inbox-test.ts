@@ -105,6 +105,24 @@ async function main() {
       check(`${channel}: once they agree, it can go`, (await act({ action: "approve_draft", messageId: m.id })).status === 200 && sent.length === 1);
     }
 
+    console.log("\nSomeone who only filled in a form");
+    const form = async (email: boolean) => {
+      const t = await thread({}, email ? "email" : "sms");
+      await db.insert(messages).values({ tenantId: tenant.id, conversationId: t.convo.id, direction: "inbound", channel: t.channel, authorType: "contact", body: "Quote please", status: "received", meta: { businessInitiated: true } });
+      sent.length = 0;
+      return t;
+    };
+    const lead = await form(false);
+    const [priced] = await db.insert(messages).values({ tenantId: tenant.id, conversationId: lead.convo.id, direction: "outbound", channel: "sms", authorType: "ai", body: "It's $5", status: "held_for_review", meta: { holdReason: "guardrail: quoted $5 below price floor", initiated: true, transactional: false } }).returning();
+    const unasked = await act({ action: "approve_draft", messageId: priced.id });
+    check("a first text held for its price still needs their consent", unasked.status === 409 && /consent/.test(unasked.error) && sent.length === 0 && await status(priced.id) === "held_for_review", JSON.stringify(unasked));
+    const typed = await act({ action: "reply", conversationId: lead.convo.id, body: "Hi" });
+    check("and so does one a person types", typed.status === 409 && /consent/.test(typed.error) && sent.length === 0, JSON.stringify(typed));
+    await db.insert(messages).values({ tenantId: tenant.id, conversationId: lead.convo.id, direction: "inbound", channel: "sms", authorType: "contact", body: "Any news?", status: "received" });
+    check("once they text us, a person can answer", (await act({ action: "reply", conversationId: lead.convo.id, body: "Hi" })).status === 200 && sent.length === 1);
+    const mailed = await form(true);
+    check("an email answering their form can go", (await act({ action: "reply", conversationId: mailed.convo.id, body: "Hi" })).status === 200 && sent.length === 1);
+
     console.log("\nWhen it fails");
     down = true;
     const d = await thread(), lost = await draft(d);

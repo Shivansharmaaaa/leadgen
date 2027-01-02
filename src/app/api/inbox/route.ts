@@ -133,14 +133,19 @@ async function sendReply(conversationId: string, body: string) {
   const stop = contact ? await optedOut(contact, conversationId) : null;
   if (stop) return NextResponse.json({ error: stop }, { status: 409 });
 
+  const to = resolveAddress(convo.channel, contact);
+  if (!to) return NextResponse.json({ error: "no address for this contact on this channel" }, { status: 400 });
+
+  // Someone who only filled in a form has never written to us here, so this is us writing first.
+  const initiated = await onlyAForm(conversationId), transactional = initiated && convo.channel === "email";
+  const refused = initiated ? await refusedByChannel(convo.tenantId, conversationId, convo.channel, to, body.trim(), transactional) : null;
+  if (refused) return NextResponse.json({ error: refused }, { status: 409 });
+
   // Taking over implicitly pauses the AI — two voices in one thread is worse
   // than either alone.
   if (!convo.aiPaused) {
     await db.update(conversations).set({ aiPaused: true }).where(eq(conversations.id, conversationId));
   }
-
-  const to = resolveAddress(convo.channel, contact);
-  if (!to) return NextResponse.json({ error: "no address for this contact on this channel" }, { status: 400 });
 
   const sent = await deliver({
     tenantId: convo.tenantId,
@@ -150,6 +155,8 @@ async function sendReply(conversationId: string, body: string) {
     body: body.trim(),
     authorType: "human",
     authorStaffId: member?.id,
+    initiated,
+    transactional,
   });
   if (!sent) return NextResponse.json({ error: "It couldn't be sent. The conversation shows why." }, { status: 502 });
 
@@ -188,13 +195,15 @@ async function approveDraft(messageId: string, editedBody?: string) {
   // quote follow-up also stops for a reply or a decision, and claims itself.
   const held = String(draft.meta?.holdReason ?? "");
   const quote = Boolean(draft.meta?.quoteId);
-  const initiated = quote || /\bconsent\b|do-not-contact/i.test(held);
+  // The words are for drafts held before this was saved with them.
+  const initiated = quote || draft.meta?.initiated === true || /\bconsent\b|do-not-contact/i.test(held);
+  const transactional = draft.meta?.transactional === true;
   if (quote) {
     const go = await claimHeldFollowUp(draft);
     if (!go.ok) return NextResponse.json({ error: `Not sent: ${go.reason}.` }, { status: 409 });
   } else {
     const stop = await optedOut(contact, convo.id, draft.createdAt) ??
-      (initiated ? await refusedByChannel(convo.tenantId, convo.id, convo.channel, to, body) : null);
+      (initiated ? await refusedByChannel(convo.tenantId, convo.id, convo.channel, to, body, transactional) : null);
     if (stop) return NextResponse.json({ error: stop }, { status: 409 });
 
     // Claimed first, so a double click sends one.
@@ -211,6 +220,8 @@ async function approveDraft(messageId: string, editedBody?: string) {
     body,
     authorType: "human",
     initiated,
+    transactional,
+    meta: typeof draft.meta?.subject === "string" ? { subject: draft.meta.subject } : undefined,
   });
   if (!sent) {
     await db.update(messages).set({ status: "held_for_review" }).where(eq(messages.id, messageId));
@@ -274,10 +285,18 @@ async function optedOut(contact: typeof contacts.$inferSelect, conversationId: s
   return last.id !== id && last.createdAt > at ? null : why;
 }
 
+/** True when all they "said" in this thread is a web form's contents. */
+async function onlyAForm(conversationId: string): Promise<boolean> {
+  const said = await db.query.messages.findMany({
+    columns: { meta: true }, where: and(eq(messages.conversationId, conversationId), eq(messages.direction, "inbound")),
+  });
+  return said.length > 0 && said.every((m) => m.meta?.businessInitiated === true);
+}
+
 /** The channel's own consent rule, asked before sending so a refusal doesn't add a second held draft. */
-async function refusedByChannel(tenantId: string, conversationId: string, channel: Channel, to: string, body: string): Promise<string | null> {
+async function refusedByChannel(tenantId: string, conversationId: string, channel: Channel, to: string, body: string, transactional: boolean): Promise<string | null> {
   const gate = await getAdapter(channel)?.canSend?.({
-    tenantId, conversationId, channel, to: { channel, externalId: to }, body, meta: { initiated: true },
+    tenantId, conversationId, channel, to: { channel, externalId: to }, body, meta: { initiated: true, transactional },
   });
   return gate && !gate.ok ? `Not sent: ${gate.reason}.` : null;
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, tenants } from "@/server/db";
 import { handleInbound } from "@/server/core/ingest";
+import { refuseUnlessOperator } from "@/server/auth/owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +13,8 @@ export const dynamic = "force-dynamic";
  * uses — only the transport differs.
  */
 export async function POST(req: Request) {
+  const refused = await refuseUnlessOperator();
+  if (refused) return refused;
   const started = Date.now();
 
   let body: { sessionId?: string; text?: string; tenant?: string; callerId?: string };

@@ -140,8 +140,8 @@ const lockTenant = async (tx: Tx, tenantId: string) =>
 const accessOf = (tx: Tx, tenantId: string, email: string) => tx.select({ id: accounts.id }).from(accountAccess)
   .innerJoin(accounts, eq(accounts.id, accountAccess.accountId)).where(and(eq(accountAccess.tenantId, tenantId), eq(accounts.email, email)));
 
-/** Returns the token once. Inviting the same address again replaces the earlier link. */
-export async function invite(tenantId: string, rawEmail: string, role: string): Promise<Done<{ token: string; email: string }>> {
+/** Returns the token once. Inviting the same address again replaces the earlier link. `by`: the owner asking, or null for the operator. */
+export async function invite(tenantId: string, rawEmail: string, role: string, by: string | null): Promise<Done<{ token: string; email: string }>> {
   const email = cleanEmail(rawEmail);
   if (!email) return { ok: false, error: "Enter a full email address." };
   if (role !== "owner" && role !== "staff") return { ok: false, error: "Choose what they can do." };
@@ -149,7 +149,11 @@ export async function invite(tenantId: string, rawEmail: string, role: string): 
   return db.transaction(async (tx) => {
     if (!(await lockTenant(tx, tenantId))) return { ok: false, error: "This business isn't there any more." };
     if ((await accessOf(tx, tenantId, email)).length) return { ok: false, error: "They can already sign in here." };
-    const row = { tokenHash: sha(token), role: role as Role, expiresAt: new Date(Date.now() + INVITE_MS) };
+    // Asked again under the lock: they may have been removed since the page checked.
+    if (by && (await tx.query.accountAccess.findFirst({ where: and(eq(accountAccess.tenantId, tenantId), eq(accountAccess.accountId, by)) }))?.role !== "owner") {
+      return { ok: false, error: "Only an owner can invite people." };
+    }
+    const row = { tokenHash: sha(token), role: role as Role, invitedBy: by, expiresAt: new Date(Date.now() + INVITE_MS) };
     await tx.insert(accountInvites).values({ ...row, tenantId, email })
       .onConflictDoUpdate({ target: [accountInvites.tenantId, accountInvites.email], set: row });
     return { ok: true, token, email };
@@ -186,6 +190,8 @@ export async function removeAccess(tenantId: string, accountId: string, byOperat
       where: and(eq(accountAccess.tenantId, tenantId), eq(accountAccess.role, "owner"), ne(accountAccess.accountId, accountId)),
     }))) return { ok: false, error: "They're the only owner. Invite another owner first." };
     await tx.delete(accountAccess).where(mine);
+    // Or they could come back through a link they made for themselves earlier.
+    await tx.delete(accountInvites).where(and(eq(accountInvites.tenantId, tenantId), eq(accountInvites.invitedBy, accountId)));
     if (!(await tx.query.accountAccess.findFirst({ where: eq(accountAccess.accountId, accountId) }))) {
       await tx.delete(accounts).where(eq(accounts.id, accountId));
     }

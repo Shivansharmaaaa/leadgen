@@ -47,7 +47,7 @@ async function main() {
     return { t, contact, convo, draft };
   };
   const join = async (tenantId: string, who: string, role: string, password = PW) => {
-    const i = await invite(tenantId, mail(who), role);
+    const i = await invite(tenantId, mail(who), role, null);
     if (!i.ok) throw new Error(i.error);
     const r = await acceptInvite(i.token, password);
     if (!r.ok) throw new Error(r.error);
@@ -64,25 +64,25 @@ async function main() {
     const stored = (await db.query.accounts.findFirst({ where: eq(accounts.id, ann.id) }))!;
     check("the password and cookie are stored only as hashes", stored.passwordHash.startsWith("scrypt$") && !stored.passwordHash.includes(PW) &&
       !(await db.query.accountSessions.findFirst({ where: eq(accountSessions.tokenHash, ann.token) })));
-    const once = await invite(b.t.id, mail("bob"), "owner"); if (!once.ok) throw 0;
+    const once = await invite(b.t.id, mail("bob"), "owner", null); if (!once.ok) throw 0;
     const race = await Promise.all([acceptInvite(once.token, PW), acceptInvite(once.token, PW2)]);
     check("a link works once, even opened twice at the same moment", race.filter((r) => r.ok).length === 1 && !(await readInvite(once.token)));
     const bobPw = race[0].ok ? PW : PW2;
-    const weak = await invite(b.t.id, mail("weak"), "staff"); if (!weak.ok) throw 0;
+    const weak = await invite(b.t.id, mail("weak"), "staff", null); if (!weak.ok) throw 0;
     check("a short password is refused and the link still works", !(await acceptInvite(weak.token, "short")).ok && (await readInvite(weak.token))?.kind === "create");
-    const again = await invite(b.t.id, mail("weak").toUpperCase(), "staff"); if (!again.ok) throw 0;
+    const again = await invite(b.t.id, mail("weak").toUpperCase(), "staff", null); if (!again.ok) throw 0;
     check("inviting again replaces the first link", !(await readInvite(weak.token)) && Boolean(await readInvite(again.token)));
     await cancelInvite(a.t.id, (await listPeople(b.t.id)).waiting[0].id);
     check("another business can't cancel it", Boolean(await readInvite(again.token)));
     await cancelInvite(b.t.id, (await listPeople(b.t.id)).waiting[0].id);
     check("its own can", !(await readInvite(again.token)));
-    const late = await invite(b.t.id, mail("late"), "staff"); if (!late.ok) throw 0;
+    const late = await invite(b.t.id, mail("late"), "staff", null); if (!late.ok) throw 0;
     await db.update(accountInvites).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(accountInvites.email, mail("late")));
     check("an old link doesn't work", !(await acceptInvite(late.token, PW)).ok && !(await readInvite(late.token)));
-    check("nonsense is refused", !(await acceptInvite("x", PW)).ok && !(await invite(a.t.id, "nope", "staff")).ok && !(await invite(a.t.id, mail("x"), "admin")).ok);
+    check("nonsense is refused", !(await acceptInvite("x", PW)).ok && !(await invite(a.t.id, "nope", "staff", null)).ok && !(await invite(a.t.id, mail("x"), "admin", null)).ok);
 
     console.log("\nA rival can't get in through an invitation");
-    const trap = await invite(b.t.id, mail("ann"), "owner"); if (!trap.ok) throw 0;
+    const trap = await invite(b.t.id, mail("ann"), "owner", null); if (!trap.ok) throw 0;
     check("inviting someone who has an account asks for their password", (await readInvite(trap.token))?.kind === "join");
     check("whoever made the link can't choose a new one", !(await acceptInvite(trap.token, "attacker passphrase")).ok && (await accountFor(ann.token)) !== null);
     check("and the link survives a wrong guess", Boolean(await readInvite(trap.token)));
@@ -187,11 +187,24 @@ async function main() {
     await removeAccess(a.t.id, sam.id, false);
     check("removal works at once, and an account with nothing left is deleted", (await getViewer(jar(samC))) === null && !(await db.query.accounts.findFirst({ where: eq(accounts.id, sam.id) })));
 
+    console.log("\nA removed owner stays out");
+    const liv = await join(a.t.id, "liv", "owner");
+    const [self, staffer] = [await invite(a.t.id, mail("liv2"), "owner", liv.id), await invite(a.t.id, mail("new-hire"), "staff", ann.id)];
+    if (!self.ok || !staffer.ok) throw 0;
+    await removeAccess(a.t.id, liv.id, false);
+    check("a link they made for themselves earlier is dead", !(await acceptInvite(self.token, PW)).ok);
+    check("someone else's invitation still works", Boolean(await readInvite(staffer.token)));
+    check("and they can't make another", !(await invite(a.t.id, mail("liv3"), "owner", liv.id)).ok);
+
     console.log("\nEvery page and action asks");
     const files = (readdirSync("src/app", { recursive: true }) as string[]).map((f) => f.replaceAll("\\", "/"));
     const read = (f: string) => readFileSync(`src/app/${f}`, "utf8");
     const pages = files.filter((f) => /^(dashboard|inbox|settings|results|audience|billing)\/(.*\/)?page\.tsx$/.test(f));
     check("owner pages", pages.length >= 5 && pages.every((f) => /await pageBusiness\(/.test(read(f))), pages.filter((f) => !/await pageBusiness\(/.test(read(f))).join());
+    const ours = files.filter((f) => /^(admin|prospects|demos|setup|voice)\/(.*\/)?page\.tsx$/.test(f));
+    check("the operator's own pages", ours.length === 6 && ours.every((f) => /await pageOperator\(/.test(read(f))), ours.filter((f) => !/await pageOperator\(/.test(read(f))).join());
+    const voice = files.filter((f) => /^api\/voice\/.*route\.ts$/.test(f)).flatMap((f) => read(f).split(/(?=^export async function )/m).slice(1).filter((fn) => !/^[^\n]*\n  const refused = await refuseUnlessOperator\(\);\n  if \(refused\) return refused;/.test(fn)).map(() => f));
+    check("every voice route, before anything else", voice.length === 0, voice.join());
     const open = files.filter((f) => /\.tsx?$/.test(f) && /^["']use server["']/m.test(read(f))).flatMap((f) =>
       read(f).split(/(?=^export async function )/m).slice(1)
         .filter((fn) => !/await (requireBusiness|requireOwner|tenantOrThrow|store|getViewer)\(/.test(fn)).map((fn) => `${f}:${fn.match(/function (\w+)/)![1]}`));

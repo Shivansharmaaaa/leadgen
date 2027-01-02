@@ -845,8 +845,17 @@ export const accountInvites = pgTable("account_invites", {
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
   role: text("role").$type<"owner" | "staff">(),
   accountId: uuid("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+  /** The owner who made it, or null for the operator. It goes when they do. */
+  invitedBy: uuid("invited_by").references(() => accounts.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 }, (t) => [uniqueIndex("account_invites_tenant_email_idx").on(t.tenantId, t.email), index("account_invites_account_idx").on(t.accountId)]);
+
+/** Guesses at the operator's password. The key holds a hash, never an address. See auth/throttle.ts. */
+export const loginTries = pgTable("login_tries", {
+  key: text("key").primaryKey(),
+  tries: integer("tries").notNull(),
+  since: timestamp("since", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Billing. A copy of what Stripe says, never the other way round: no card

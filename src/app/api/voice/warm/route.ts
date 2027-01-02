@@ -1,4 +1,5 @@
 import { wakeVoiceModel } from "@/server/voice/warm";
+import { refuseUnlessOperator } from "@/server/auth/owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ const STT_URL = process.env.STT_URL ?? "http://127.0.0.1:8789";
  * cost lands before the first word instead of inside it. Nothing it produces is played or stored.
  */
 export async function POST() {
+  const refused = await refuseUnlessOperator();
+  if (refused) return refused;
   const timed = async (name: string, run: () => Promise<unknown>) => {
     const t0 = Date.now();
     try {

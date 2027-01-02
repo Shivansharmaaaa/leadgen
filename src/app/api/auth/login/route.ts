@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { ACCOUNT_COOKIE, signIn, signOut } from "@/server/auth/accounts";
 import { clearAccountCookie, setAccountCookie } from "@/server/auth/cookies";
-import { createSession, passwordMatches, safeNext, SESSION_COOKIE, SESSION_TTL_SECONDS } from "@/server/auth/session";
+import { addressOf, clearTries, mayTry } from "@/server/auth/throttle";
+import { createSession, fromAnotherSite, passwordMatches, safeNext, SESSION_COOKIE, SESSION_TTL_SECONDS } from "@/server/auth/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic";
  * one it is the operator. A wrong password costs a second, to blunt guessing.
  */
 export async function POST(req: Request) {
+  // Or another site could sign someone in to an account of its own, and read what they then type.
+  if (fromAnotherSite(req.headers)) return new NextResponse("Sign in from our own page.", { status: 403 });
   const form = await req.formData();
   const given = String(form.get("password") ?? "");
   const email = form.get("email");
@@ -34,10 +37,13 @@ export async function POST(req: Request) {
 
   const password = process.env.ADMIN_PASSWORD;
   if (!password) return back("not-configured");
+  const address = addressOf(req);
+  if (!(await mayTry(address))) return back("too-many");
   if (!(await passwordMatches(given, password))) {
     await new Promise((r) => setTimeout(r, 1000));
     return back("wrong-password");
   }
+  await clearTries(address);
   await signOut(old);
   // Their own front page, unless they were on the way somewhere.
   const res = NextResponse.redirect(new URL(next === "/dashboard" ? "/admin" : next, req.url), 303);

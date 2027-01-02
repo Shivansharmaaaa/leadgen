@@ -1,6 +1,6 @@
 import { addDays } from "date-fns";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { and, eq, like } from "drizzle-orm";
+import { asc, inArray, and, eq, like } from "drizzle-orm";
 import { appointments, calendarConnections, calendarLinks, contacts, conversations, db, locations, tenants } from "@/server/db";
 import { executeTool } from "@/server/agent/tools";
 import { buildDigest } from "@/server/features/digest";
@@ -218,11 +218,14 @@ async function main() {
 
     const off = await disconnectCalendar(a.tenant.id);
     check("disconnecting forgets it, leaves the events, and says where else to remove us", off.left === "outlook" && !(await row(a)) && held.every((id) => keyed(box2, id).length === 1));
-    await db.update(appointments).set({ status: "cancelled" }).where(eq(appointments.id, held[0]));
+    // The nearest one and the furthest: a booking months ahead isn't in the list a first look asks for.
+    const byStart = await db.query.appointments.findMany({ where: inArray(appointments.id, held), orderBy: asc(appointments.startsAt) });
+    const dropped = [byStart[0].id, byStart.at(-1)!.id];
+    await db.update(appointments).set({ status: "cancelled" }).where(inArray(appointments.id, dropped));
     await connect(b, box2); await sync(b);
     check("another business on that calendar leaves them alone, and counts them as busy", held.every((id) => keyed(box2, id).length === 1) && (await db.query.calendarLinks.findMany({ where: eq(calendarLinks.tenantId, b.tenant.id) })).length === 0 && (await row(b)).busy.length > 0);
     await connect(a, box2); await sync(a);
-    check("connected again: one cancelled meanwhile is removed, the rest aren't doubled", keyed(box2, held[0]).length === 0 && held.slice(1).every((id) => keyed(box2, id).length === 1));
+    check("connected again: those cancelled meanwhile are removed, however far ahead, and the rest aren't doubled", held.every((id) => keyed(box2, id).length === (dropped.includes(id) ? 0 : 1)), held.map((id) => keyed(box2, id).length));
     await eraseContact(a.tenant.id, a.contactId, "test"); await sync(a);
     check("erasing the customer removes their events", held.every((id) => keyed(box2, id).length === 0), held.filter((id) => keyed(box2, id).length).length);
 

@@ -1,13 +1,13 @@
 import { AdminNav } from "@/app/admin/AdminNav";
 import s from "@/app/admin/admin.module.css";
-import { operatorPage } from "@/server/auth/owner";
 import { COUNTRIES, TRADES } from "@/server/features/onboarding";
+import { pageOperator } from "@/server/auth/owner";
 import { Wizard } from "./Wizard";
 
 export const dynamic = "force-dynamic";
 
 export default async function SetupPage() {
-  await operatorPage("/setup");
+  await pageOperator("/setup");
   return (
     <div className={s.page}><AdminNav current="/setup" /><main className={s.narrow}>
       <h1>Set up a business</h1>

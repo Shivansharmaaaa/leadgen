@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 const ERRORS: Record<string, string> = {
   "no-match": WRONG,
   "wrong-password": "That password isn't right.",
+  "too-many": "Too many wrong tries. Wait 15 minutes, then try again.",
   "not-configured": "Sign-in isn't set up: add ADMIN_PASSWORD to the server's environment.",
 };
 
