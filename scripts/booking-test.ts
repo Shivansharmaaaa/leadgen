@@ -3,9 +3,10 @@ import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { appointments, contacts, conversations, db, events, jobs, messages, locations, tenants, type BusinessHours, type TenantSettings } from "@/server/db";
 import { busiest, executeTool, type AgentContext } from "@/server/agent/tools";
 import { openSlotsNote, partOfDay } from "@/server/agent/scheduling";
-import { pickedSlot } from "@/server/agent/voice-turn";
 import { peopleFor } from "@/server/core/for-whom";
 import { calendarFeed } from "@/server/features/calendar-feed";
+import { agreedSlot, pickedSlot } from "@/server/agent/voice-turn";
+import { wantedService } from "@/server/core/services";
 import { testSlug } from "./test-tenant";
 
 /** Booking for any field: how long each service takes, how many at once, the part of the day asked for, and odd hours. */
@@ -68,10 +69,31 @@ async function main() {
     const d = (h: number) => new Date(Date.UTC(2030, 0, 1, h));
     check("two that only follow each other count as one", busiest([{ start: d(9), end: d(10) }, { start: d(10), end: d(11) }], d(9), d(11)) === 1);
 
+    const race = await business(every("09:00", "17:00")), [x, y] = [await race(), await race()];
+    const raced = await Promise.all([book(x, at("11:00")), book(y, at("11:00"))]);
+    check("two callers after the last place at once: only one gets it", raced.filter(Boolean).length === 1, String(raced));
+
+    console.log("\nA time is booked only when it was chosen");
+    const slot = (label: string) => ({ label, starts_at: label });
+    const tuesday = ["10:00 AM", "10:30 AM", "12:00 PM", "2:00 PM", "4:00 PM"].map((c) => slot(`Tuesday 12 Jan, ${c}`));
+    const offer = "I have Tuesday at 10 AM or Tuesday at 2 PM. Which suits you?";
+    const turns = (...said: string[]) => [{ direction: "outbound", body: offer }, ...said.map((body) => ({ direction: "inbound", body }))];
+    for (const [said, want] of [["Ten's good.", "10:00 AM"], ["Ten’s good", "10:00 AM"], ["Ten", "10:00 AM"], ["10 please", "10:00 AM"], ["Two, please.", "2:00 PM"], ["I'll take ten", "10:00 AM"], ["Two works", "2:00 PM"],
+      ["Ten, my name is Sam", "10:00 AM"], ["The first one", "10:00 AM"], ["Four works", null], ["There are two of us", null], ["Two or three people", null], ["Not ten", null], ["Ten or two?", null]] as const)
+      check(`'${said}' → ${want}`, (pickedSlot(tuesday, turns(said))?.label.split(", ")[1] ?? null) === want, String(pickedSlot(tuesday, turns(said))?.label));
+    for (const [said, reply, want] of [["Actually, book me for 2 PM.", "Okay.", null], ["Can you book me for 2 PM?", "Okay.", "2:00 PM"], ["Don't book it yet.", "No problem.", null], ["Can you book me for Wednesday instead?", "Let me look.", null],
+      ["Maybe the two o'clock, can you book me later?", "Of course.", null], ["Book it", offer, null], ["Sounds good", "You're booked for Tuesday at 2 PM.", "2:00 PM"], ["Ten please", "You're booked for Tuesday at 2 PM or 4 PM.", null]] as const)
+      check(`'${said}' / '${reply}' → ${want}`, (agreedSlot(tuesday, said, reply)?.label.split(", ")[1] ?? null) === want, String(agreedSlot(tuesday, said, reply)?.label));
+
+    console.log("\nWhich service they mean");
+    const menu = ["Balayage", "Men's cut", "Root colour", "Blow-dry"];
+    for (const [want, ...said] of [["Men's cut", "a mens cut please"], ["Root colour", "root color please"], [null, "I don't want a balayage, just a trim"], ["Blow-dry", "I had a balayage last year, can I get a blow dry"], ["Blow-dry", "How much is a balayage?", "Okay, a blow-dry then"]] as [string | null, ...string[]][])
+      check(`'${said.join(" / ")}' → ${want}`, wantedService(said, menu) === want, String(wantedService(said, menu)));
+
     console.log("\nThe part of the day they asked for");
     check("an afternoon starts at noon", (await open(await one(), { part_of_day: "afternoon" }))[0] === "12:00");
     check("nothing in the evening: the day's open times instead", (await open(await one(), { part_of_day: "evening" })).length > 0);
-    for (const [said, part] of [["Tuesday afternoon after school?", "afternoon"], ["Anything in the morning?", "morning"], ["Good morning, can I come in the evening?", "evening"], ["morning or afternoon, I don't mind", null], ["I can't do mornings", null], ["Good afternoon", null], ["Friday at 3", null]] as const)
+    for (const [said, part] of [["Tuesday afternoon after school?", "afternoon"], ["Anything in the morning?", "morning"], ["Good morning, can I come in the evening?", "evening"], ["morning or afternoon, I don't mind", null], ["I can't do mornings", null], ["Good afternoon", null], ["Friday at 3", null], ["Mornings don’t work for me", null], ["no mornings please", null], ["anything but the morning", null], ["I work mornings", null], ["It broke this morning", null], ["Can I come this afternoon?", "afternoon"]] as const)
       check(`'${said}' → ${part}`, partOfDay(said) === part, String(partOfDay(said)));
 
     console.log("\nHours that aren't nine to five");
@@ -80,6 +102,8 @@ async function main() {
     const late = await business(every("18:00", "01:00"));
     check("open past midnight", (await open(await late(), { part_of_day: "evening" })).includes("21:00"), String(await open(await late())));
     check("half past eleven can be booked, and midnight", await book(await late(), at("22:30")) && await book(await late(), at("00:00", NEXT)));
+    check("open until 24:00 is until midnight", await book(await (await business(every("18:00", "24:00")))(), at("23:00")));
+    check("a date that doesn't exist starts from today", (await open(await late(), { from_date: "2027-02-31", days: 2 })).length > 0);
     check("closing time can't", !(await book(await late(), at("01:00", NEXT))));
 
     console.log("\nWho it is for");

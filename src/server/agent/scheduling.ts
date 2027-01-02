@@ -100,8 +100,10 @@ export function namedDay(text: string, tz: string, now = new Date()): string | n
 
 /** The one part of the day they asked for. Null for none, or for a choice ("morning or afternoon"). */
 export function partOfDay(text: string): "morning" | "afternoon" | "evening" | null {
-  const t = text.toLowerCase().replace(/\bgood (?:morning|afternoon|evening)\b/g, "");
-  if (/\b(?:not|can't|cannot|except|this morning it|since)\b/.test(t)) return null;
+  let t = text.toLowerCase().replace(/[’‘]/g, "'").replace(/\bgood (?:morning|afternoon|evening)\b/g, "");
+  // "It broke this morning" is when it happened, unless they are asking to come in.
+  if (!/\b(?:any|anything|free|available|come|book|slot|time|appointment|fit|see|can|could)\b/.test(t)) t = t.replace(/\bthis (?:morning|afternoon|evening)\b/g, "");
+  if (/\b(?:no|not|but|\w+n't|cannot|except|since)\b|\bi(?:'m)? (?:work|busy)\w* (?:in the )?(?:mornings?|afternoons?|evenings?)\b/.test(t)) return null;
   const said = [
     /\bmornings?\b/.test(t) && "morning",
     /\b(?:afternoons?|after (?:lunch|school))\b/.test(t) && "afternoon",
