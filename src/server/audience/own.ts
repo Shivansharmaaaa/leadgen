@@ -1,5 +1,6 @@
+import { mainLocation } from "@/server/core/location";
 import { and, eq, gte, like } from "drizzle-orm";
-import { appointments, conversations, db, leads, locations, tenants } from "@/server/db";
+import { appointments, conversations, db, leads, tenants } from "@/server/db";
 import { isOpen } from "@/server/features/staff-alerts";
 import { cautionsFor, mendsThings, sensitiveTrait, workKind, type Brief, type Evidence } from "./plan";
 import { PLANNED, URGENT, type ChannelId } from "./playbook";
@@ -77,7 +78,7 @@ export async function getOwnJobs(tenantId: string, brief: Brief, now = new Date(
   const since = new Date(now.getTime() - DAYS * DAY);
   const [tenant, location, leadRows, done, tests] = await Promise.all([
     db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) }),
-    db.query.locations.findFirst({ where: eq(locations.tenantId, tenantId) }),
+    mainLocation(tenantId),
     db.select({
       id: leads.id, contactId: leads.contactId, conversationId: leads.conversationId, status: leads.status, service: leads.service,
       urgency: leads.urgency, value: leads.estimatedValue, source: leads.source, channel: leads.sourceChannel, at: leads.createdAt,

@@ -7,6 +7,7 @@ import { peopleFor } from "@/server/core/for-whom";
 import { calendarFeed } from "@/server/features/calendar-feed";
 import { agreedSlot, pickedSlot } from "@/server/agent/voice-turn";
 import { wantedService } from "@/server/core/services";
+import { mainLocation } from "@/server/core/location";
 import { testSlug } from "./test-tenant";
 
 /** Booking for any field: how long each service takes, how many at once, the part of the day asked for, and odd hours. */
@@ -170,6 +171,16 @@ async function main() {
     await says(both, "Book my son Leo in please", "And one for me too");
     await book(both, at("09:00")); await book(both, at("10:00"));
     check("the parent's own has nobody else's name", (await diary(both)).map((a) => a.notes).join() === "For Leo.,", JSON.stringify((await diary(both)).map((a) => a.notes)));
+
+    const kennel = await business(every("09:00", "17:00"), { bookingsAtOnce: 3 });
+    const owner = await kennel();
+    await db.insert(messages).values({ tenantId: owner.tenant.id, conversationId: owner.conversationId, direction: "inbound", channel: "webchat", authorType: "contact", body: "Can I get a groom for Biscuit and Rolo?" });
+    await Promise.all([book(owner, at("09:00")), book(owner, at("09:00")), book(owner, at("09:00"))]);
+    check("the same request arriving three times at once books each dog once", (await db.select().from(appointments).where(eq(appointments.contactId, owner.contactId))).map((a) => a.notes).sort().join() === "For Biscuit.,For Rolo.");
+
+    const branches = await one(); await db.insert(locations).values({ tenantId: branches.tenant.id, name: "Zed Street", timezone: TZ, hours: [] });
+    await db.update(locations).set({ phone: "+14165550000" }).where(eq(locations.id, branches.location!.id));
+    check("saving a location doesn't change which one calls are booked into", (await mainLocation(branches.tenant.id))?.id === branches.location!.id);
 
     const friday = [{ label: "Friday 8 Jan, 9:00 AM", starts_at: "x" }, { label: "Friday 8 Jan, 10:00 AM", starts_at: "y" }];
     const call = [["outbound", "I have Friday at 9 AM or Friday at 10 AM. Which suits you?"], ["inbound", "Nine AM please"], ["outbound", "You're booked for Friday at 9 AM."], ["inbound", "And Mia too"]].map(([direction, body]) => ({ direction, body }));
