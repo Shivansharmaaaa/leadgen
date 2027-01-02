@@ -13,8 +13,8 @@ const CORD = "M" + Array.from({ length: 241 }, (_, i) => {
   return `${(x + 15 * Math.cos(turn)).toFixed(1)} ${(y + 12 * Math.sin(turn)).toFixed(1)}`;
 }).join("L");
 
-/** The part you pick up. Also held up in the last poster. */
-export const Receiver = () => (
+/** The part you pick up. */
+const Receiver = () => (
   <>
     <path fill="#dd2f1b" d="M58 92C56 36 104 14 172 24c96 14 280 14 376 0 68-10 116 12 114 68-1 34-18 50-50 50h-46c-32 0-38-26-62-38-62-14-226-14-288 0-24 12-30 38-62 38h-46c-32 0-49-16-50-50Z" />
     <path fill="#a81a0a" d="M548 24c68-10 116 12 114 68-1 34-18 50-50 50h-46c-32 0-38-26-62-38 50-10 64-40 44-80Z" />
