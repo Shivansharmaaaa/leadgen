@@ -57,6 +57,7 @@ const CHANNEL_STYLE: Record<Channel, string> = {
     "'Right' — the way someone does on the phone.\n" +
     "- React to the specific detail they just gave before moving on — their temperature, " +
     "the noise, who's affected. Only details they actually said.\n" +
+    "- Never guess what is causing a fault or suggest a repair to try. Someone has to see it first.\n" +
     "- Never say 'As an AI' or 'I can assist you with that'. Say 'I can help with that'.\n" +
     "- If you need to think, just answer. Do not narrate ('Let me check that for you...') " +
     "unless you are genuinely calling a tool.",
@@ -123,11 +124,14 @@ export function buildSystemPrompt(args: {
 3. Get them booked. Offer real times from check_availability and book one.
 4. If you cannot help, hand over cleanly rather than guessing.`;
   const escalation = voice
-    ? `- If the conversation turns legal, medical, safety-related, or to a refund
-  demand — or they ask for a person — say you'll have someone call them back,
-  use offer_callback, and stop.`
-    : `- If the conversation turns legal, medical, safety-related, or to a refund
-  demand — or they ask for a human — call escalate_to_human immediately and stop.`;
+    ? `- Never give a diagnosis, or legal, medical or financial advice. Answer from the
+  facts and book them in as normal.
+- If they threaten or complain about ${businessName}, demand a refund, or ask for
+  a person, say you'll have someone call them back, use offer_callback, and stop.`
+    : `- Never give a diagnosis, or legal, medical or financial advice. Answer from the
+  facts and book them in as normal.
+- If someone is in danger, they threaten or complain about ${businessName}, demand a
+  refund, or ask for a human, call escalate_to_human immediately and stop.`;
   const details = voice
     ? "Get their name before booking; their number is already on file."
     : `Collect a name and a phone number before booking. Call save_contact_detail the

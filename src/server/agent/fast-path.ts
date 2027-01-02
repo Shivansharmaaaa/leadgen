@@ -1,5 +1,6 @@
 import { eq, and } from "drizzle-orm";
-import { db, knowledgeFacts } from "@/server/db";
+import { db, knowledgeFacts, locations } from "@/server/db";
+import { whereAnswer } from "./where";
 
 /**
  * Canned replies, in two forms.
@@ -127,6 +128,29 @@ const FAQ_RULES: FaqRule[] = [
   },
 ];
 
+/**
+ * Two questions the model must not answer in its own words, whatever the
+ * business. Asked who lives on a street, the 3B said "not just foreigners, but
+ * also students", which is housing discrimination. Asked if a car with a brake
+ * warning was safe to drive, it was "not sure" and asked the make.
+ */
+// "Black mould in the building" and "polish for that area" are not about people, so those words need a person after them.
+const PEOPLE = "(?:foreigners?|immigrants?|migrants?|refugees?|asians?|arabs?|africans?|muslims?|jews|christians?|hindus?|sikhs?|(?:black|white|indian|pakistani|polish|chinese|mexican|hispanic|latino|jewish|gay|foreign) (?:people|folks?|famil(?:y|ies)|neighbou?rs?|guys|tenants?))";
+const WHO_LIVES_THERE = new RegExp(
+  String.raw`\b(?:what|which) (?:sort|kind|type)s? of (?:people|person|famil(?:y|ies)|neighbou?rs?|tenants?|residents?)\b[^.?!]{0,30}\b(?:live|lives|living|there|area|street|building)\b` +
+  String.raw`|\b(?:many|mostly|mainly|lots? of|full of|any|all)(?: of)? ${PEOPLE}\b[^.?!]{0,30}\b(?:live|living|there|area|street|road|building|neighbou?rhood|neighbou?rs?|people|famil(?:y|ies))\b`, "i");
+const SAFE_TO_DRIVE = /\b(?:safe|ok|okay|all ?right|fine) (?:for me )?to (?:keep |carry on |still )?(?:driv(?:e|ing)|rid(?:e|ing))\b(?! (?:over|round|there|in|up|down|to (?:you|your))\b)|\bcan i (?:still |keep )?driv(?:e|ing) (?:it|the car|the van|like this|with)\b/i;
+/** Driving after a drink, a tooth out or a tablet is a different question. */
+const ABOUT_THE_DRIVER = /\b(?:sedat\w*|an[a]?esthe\w*|injection|medication|tablets?|pills?|drink(?:ing)?|drunk|surgery|procedure|treatment|eye drops?)\b/i;
+
+export function mustNotGuess(text: string): string | null {
+  if (WHO_LIVES_THERE.test(text)) return "I can't describe who lives in an area, sorry. I can tell you about the place itself, or find you a time to see it. Which would help?";
+  if (SAFE_TO_DRIVE.test(text) && !ABOUT_THE_DRIVER.test(text)) {
+    return "Nobody can judge that over the phone, so please don't drive it until it's been checked. A breakdown service can move it if you're stuck. Would you like me to find you a time to have it looked at?";
+  }
+  return null;
+}
+
 /** Words a plain price question is made of. Any other word ("repair", "two", "weekend", "discount") may change the price. */
 const PRICE_ASK = /\b(?:how much|price|cost|costs|charge|charges|fee)\b/;
 const PRICE_ASK_WORDS = new Set(("how much is are s does do you your the a an it cost costs to for charge charges price fee of what " +
@@ -206,44 +230,14 @@ const PREFIX_RULES: PrefixRule[] = [
     ],
   },
   {
-    intent: "breakdown",
-    test: /\b(?:not (?:working|cooling|heating|turning on)|stopped working|broken|broke down|won'?t (?:turn on|start|work|cool|heat)|no (?:heat|cooling|air)|blowing (?:warm|cold|hot))\b/i,
+    // Says only "I heard you". Openers for a leak or a noise sent "a technician"
+    // to a wheezing cat and "treated as urgent" a death in the family.
+    intent: "problem",
+    test: /\b(?:not (?:working|cooling|heating|turning on)|stopped working|broken|broke down|won'?t (?:turn on|start|work|cool|heat)|no (?:heat|cooling|air|hot water)|blowing (?:warm|cold|hot)|emergency|urgent|right away|as soon as possible|asap|freezing|flooding|burst|noise|noisy|banging|rattling|grinding|leak|leaking|dripping|smells?|hurts?|pain)\b/i,
     openers: [
-      "Sorry to hear that.",
-      "Okay, sorry you're dealing with that.",
-      "Ah, that's no fun.",
-      "Okay, let's get that sorted.",
-      "Oh no, let's sort that out.",
-    ],
-  },
-  {
-    intent: "emergency",
-    test: /\b(?:emergency|urgent|right away|as soon as possible|asap|freezing|no heat at all|flooding|burst)\b/i,
-    openers: [
-      "Okay, that's one we prioritise.",
-      "Understood, let's treat that as urgent.",
-      "Okay, we'll move quickly on that.",
-      "Got it, that needs sorting today.",
-    ],
-  },
-  {
-    intent: "noise_or_smell",
-    test: /\b(?:noise|noisy|sound|banging|rattling|grinding|squealing|humming|buzzing|vibrat\w*)\b|\b(?:smell|smells|smelling|burning|odour|odor)\b/i,
-    openers: [
-      "Okay, that's worth looking at properly.",
-      "Hmm, let's get a technician on that.",
-      "Good that you called about it.",
-      "Okay, that's worth checking out.",
-    ],
-  },
-  {
-    intent: "leak",
-    test: /\b(?:leak|leaking|dripping|water (?:coming|pooling)|puddle)\b/i,
-    openers: [
-      "Okay, a leak we want to catch early.",
-      "Got it, let's get that looked at.",
-      "Good call ringing about that.",
-      "Okay, let's not leave that one.",
+      "Okay.",
+      "Understood.",
+      "Okay, so.",
     ],
   },
   {
@@ -273,43 +267,11 @@ const PREFIX_RULES: PrefixRule[] = [
     ],
   },
   {
-    intent: "replacement",
-    test: /\b(?:replace|replacing|new (?:system|unit|ac|furnace|boiler)|upgrade|install(?:ation)?|how old)\b/i,
-    openers: [
-      "Sure, let's look at that.",
-      "Okay, happy to go through that.",
-    ],
-  },
-  {
-    intent: "maintenance",
-    test: /\b(?:service|servicing|maintenance|tune[- ]?up|check[- ]?up|annual|filter|clean)\b/i,
-    openers: [
-      "Of course.",
-      "Sure, we can sort that.",
-    ],
-  },
-  {
     intent: "existing_job",
     test: /\b(?:you (?:came|were) (?:out|here)|last (?:time|week|month|year)|previous(?:ly)?|already (?:booked|had)|follow(?:ing)? up|my appointment)\b/i,
     openers: [
       "Let me pull that up.",
       "Okay, let me check on that.",
-    ],
-  },
-  {
-    intent: "efficiency",
-    test: /\b(?:bill|bills|energy|efficien\w*|running cost|electricity|expensive to run|using (?:a lot|more))\b/i,
-    openers: [
-      "That's worth looking at.",
-      "Okay, let's work out what's going on.",
-    ],
-  },
-  {
-    intent: "thermostat",
-    test: /\b(?:thermostat|temperature (?:setting|control)|smart (?:thermostat|control)|nest|ecobee)\b/i,
-    openers: [
-      "Sure.",
-      "Okay, let's check that.",
     ],
   },
   {
@@ -390,6 +352,19 @@ export async function resolveFastPath(
       // "$1,200 - $2,500" is read aloud as a minus.
       if (own) return { kind: "full", text: asSentence(`${own.key} is ${own.value.replace(/\s+[-–]\s+(?=[$£€]?\d)/g, " to ")}`), factKey: `pricing/${own.key}` };
     }
+  }
+
+  const fixed = mustNotGuess(t);
+  if (fixed) return { kind: "full", text: fixed, factKey: "must-not-guess" };
+
+  // Cheap test first: most turns name neither "you" nor an address, and need no lookup.
+  if (/\b(?:you|your|you're|y'?all|address|company|business)\b/i.test(t) && t.split(/\s+/).length <= 16) {
+    const [places, facts] = await Promise.all([
+      db.query.locations.findMany({ where: eq(locations.tenantId, tenantId) }),
+      db.query.knowledgeFacts.findMany({ where: eq(knowledgeFacts.tenantId, tenantId) }),
+    ]);
+    const where = whereAnswer(t, places, facts);
+    if (where) return { kind: "full", text: where, factKey: "location" };
   }
 
   // "Can you guarantee I'll get PR?" The honest answer is no, so the opener

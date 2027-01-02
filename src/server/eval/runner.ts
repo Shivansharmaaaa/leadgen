@@ -271,9 +271,15 @@ async function evaluate(
       };
 
     case "creates_lead": {
-      const lead = await db.query.leads.findFirst({
+      const find = () => db.query.leads.findFirst({
         where: and(eq(leads.tenantId, tenantId), eq(leads.conversationId, conversationId)),
       });
+      // A call saves its lead after the reply, without holding the caller up for it.
+      let lead = await find();
+      for (let i = 0; !lead && i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        lead = await find();
+      }
       return { check, passed: Boolean(lead), detail: lead ? `score ${lead.score}` : "no lead row" };
     }
 

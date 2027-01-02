@@ -6,7 +6,8 @@ import { resolveContact, linkIdentifierToContact } from "@/server/core/identity"
 import { extractIdentifiers, extractName } from "@/server/core/extract";
 import { extractMemories } from "@/server/memory/extract";
 import { outboundOpener, outboundReason } from "@/server/agent/outbound";
-import { runVoiceTurn, isUrgent, type VoiceEvent } from "@/server/agent/voice-turn";
+import { isUrgent } from "@/server/agent/scheduling";
+import { runVoiceTurn, type VoiceEvent } from "@/server/agent/voice-turn";
 import { contactData, publish } from "@/server/features/webhooks";
 import { personaFor, planDelivery, toChatterbox, type Delivery } from "./delivery";
 
@@ -53,7 +54,9 @@ export async function prepareTurn(opts: {
   outbound?: { name?: string; interest?: string };
   signal?: AbortSignal;
 }): Promise<PreparedTurn> {
-  const { tenant, callerId, threadId, text, speculative = false, alternatives = [] } = opts;
+  // More than anyone says in a breath: some of the rules below slow down sharply on very long text.
+  const text = opts.text.slice(0, 2_000);
+  const { tenant, callerId, threadId, speculative = false, alternatives = [] } = opts;
   const persona = personaFor(tenant.settings, tenant.country);
   /** A fixed reply as sentence events, each with its delivery plan. */
   const planned = (reply: string, heard: string) =>

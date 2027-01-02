@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db, conversations, knowledgeFacts, messages, tenants, type BusinessHours, type TenantSettings } from "@/server/db";
 import { chatTurn, MAX_MESSAGE_CHARS, validSession, type ChatMessage } from "./webchat";
 import { SPOKEN_TIME } from "@/server/voice/delivery";
-import { handoffReply, safetyReply } from "@/server/core/guardrails";
+import { crisisReply, handoffReply } from "@/server/core/guardrails";
 import { COUNTRIES, validateSetup, type SetupErrors } from "./onboarding";
 
 /**
@@ -264,8 +264,9 @@ function honestReply(kind: NonNullable<ReturnType<typeof invented>>, business: s
 /** The reply, with anything untrue in a demo taken out. */
 async function demoWords(body: string, question: string, demo: Tenant): Promise<string> {
   const business = demo.settings.businessName!;
-  // Someone may really smell gas: keep what to do, and drop the promise that help is on its way.
-  if (body === safetyReply(business, demo.country)) return body.replace(/\s*I'm alerting the [\s\S]*$/, "");
+  // Someone may really be in danger: keep what to do, and drop the promise that help is on its way.
+  if (body.includes(`I'm alerting the ${business} team`)) return body.replace(/\s*I'm alerting the [\s\S]*$/, "");
+  if (body === crisisReply(demo.country)) return body;
   if (body === handoffReply(business)) return `In real use I'd pass this to a member of the ${business} team, and stop answering so they can take over.`;
   const known = await published(demo.id);
   const kind = invented(body, question, known);

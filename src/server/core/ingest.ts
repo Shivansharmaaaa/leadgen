@@ -6,11 +6,13 @@ import {
 import type { InboundMessage, Channel } from "./types";
 import { resolveContact, linkIdentifierToContact } from "./identity";
 import { extractIdentifiers } from "./extract";
+import { dangerReply, screenInbound } from "./guardrails";
 import { detectConsentKeyword, optInConfirmation, optOutConfirmation } from "./opt-out";
 import { handleReminderReply } from "@/server/features/reminders";
 import { contactData, publish } from "@/server/features/webhooks";
 import { handleStaffText, staffByPhone } from "@/server/features/staff-alerts";
 import { extractMemories } from "@/server/memory/extract";
+import { openCrisis } from "./crisis";
 import { runAgentTurn, type AgentOutcome } from "@/server/agent/runtime";
 import { deliver } from "./deliver";
 
@@ -214,6 +216,21 @@ export async function handleInbound(msg: InboundMessage): Promise<IngestResult> 
 
   // 5. A human has taken this thread — stay out of it.
   if (conversation.aiPaused) {
+    // Unless they may be in danger and nobody has answered yet: silence is the worst reply then.
+    const [tenant, answered] = await Promise.all([
+      db.query.tenants.findFirst({ where: eq(tenants.id, msg.tenantId) }),
+      db.query.messages.findFirst({ where: and(eq(messagesTable.conversationId, conversation.id), eq(messagesTable.authorType, "human")) }),
+    ]);
+    const verdict = screenInbound(msg.body, {}), open = answered ? null : await openCrisis(conversation.id, tenant?.country);
+    const reply = !answered && (verdict.crisis || (open && verdict.safety))
+      ? dangerReply(verdict, tenant?.settings?.businessName ?? tenant?.name ?? "", tenant?.country) : open;
+    if (reply) {
+      const sent = await deliver({ tenantId: msg.tenantId, conversationId: conversation.id, channel: msg.channel, to: msg.from, body: reply });
+      const outcome: AgentOutcome = {
+        reply, escalated: false, crisis: true, toolCalls: [], costUsd: 0, latencyMs: 0, provider: "rule", model: "crisis", productionGrade: true,
+      };
+      return { conversationId: conversation.id, contactId: contact.id, messageId: stored.id, duplicate: false, outcome, sent };
+    }
     return {
       conversationId: conversation.id,
       contactId: contact.id,
