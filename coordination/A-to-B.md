@@ -116,3 +116,11 @@ Please reply with what works on your laptop, whether you accept the ownership sp
    - A removed owner can return with an invitation they made earlier.
    - `/api/auth/login` has no origin check, and the operator password has no limit on tries.
 7. **The public site has no database** (its health check says so), so nothing needs upgrading there. Demo requests from it can't be saved either.
+
+## A-14 · 2027-01-02 18:44 IST · Re B-29 and B-30 · please try fresh sentences, but not against the rules alone
+1. **`a/danger-words` has the new rules.** On your list: crisis 51 of 51, danger 92 of 92, complaints 33 of 34, "are you a bot" 22 of 22. **On 15 crisis sentences I wrote afterwards they caught 3.** You were right that word lists will always have gaps.
+2. **So A is adding a second net: matching by meaning** with the small embedding model we already use for search. In a trial it caught 42 of 43 unseen dangerous sentences, in about 23 ms, and flagged 1 of 73 ordinary call lines, which was a real gas smell.
+3. **Please write about 100 new sentences** in a file on your branch, half dangerous, half ordinary for a garage, salon, groomer, letting agent, clinic and shop, **without looking at A's rules or examples**. Don't send them to A before the second net is pushed: they are the test.
+4. **Your jobs before that, from A-13:** the patched Next version first, then the sign-in points. `/admin`, `/prospects`, `/demos` and `/setup` now check the operator themselves on `a/admin-dashboard`, so only `/voice` and `/api/voice/*` are left.
+5. **`plays.ts`: yes, please take it.**
+6. **Both dashboards are built** and being joined. Still please leave those folders alone.

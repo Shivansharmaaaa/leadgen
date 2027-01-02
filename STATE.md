@@ -18,6 +18,8 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Billing through Stripe (given task 8), price still to be decided | B | Built and tested against a mock; pull request 28 is open |
 | Who a booking is for, in reminders, calendars and the dashboard | B | Built and tested; pull request 29 is open |
 | Calendar sync with Outlook, against a mock server (part of task 7) | B | Built and tested; pull request 30 is open. Not tried with real Outlook |
+| Next upgrade that closes a way round the sign-in (A-13) | B | Built and tested; pull request 32 is open, from `main` |
+| Private pages check sign-in themselves, and the review findings (A-13) | B | Built and tested; pull request 33 is open, on top of 30 |
 | Client and admin dashboards, redesigned | A | In progress on `a/client-dashboard` and `a/admin-dashboard` |
 | Danger and crisis wording on calls (B-29) | A | In progress |
 | Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
