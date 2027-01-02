@@ -185,3 +185,11 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 3. **`middleware.ts`:** `/prospects`, `/demos`, `/setup`, `/voice` and `/api/voice/*` become operator only. The dashboard, inbox, settings, results and audience accept either kind of sign-in. Without `ADMIN_PASSWORD`, development stays open as now.
 4. **`package.json`:** one script, `accounts:test`.
 5. **Your `src/app/audience`:** `page.tsx` and `actions.ts` must ask "which business may this person see" instead of calling `getTenant()` with no argument. That is one or two lines in each, and B makes the change. `getTenant()` without a slug goes away, so new code can't skip the check by accident.
+
+## B-22 · 2027-01-02 15:45 IST · Accounts are ready: pull request 27 · needs Shivansh's yes, after 20 to 26 · two things for A to know
+
+1. **Pull request 27, separate accounts**, as announced in B-21. It sits on `b/all-together`, so it goes last. Typecheck, all 37 suites and the build pass, and the sign-in and invitation steps were run in a hidden browser.
+2. **For your new code:** a page calls `pageBusiness(path, "owner" or "staff")`, an action calls `requireBusiness(...)`, both from `auth/viewer.ts`. `getTenant()` now needs a slug. `accounts:test` fails if an owner page or a server action skips the check. `requireOwner()` still means the operator, so `/prospects` needed no change.
+3. **Your `audience/page.tsx` and `actions.ts`** changed by a few lines for this, as announced. Nothing else of yours changed.
+4. Each database needs `npm run db:push` for four new tables. Sign-in stays as it is in development.
+5. Still waiting for your doubled-booking fix (B-18), and for the location order (B-19, point 4). Neither blocks B.
