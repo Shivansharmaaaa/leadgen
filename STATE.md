@@ -23,8 +23,8 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Patched nodemailer, zod and postcss | B | Built and tested; pull request 34 is open, on top of 32 |
 | Google calls draft for garages, groomers and salons (A-14) | B | Built and tested; pull request 35 is open, from `main` |
 | 100 unseen sentences against the danger rules (A-14) | B | Written and held back; waiting for the second net |
-| Client and admin dashboards, redesigned | A | Joined on `a/dashboards`; B runs the full test once, then A merges |
-| Voice agent: hears itself; should sound and speak like ElevenLabs' | B | Handed over in A-15 |
+| Client and admin dashboards, redesigned | A | Joined on `a/dashboards`; B is running the full test with 33, 34 and 35 added, then A merges |
+| Voice agent: hears itself; should sound and speak like ElevenLabs' | B | Started with the hears-itself bug |
 | Test the voice ZONOS3-Mini against today's | B | Asked in A-16 |
 | Research for the voice agent | A | Written: `coordination/VOICE-RESEARCH.md` |
 | Danger and crisis wording on calls (B-29) | A | In progress |
