@@ -70,6 +70,7 @@
     "research:test": "tsx --env-file=.env scripts/research-test.ts",
     "site:test": "tsx --env-file=.env scripts/site-test.ts",
     "routing:test": "tsx --env-file=.env scripts/routing-test.ts",
+    "speech-stream:test": "tsx scripts/speech-stream-test.ts",
     "voices:test": "tsx --env-file=.env scripts/voices-test.ts",
     "written:test": "tsx scripts/written-test.ts",
     "spoken:test": "tsx scripts/spoken-test.ts",

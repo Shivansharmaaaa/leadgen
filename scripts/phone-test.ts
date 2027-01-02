@@ -9,7 +9,7 @@ import { POST as browserTurn } from "@/app/api/voice/stream/route";
 import { POST as voiceWebhook } from "@/app/api/webhooks/twilio/voice/route";
 import { ScriptedProvider } from "@/server/agent/providers";
 import { safetyReply } from "@/server/core/guardrails";
-import { decodeUlaw, encodeUlaw, readWav, resample } from "@/server/voice/phone/audio";
+import { decodeUlaw, encodeUlaw, resample } from "@/server/voice/phone/audio";
 import { AGENT_HUNG_UP, streamToken } from "@/server/voice/phone/link";
 import { createPhoneServer } from "@/server/voice/phone/server";
 import { Vad } from "@/server/voice/phone/vad";
@@ -62,6 +62,8 @@ function wav(pcm: Int16Array, rate: number): Buffer {
 const speech = {
   hears: [] as string[], heardBytes: [] as number[], spoken: [] as string[],
   finished: undefined as number | undefined, sttDelayMs: 0, sttFails: 0, clipMs: 200, clipMsFor: {} as Record<string, number>, ttsDelayMs: 0, ttsDown: false,
+  /** Made as it is sent: 200 ms of sound every `pieceMs`. */
+  pieceMs: 0, hungUp: 0, breaksAt: Infinity,
 };
 const engines = createServer((req, res) => {
   const chunks: Buffer[] = [];
@@ -80,7 +82,16 @@ const engines = createServer((req, res) => {
     const { text } = JSON.parse(body.toString());
     speech.spoken.push(text);
     await sleep(speech.ttsDelayMs);
-    res.end(wav(tone(300, 24_000, speech.clipMsFor[text] ?? speech.clipMs), 24_000));
+    const all = wav(tone(300, 24_000, speech.clipMsFor[text] ?? speech.clipMs), 24_000);
+    if (!speech.pieceMs) { res.end(all); return; }
+    all.writeUInt32LE(0xffffffff, 40);
+    res.on("close", () => { if (!res.writableFinished) speech.hungUp++; });
+    for (let at = 0, n = 0; at < all.length && !res.destroyed; at += 9601, n++) { // odd, so samples are split
+      if (n === speech.breaksAt) { res.destroy(); return; }
+      res.write(all.subarray(at, at + 9601));
+      await sleep(speech.pieceMs);
+    }
+    res.end();
   });
 });
 
@@ -149,7 +160,6 @@ async function main() {
   check("24 kHz to 8 kHz keeps a 1 kHz tone", voice.length === 1600 && Math.abs(rms(voice) / rms(tone(1000, 8000, 200)) - 1) < 0.05);
   check("… and removes a 6 kHz one instead of folding it into the call", rms(resample(tone(6000, 24_000, 200), 24_000, 8000).subarray(50, 1550)) < 100);
   check("8 kHz to 16 kHz doubles the samples", resample(loud, 8000, 16_000).length === loud.length * 2);
-  check("a WAV reads back", readWav(wav(loud, 24_000)).rate === 24_000 && readWav(wav(loud, 24_000)).pcm.length === loud.length);
 
   console.log("\nKnowing when the caller is speaking");
   const noise = (ms: number, level: number) => Int16Array.from({ length: ms * 8 }, () => (Math.random() * 2 - 1) * level);
@@ -313,6 +323,43 @@ async function main() {
     check("history keeps what was heard, not the whole reply",
       Boolean(cut?.meta?.interrupted) && cut!.body.length > 0 && !cut!.body.includes("mornings suit you"), cut?.body);
     b.ws.close();
+
+    console.log("\nA voice that is sent as it is made");
+    const w = await dial();
+    const LONG = "We can send someone out tomorrow morning to take a proper look at it for you.";
+    speech.pieceMs = 150; speech.clipMsFor[LONG] = 2000; speech.spoken = [];
+    ScriptedProvider.enqueue(LONG);
+    const [m0, k0] = [w.count("media"), w.count("mark")];
+    w.say(QUESTION);
+    // A ready-made opener goes first: 200 ms, 10 frames.
+    await until(() => w.count("media") > m0 + 10);
+    check("the caller hears it before it is finished", w.count("media") - m0 < 60 && w.count("mark") === k0 + 1, `${w.count("media") - m0} frames`);
+    await until(() => w.count("mark") > k0 + 1 && w.silent);
+    check("then all of it, once", Math.abs(w.count("media") - m0 - 110) <= 45 && w.count("mark") === k0 + 2, `${w.count("media") - m0} frames`);
+
+    speech.spoken = [];
+    ScriptedProvider.enqueue(LONG);
+    ScriptedProvider.enqueue("Sure, take your time.");
+    const hungUp = speech.hungUp, clears2 = w.count("clear"), m1 = w.count("media");
+    w.say("When could they come?");
+    await until(() => w.count("media") > m1 + 50);
+    w.talk(400);
+    await until(() => w.count("clear") > clears2);
+    const atCut = w.count("media");
+    await sleep(500);
+    check("spoken over halfway: the rest is neither sent nor made", w.count("media") === atCut && speech.hungUp === hungUp + 1, `${w.count("media") - atCut} frames, ${speech.hungUp - hungUp} stopped`);
+    speech.hears.push("Hold on a second.");
+    w.quiet();
+    check("and the caller is answered", await until(() => speech.spoken.includes("Sure, take your time.") && w.silent));
+    const half = (await history(w.callSid)).filter((x) => x.direction === "outbound" && x.meta?.interrupted).at(-1);
+    check("history keeps the half they heard", Boolean(half) && half!.body.endsWith("…") && !half!.body.includes("for you"), half?.body);
+
+    speech.breaksAt = 3; speech.spoken = [];
+    ScriptedProvider.enqueue(LONG);
+    w.say("Okay, go on.");
+    check("the voice dies halfway: the webhook takes the call over", await until(() => w.closed));
+    speech.breaksAt = Infinity; speech.pieceMs = 0;
+    await sleep(300);
 
     console.log("\nPausing, then carrying on");
     const m = await dial();

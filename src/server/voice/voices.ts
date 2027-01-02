@@ -36,13 +36,14 @@ export function speaker(s: Chosen | null | undefined): { engine: Engine; url: st
   return { engine, url: ENGINES[engine](), ask: { voice } };
 }
 
-export async function speak(s: Chosen | null | undefined, text: string, opts: { speed?: number; exaggeration?: number; signal?: AbortSignal } = {}): Promise<Response> {
+export async function speak(s: Chosen | null | undefined, text: string, opts: { speed?: number; exaggeration?: number; signal?: AbortSignal; stream?: boolean } = {}): Promise<Response> {
   const { url, ask } = speaker(s);
   return fetch(`${url}/speak`, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    // `stream`: an engine that can sends the sound as it makes it; the others ignore it and answer with all of it.
     // Undefined keys are left out, so the engine's defaults (and its cached openers) apply.
-    body: JSON.stringify({ text, ...ask, speed: opts.speed, exaggeration: opts.exaggeration }),
+    body: JSON.stringify({ text, ...ask, speed: opts.speed, exaggeration: opts.exaggeration, stream: opts.stream || undefined }),
     signal: AbortSignal.any([AbortSignal.timeout(20_000), ...(opts.signal ? [opts.signal] : [])]),
   });
 }
