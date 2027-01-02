@@ -13,6 +13,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Calendar sync, Google first, against a mock server | B | Claimed 2027-01-01 22:45 IST |
 | New public front page for every kind of business | A | Pull request 17 is open; waiting for Shivansh |
 | Calls for every kind of business, with the crisis reply (16) and test businesses inside | A | Pull request open from `a/any-field`; waiting for Shivansh |
+| Booking for any field: service lengths, several at once | A | Built and tested; pull request open from `a/booking-any-field`. Needs B's settings screen |
 | Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
 | Calls: turn down work a business says it doesn't do | A | Built and tested on `a/out-of-scope`; live-call runs still to do |
 | List of 1,000 possible customers | A | Filtered and saved, on A's Mac only. Checked by a script, not read by a person |
