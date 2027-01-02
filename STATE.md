@@ -15,6 +15,10 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Setup and settings for any kind of business (A-6, A-8, A-9) | B | Built and tested; pull request 26 is open |
 | Dashboard on phones, wording for any business, AI assistant lead source | B | Built and tested; pull request 23 is open |
 | Quotes: record, follow up, accepted or declined | B | Built and tested; pull request 25 is open |
+| Separate user accounts across several businesses (given task 9) | B | Built and tested; pull request 27 is open |
+| Billing through Stripe (given task 8), price still to be decided | B | Built and tested against a mock; pull request 28 is open |
+| Who a booking is for, in reminders, calendars and the dashboard | B | Built and tested; pull request 29 is open |
+| Calendar sync with Outlook, against a mock server (part of task 7) | B | Built and tested; pull request 30 is open. Not tried with real Outlook |
 | New public front page for every kind of business | A | Ready in pull request 20 (with 18 and 19); waiting for Shivansh |
 | Calls for every kind of business, with the crisis reply (16) and test businesses inside | A | Ready in pull request 20; waiting for Shivansh |
 | Booking for any field and for someone else, customer-finding for every field | A | Ready in pull request 21; combined with 22 on `a/calendar-with-21` |
@@ -27,9 +31,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 
 | # | Task | Owner |
 |---|---|---|
-| 7 | Calendar sync with Outlook, Jobber and ServiceTitan, after Google | B |
-| 8 | Billing | B |
-| 9 | Separate user accounts across several businesses | B |
+| 7 | Sync with Jobber and ServiceTitan (Google and Outlook are built). Waits for a person: see B-27 | B |
 | 11 | Instagram, Messenger and WhatsApp tested for real | A, after the accounts exist |
 
 The long-term plan is in `docs/MASTER_PROMPT.md`, section 5.

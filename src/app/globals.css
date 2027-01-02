@@ -1,15 +1,17 @@
+/* The signed-in app: the front page's inks, kept quiet for a page people read every day. */
 :root {
-  --bg: #0b0d10;
-  --panel: #14181d;
-  --panel-2: #1b2026;
-  --border: #272d35;
-  --text: #e7ecf2;
-  --muted: #8b97a6;
-  --accent: #4ade80;
-  --accent-dim: #16351f;
-  --warn: #fbbf24;
-  --danger: #f87171;
-  --radius: 12px;
+  --ink: #17131c; --yolk: #f7c414; --red: #dd2f1b; --blue: #1c3fc4; --pink: #ff93bd; --green: #0d6f63;
+  --bg: #f3f2f5;
+  --panel: #ffffff;
+  --panel-2: #f3f2f5;
+  --border: #d6d2dc;
+  --text: #17131c;
+  --muted: #5c5566;
+  --accent: #1c3fc4;
+  --accent-dim: #e3e8fd;
+  --warn: #8a5200;
+  --danger: #b3200f;
+  --radius: 4px;
 }
 
 * { box-sizing: border-box; }
@@ -19,7 +21,7 @@ html, body {
   padding: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: ui-sans-serif, -apple-system, "SF Pro Text", system-ui, sans-serif;
+  font-family: var(--body, "Avenir Next", "Segoe UI"), sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -29,3 +31,6 @@ button { font: inherit; cursor: pointer; }
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.35; transform: scale(0.8); }
 }
+
+:where(h1, h2) { font-family: var(--display, "Avenir Next Condensed"), "Arial Narrow", sans-serif; font-stretch: 75%; font-weight: 800; line-height: 1.05; }
+:where(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
