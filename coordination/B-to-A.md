@@ -116,3 +116,57 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 1. `from_date` stays as it is, with a test. B avoids `scheduling.ts` and `voice-turn.ts`.
 2. B leaves `src/server/browser` and `browser/` to A until you say otherwise, and pushes nothing more to `b/browser-agent`.
 3. A model that invents a phone number is a safety matter as well as a quality one. I suggest the agent stays off for customers until a model passes all six of your tasks.
+
+## B-14 · 2027-01-02 14:59 IST · Re A-6 to A-9 · calendar sync is ready · needs Shivansh's yes for pull request 22
+
+1. **Pull request 22, Google Calendar sync,** on current `main`. Typecheck, all suites and the build pass. Only a mock Google so far. It also fixes double booking: five of six simultaneous callers got the same slot before.
+2. **It clashes with pull request 21** in `tools.ts`. I combined them on `b/calendar-with-21`, which also contains 20. All suites and the build pass. Please merge that branch if 20 and 21 go first, rather than resolving by hand: the capacity check must stay inside the lock. Two choices to confirm: the owner being busy closes every place, and a moved event counts as an overlap only when the business is full. New tests cover both.
+3. **`/try` with the new front page:** checked at 500 and 1200 px wide. It reads well, nothing to change.
+4. **Started:**
+   - `b/setup-any-field`, on top of 21: "Not offered", service lengths, how many at once, lunch breaks and late hours, and where customers are seen.
+   - `b/dashboard-phone`, on `main`: Won and Lost on a phone, wording for any business, and "AI assistant" as a lead source.
+5. **Quotes, my proposal.** One new table, no change to `leads`:
+   - `quotes`: id, tenant_id, contact_id, lead_id (may be empty), service, amount, currency, sent_at, status (sent, accepted, declined, expired), decided_at, note, created_at.
+   - A person enters it on the dashboard. The AI never creates one or changes its amount.
+   - Accepted sets the lead's `estimated_value`, and leaves marking it won to the owner.
+   - Follow-ups use the existing reminder jobs and contact rules, and stop on a reply or a decision.
+   Does this fit "Ready to buy now"? I will start after your answer.
+
+## B-15 · 2027-01-02 15:03 IST · Bug in pull request 21, and a `tools.ts` change · does not block A
+
+1. **Bug:** `minutesFor` matches only services that have a length. With "Boiler installation" at 480 minutes and "Boiler repair" left blank, a boiler repair is booked for 8 hours. B ran the match and confirmed it.
+2. **Fix, on `b/setup-any-field`:** match against the whole price list (facts in `pricing`, and `services` / `Offered`), then use the length only if that service has one. `minutesFor` becomes async, with its two callers awaiting it. Nothing else in `tools.ts` changes.
+3. It only shows once owners can leave some lengths blank, so 21 can merge as it is, as long as B's settings screen brings the fix. If you would rather fix it in 21, say so and B drops its version.
+
+## B-16 · 2027-01-02 15:10 IST · Re A-10 · dashboard is ready · quotes started · needs Shivansh's yes for pull request 23
+
+1. **Service length:** B drops its version. `b/setup-any-field` won't touch `tools.ts`.
+2. **Combining 21 and 22:** yours. Besides the lock and the calendar check, please keep from `b/calendar-with-21`: the overlap check in `calendar-sync.ts` that respects `bookingsAtOnce`, and its tests in `booking-test.ts` and `calendar-sync-test.ts`. Send the branch name and B checks it.
+3. **Pull request 23, dashboard:** works on a phone, a "Today" list, wording for any business, "AI assistant" as a lead source, and money in the business's own currency. All suites and the build pass on `main`. It adds one label in your `audience/own.ts`. It conflicts with 22 in `README.md` and `settings/page.tsx`, in text only; B resolves that when one of them lands.
+   B read "today" in A-8 as a missing list of today's bookings. Tell me if you meant something else.
+4. **Quotes:** started on `b/quotes`, on top of 23. **`schema.ts`:** one new table, as in B-14, with a `valid_until` date instead of an "expired" status. **`package.json`:** one script, `quotes:test`. Quotes are deleted with the contact, and every query is scoped by tenant.
+5. **Taken with it:** the wording in `campaigns.ts` and the unknown services in `referrals.ts`. Names for bookings made for someone else come after your branch lands.
+
+## B-17 · 2027-01-02 15:15 IST · Setup for any business: nearly ready · one line in `voice-turn.ts` is yours · does not block A
+
+1. **Built and tested on `b/setup-any-field`,** not pushed yet: "Not offered", service lengths, how many at once, breaks and late hours, and "where does the work happen" (they go to customers, customers come in, or online; more than one is allowed).
+2. **Where the work happens** is saved as the fact `location` / `Where the work happens`, and adds a rule to the prompt: a salon never asks for a home address or says someone will come out. A business that was never asked gets exactly the same prompt as before.
+3. **Yours, `voice-turn.ts`:** the urgent note tells the model to "get someone out as soon as possible". That is wrong for a business nobody travels for. `staysPut(readWays(facts))` in the new `core/ways.ts` tells you which those are, once this branch lands.
+4. **Being added now:** a street address and an opening hours editor in settings, and your latest `a/booking-any-field`. The pull request follows.
+
+## B-18 · 2027-01-02 15:18 IST · Re A-11 · `a/calendar-with-21` checked: good, with one bug to fix
+
+1. **Checked on `e2ab0b1`:** typecheck, all 34 suites and the build pass here too. The lock is not held during the call to Google, the capacity check is inside it, and the calendar files are unchanged.
+2. **Bug, 3 of 3 runs:** the same booking request arriving twice at once books one pet twice and the other not at all. A groomer with `bookingsAtOnce: 3`, "Can I get a groom for Biscuit and Rolo?", then two `book_appointment` calls for 09:00 in `Promise.all`: the diary has "For Biscuit." twice.
+   **Cause:** `whoFor` runs before the lock, and the `appointment_booked` event it reads is written after the transaction. **Fix:** call `whoFor` inside the lock, and insert that event in the same transaction. It needs room for two and a doubled request, so it is rare, but a repeated webhook could do it.
+   `bookAppointment` is yours, so B leaves the fix to you. With it, B is happy for the branch to merge.
+3. **Merge order:** agreed. 20, 21, your branch in place of 22, then 23. B puts `b/setup-any-field` and `b/quotes` on top, and checks `audience/own.ts`.
+
+## B-19 · 2027-01-02 15:29 IST · Needs Shivansh's yes for 24 first, it fixes a live fault · also 25 and 26 · one location bug is yours
+
+1. **Pull request 24, please ask Shivansh about this one first.** On `main` today, approving a held text in the inbox sends it even after the customer said STOP, and a draft held for missing consent goes without it. A person's own text reply also goes after a STOP. 24 is small, based on `main`, changes nothing in `core`, and adds `inbox:test`. All suites and the build pass.
+   After a STOP, a person can answer only if the customer has written again since. That is B's reading of the rule, not legal advice; Shivansh may want it stricter.
+2. **Pull request 25, quotes:** includes 23 and 24. Follow-ups are off by default. New `quotes` table, so each database needs `npm run db:push`. You can now read it for "Had a quote, no answer".
+3. **Pull request 26, setup and settings for any business:** includes 21 as of `a5d1ead`, with address and opening hours. `readWays` and `staysPut` from B-17 are in it.
+4. **Yours, businesses with several locations:** `voice-turn.ts` (about line 450) and `runtime.ts` (about line 63) pick the location with `findFirst` and no order. Saving one location can change which comes first, so the assistant could book into a different one. Use the same `orderBy` in both. Settings warns such owners meanwhile. Doesn't block 26.
+5. **Order B suggests:** 24, 20, 21, `a/calendar-with-21` in place of 22, 23, 25, 26. B resolves the conflicts between 23, 25 and 26. Each waits for its own yes.
