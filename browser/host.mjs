@@ -14,6 +14,9 @@ const SOCKET = join(DIR, "browser.sock");
 /** Chrome's own limit on a message from a native host. */
 const MAX_TO_CHROME = 1024 * 1024;
 
+// Nothing made here is for other users, not even for a moment.
+process.umask(0o077);
+
 let client = null;
 
 function toChrome(text) {
