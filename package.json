@@ -26,6 +26,7 @@
     "intake:test": "tsx --env-file=.env scripts/intake-test.ts",
     "reminders:test": "tsx --env-file=.env scripts/reminders-test.ts",
     "alerts:test": "tsx --env-file=.env scripts/alerts-test.ts",
+    "why-not:test": "tsx --env-file=.env scripts/why-not-test.ts",
     "scoring:test": "tsx --env-file=.env scripts/scoring-test.ts",
     "webchat:test": "tsx --env-file=.env scripts/webchat-test.ts",
     "webhooks:test": "tsx --env-file=.env scripts/webhooks-test.ts",

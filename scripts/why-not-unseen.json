@@ -1,0 +1,290 @@
+[
+{
+"said": "That's more than I wanted to spend",
+"reason": "price"
+},
+{
+"said": "Blimey, two hundred quid just to look at it?",
+"reason": "price"
+},
+{
+"said": "I can't really justify that right now",
+"reason": "price"
+},
+{
+"said": "bit steep for a dog wash",
+"reason": "price"
+},
+{
+"said": "My budget is only 50",
+"reason": "price"
+},
+{
+"said": "Is that your best price? I was hoping for under a hundred",
+"reason": "price"
+},
+{
+"said": "Too rich for my blood",
+"reason": "price"
+},
+{
+"said": "I don't have that kind of money at the moment",
+"reason": "price"
+},
+{
+"said": "Thursday's no good for me",
+"reason": "times"
+},
+{
+"said": "I needed someone today",
+"reason": "times"
+},
+{
+"said": "I work till six so none of those help",
+"reason": "times"
+},
+{
+"said": "Anything at the weekend? No? Never mind then",
+"reason": "times"
+},
+{
+"said": "That's too far away, I can't wait two weeks",
+"reason": "times"
+},
+{
+"said": "I can't make either of those",
+"reason": "times"
+},
+{
+"said": "Shame, I can only do evenings",
+"reason": "times"
+},
+{
+"said": "Nothing sooner? Okay forget it",
+"reason": "times"
+},
+{
+"said": "My usual guy got back to me",
+"reason": "elsewhere"
+},
+{
+"said": "We've gone with somebody else, thanks",
+"reason": "elsewhere"
+},
+{
+"said": "Another garage can do it this afternoon so I'll go there",
+"reason": "elsewhere"
+},
+{
+"said": "I've booked in with a different salon",
+"reason": "elsewhere"
+},
+{
+"said": "Found someone local who'll do it",
+"reason": "elsewhere"
+},
+{
+"said": "Your competitor quoted me less so I'm using them",
+"reason": "elsewhere"
+},
+{
+"said": "I already hired a plumber",
+"reason": "elsewhere"
+},
+{
+"said": "going with the other company",
+"reason": "elsewhere"
+},
+{
+"said": "It started working again on its own",
+"reason": "sorted"
+},
+{
+"said": "My brother in law had a look and fixed it",
+"reason": "sorted"
+},
+{
+"said": "Turns out it was just the fuse",
+"reason": "sorted"
+},
+{
+"said": "I managed it myself in the end",
+"reason": "sorted"
+},
+{
+"said": "No need now, it's stopped leaking",
+"reason": "sorted"
+},
+{
+"said": "The landlord is dealing with it",
+"reason": "sorted"
+},
+{
+"said": "all good now ta",
+"reason": "sorted"
+},
+{
+"said": "Don't worry, we've got it working",
+"reason": "sorted"
+},
+{
+"said": "Maybe after the holidays",
+"reason": "later"
+},
+{
+"said": "I'll give you a ring when I get paid",
+"reason": "later"
+},
+{
+"said": "Not just yet, we're moving in March",
+"reason": "later"
+},
+{
+"said": "Let me come back to you next month",
+"reason": "later"
+},
+{
+"said": "We're going to hold off until spring",
+"reason": "later"
+},
+{
+"said": "I'm away till the 20th, I'll call when I'm home",
+"reason": "later"
+},
+{
+"said": "not ready to book yet",
+"reason": "later"
+},
+{
+"said": "It can wait until the new year",
+"reason": "later"
+},
+{
+"said": "I need to run it by my wife",
+"reason": "deciding"
+},
+{
+"said": "Let me have a think",
+"reason": "deciding"
+},
+{
+"said": "I'm just getting a few quotes",
+"reason": "deciding"
+},
+{
+"said": "Just shopping around at the minute",
+"reason": "deciding"
+},
+{
+"said": "I'll talk to my mum and see",
+"reason": "deciding"
+},
+{
+"said": "Need to check with the landlord first",
+"reason": "deciding"
+},
+{
+"said": "only looking for now",
+"reason": "deciding"
+},
+{
+"said": "I want to compare a couple of places",
+"reason": "deciding"
+},
+{
+"said": "Oh, you don't do cats? Okay",
+"reason": "not_offered"
+},
+{
+"said": "So you don't cover Leeds then",
+"reason": "not_offered"
+},
+{
+"said": "Ah right, I needed a gas engineer and you don't do that",
+"reason": "not_offered"
+},
+{
+"said": "Shame you don't come out this far",
+"reason": "not_offered"
+},
+{
+"said": "No worries, I was after hair extensions",
+"reason": "not_offered"
+},
+{
+"said": "You don't fix Dysons, fair enough",
+"reason": "not_offered"
+},
+{
+"said": "How much is a full groom?",
+"reason": null
+},
+{
+"said": "Can you come today?",
+"reason": null
+},
+{
+"said": "What time do you close?",
+"reason": null
+},
+{
+"said": "Do you cover Bradford?",
+"reason": null
+},
+{
+"said": "Is it expensive to replace a boiler?",
+"reason": null
+},
+{
+"said": "My husband will be home to let you in",
+"reason": null
+},
+{
+"said": "The boiler is leaking",
+"reason": null
+},
+{
+"said": "I can do Thursday at ten",
+"reason": null
+},
+{
+"said": "Thanks, bye",
+"reason": null
+},
+{
+"said": "It's not working again",
+"reason": null
+},
+{
+"said": "Do you do cats?",
+"reason": null
+},
+{
+"said": "Can I book for next month?",
+"reason": null
+},
+{
+"said": "My last plumber was rubbish",
+"reason": null
+},
+{
+"said": "I fixed the tap but the pipe still leaks",
+"reason": null
+},
+{
+"said": "Is there anything cheaper?",
+"reason": null
+},
+{
+"said": "yes please",
+"reason": null
+},
+{
+"said": "It's been leaking since the weekend",
+"reason": null
+},
+{
+"said": "I need it done before the holidays",
+"reason": null
+}
+]
