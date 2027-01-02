@@ -5,15 +5,19 @@ const sttUrl = () => process.env.STT_URL ?? "http://127.0.0.1:8789";
 const ttsUrl = () => process.env.TTS_URL ?? "http://127.0.0.1:8787";
 const STT_RATE = 16_000;
 
-export async function transcribe(pcm: Int16Array): Promise<string> {
-  const res = await fetch(`${sttUrl()}/transcribe`, {
+/** `finished`: 0 to 1, how finished they sound. Only when asked about an `ending`, and only if Smart Turn is installed. */
+export type Heard = { text: string; finished?: number };
+
+export async function transcribe(pcm: Int16Array, ending = false): Promise<Heard> {
+  const res = await fetch(`${sttUrl()}/transcribe${ending ? "?ending=1" : ""}`, {
     method: "POST",
     headers: { "content-type": "application/octet-stream" },
     body: resample(pcm, PHONE_RATE, STT_RATE),
     signal: AbortSignal.timeout(8_000),
   });
   if (!res.ok) throw new Error(`STT answered ${res.status}`);
-  return String(((await res.json()) as { text?: string }).text ?? "").trim();
+  const heard = (await res.json()) as { text?: string; finished?: number };
+  return { text: String(heard.text ?? "").trim(), ...(typeof heard.finished === "number" ? { finished: heard.finished } : {}) };
 }
 
 /** One sentence as 8 kHz mu-law. */

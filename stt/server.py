@@ -6,9 +6,10 @@ it misheard words and, worse, lost whatever was said while it restarted its
 session every few seconds. Parakeet (NVIDIA's TDT 0.6B, MLX port) runs on the
 Apple GPU and sees the whole utterance at once.
 
-Chrome is still used for what it is good at — deciding WHEN the caller has
-stopped, and streaming interim text for speculation. Parakeet decides WHAT
-they said. The browser posts the raw audio of the finished utterance here.
+The page sends each stretch of speech here as it grows, and once more when the
+caller stops (src/app/voice/own-recogniser.ts). Chrome's recogniser is used
+only when this service is down: it opens the microphone for itself without echo
+cancellation, so the agent answered its own voice.
 
 Input is 16 kHz mono little-endian int16 PCM, which is what the model
 consumes, so there is no decode step, no temp file and no ffmpeg subprocess
@@ -22,6 +23,7 @@ import numpy as np
 import mlx.core as mx
 from parakeet_mlx import from_pretrained
 from parakeet_mlx.audio import get_logmel
+import smart_turn
 
 PORT = int(os.environ.get("STT_PORT", "8789"))
 MODEL_PATH = os.environ.get("STT_MODEL", "models/parakeet")
@@ -48,6 +50,8 @@ def logmel(pcm32: "mx.array") -> "mx.array":
 
 # Warm the graph on a second of silence so the first real call is not slow.
 MODEL.generate(logmel(mx.zeros((SAMPLE_RATE,), dtype=mx.float32)))
+TURN, _why = smart_turn.load()
+print(f"[stt] smart turn: {'on' if TURN else _why}", flush=True)
 print(f"[stt] ready in {time.time() - _t:.1f}s", flush=True)
 
 # MLX streams are thread-local: the model must be called from the thread that
@@ -58,7 +62,8 @@ print(f"[stt] ready in {time.time() - _t:.1f}s", flush=True)
 _GPU_LOCK = threading.Lock()
 
 
-def transcribe_pcm(raw: bytes) -> dict:
+def transcribe_pcm(raw: bytes, ending: bool = False) -> dict:
+    """`ending`: the caller has gone quiet, so say too whether they sound finished."""
     pcm = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
     seconds = len(pcm) / SAMPLE_RATE
     if len(pcm) < MODEL.preprocessor_config.hop_length:
@@ -67,8 +72,14 @@ def transcribe_pcm(raw: bytes) -> dict:
     t0 = time.time()
     with _GPU_LOCK:
         result = MODEL.generate(logmel(mx.array(pcm, dtype=mx.float32)))[0]
-    ms = int((time.time() - t0) * 1000)
-    return {"text": result.text.strip(), "seconds": round(seconds, 2), "ms": ms}
+    out = {"text": result.text.strip(), "seconds": round(seconds, 2)}
+    if ending and TURN:
+        try:
+            out["finished"] = round(TURN.finished(pcm), 3)
+        except Exception as e:  # noqa: BLE001: the words still count
+            print(f"[stt] smart turn: {e}", file=sys.stderr, flush=True)
+    out["ms"] = int((time.time() - t0) * 1000)
+    return out
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -89,7 +100,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/health"):
-            self._json(200, {"ok": True, "model": "parakeet-tdt-0.6b-v2", "rate": SAMPLE_RATE})
+            self._json(200, {"ok": True, "model": "parakeet-tdt-0.6b-v2", "rate": SAMPLE_RATE, "smartTurn": TURN is not None})
         else:
             self._json(404, {"error": "not found"})
 
@@ -100,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("content-length", "0"))
             if n <= 0 or n > SAMPLE_RATE * 2 * 120:  # cap at two minutes of audio
                 self._json(400, {"error": "audio missing or too long"}); return
-            self._json(200, transcribe_pcm(self.rfile.read(n)))
+            self._json(200, transcribe_pcm(self.rfile.read(n), "ending=1" in self.path))
         except Exception as e:  # noqa: BLE001 — reported, never fatal
             print(f"[stt] error: {e}", file=sys.stderr, flush=True)
             self._json(500, {"error": str(e)})

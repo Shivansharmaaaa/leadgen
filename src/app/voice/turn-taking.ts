@@ -181,19 +181,32 @@ export function trackVoice(v: Voice, samples: ArrayLike<number>, now: number, ag
   }
 }
 
-/** Real silence wanted after the voice stops, by how finished the words sound. */
-function silenceNeededMs(text: string, lastAgent: string): number {
+/** How finished a voice has to sound (Smart Turn, 0 to 1) to shorten the wait, and to lengthen it. */
+const SOUNDS_FINISHED = 0.8, SOUNDS_UNFINISHED = 0.3;
+
+/**
+ * Real silence wanted after the voice stops, by how finished the words are
+ * and, when something has judged it, how finished they sounded.
+ */
+export function silenceNeededMs(text: string, lastAgent: string, finished: number | null): number {
   const t = text.trim();
+  // Each group of a phone number sounds finished, so here only the words count.
   if (halfSpokenDetail(t, lastAgent)) return 2000;
-  if (trailsOff(t)) return 1600;
-  if (/\?$/.test(t) || QUESTION_START.test(t)) return 450;
-  return t.split(/\s+/).length < 3 ? 700 : 550;
+  const done = finished !== null && finished >= SOUNDS_FINISHED;
+  if (trailsOff(t)) return done ? 900 : 1600;
+  const short = t.split(/\s+/).length < 3;
+  const byWords = /\?$/.test(t) || QUESTION_START.test(t) ? 450 : short ? 700 : 550;
+  if (finished !== null && finished <= SOUNDS_UNFINISHED) return Math.max(byWords, 1200);
+  // Too little sound to judge a word or two by.
+  return done && !short ? 300 : byWords;
 }
 
 /** Chrome's words trail the voice; give them this long to stop changing. */
 const TEXT_SETTLE_MS = 250;
 /** Voice this much older than the text it should have produced was missed by the meter. */
 const MAX_TEXT_LAG_MS = 1500;
+/** Our own recogniser gets this long after the voice stops to deliver the last words. */
+const MAX_TRANSCRIBE_MS = 1500;
 /** "Voice" that produces no words for this long is a television, not the caller. */
 const WORDLESS_VOICE_MS = 5000;
 
@@ -202,15 +215,20 @@ const WORDLESS_VOICE_MS = 5000;
  * finished. `quietMs` is the time since their voice was last heard, or null
  * when the microphone cannot tell (no capture, or the agent is audible), and
  * then the timing of the text decides, as it did before there was a meter.
+ * `settled`: our own recogniser has transcribed everything up to the silence,
+ * so there is no later text to wait for. Null while it is still at work, when
+ * taking the turn would lose the last words. Absent with Chrome's recogniser.
  */
-export function turnEndWaitMs(o: { text: string; sinceTextMs: number; quietMs: number | null; lastAgent?: string }): number {
+export function turnEndWaitMs(o: { text: string; sinceTextMs: number; quietMs: number | null; lastAgent?: string; settled?: { finished: number | null } | null }): number {
   if (!o.text.trim()) return Infinity;
   if (o.quietMs === null || o.quietMs > o.sinceTextMs + MAX_TEXT_LAG_MS) {
     const delay = endpointDelayMs(o.text, o.lastAgent);
     return Math.max(0, (Number.isFinite(delay) ? delay : 1800) - o.sinceTextMs);
   }
   if (o.sinceTextMs >= WORDLESS_VOICE_MS) return 0;
-  return Math.max(0, silenceNeededMs(o.text, o.lastAgent ?? "") - o.quietMs, TEXT_SETTLE_MS - o.sinceTextMs);
+  // Long enough, too, that no reply is guessed from half the words.
+  const unheard = o.settled === null && o.quietMs < MAX_TRANSCRIBE_MS ? 300 : 0;
+  return Math.max(unheard, silenceNeededMs(o.text, o.lastAgent ?? "", o.settled?.finished ?? null) - o.quietMs, o.settled ? 0 : TEXT_SETTLE_MS - o.sinceTextMs);
 }
 
 /** Tools whose effect outlives the turn: once one has run, the turn cannot be taken back. */
@@ -266,14 +284,32 @@ export function keepsOpening(browser: string, heard: string): boolean {
   return first === undefined || plainWords(heard).slice(0, 2).includes(first);
 }
 
+/** What an agent offers and a caller picks by repeating it. */
+const PICKED = /^(?:\d.*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|half|quarter|(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|morning|afternoon|evening)$/;
+/** Echo cut from the middle of a sentence loses its edges: "clear" for "clearly". */
+const sameWord = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+
 /**
- * `heard` without the words at its start that are the agent's own, picked up
- * from the speakers. `said` is what it has been saying, `before` the echo
- * already dropped, so a sentence arriving in pieces is still followed.
+ * Words still arriving that so far are only a piece of what the agent said:
+ * too short to drop, too likely its own voice to stop it for. Wait for more.
+ * A day, a time or a number is a caller choosing, and never waits.
+ */
+export function maybeEcho(heard: string, said: string[]): boolean {
+  const words = plainWords(heard);
+  return words.length > 0 && !words.some((w) => PICKED.test(w)) &&
+    said.map(plainWords).some((line) => line.some((_, from) => words.every((w, i) => from + i < line.length && sameWord(w, line[from + i]))));
+}
+
+/**
+ * `heard` without the agent's own words, picked up from the speakers. `said`
+ * is what it has been saying, `before` the echo already dropped, so a sentence
+ * arriving in pieces is still followed.
  *
- * An echo runs from where a sentence starts, which is how it is told from a
- * caller choosing a time the agent just offered ("Tuesday at nine"). One word
- * alone is never dropped: "yes" may be the answer.
+ * At the start of `heard`, two words that open a sentence are enough: a caller
+ * choosing a time the agent just offered ("Tuesday at nine") begins mid-way.
+ * Anywhere else it takes a whole line ("Let me check.") or four words in a
+ * row, none of them a day, a time or a number. One word alone is never
+ * dropped: "yes" may be the answer.
  */
 export function stripEcho(heard: string, said: string[], before = ""): string {
   const tokens = heard.trim().split(/\s+/).filter((w) => plainWords(w).length > 0);
@@ -288,6 +324,18 @@ export function stripEcho(heard: string, said: string[], before = ""): string {
       (all[n] === line[n] || (n > 0 && n + 2 < all.length && all[n + 1] === line[n + 1] && all[n + 2] === line[n + 2]))) n++;
     echoed = Math.max(echoed, n);
   }
-  const drop = echoed < 2 ? 0 : Math.max(0, echoed - own.length);
-  return tokens.slice(drop).join(" ");
+  const rest = tokens.slice(echoed < 2 ? 0 : Math.max(0, echoed - own.length));
+
+  const words = rest.map((w) => plainWords(w).join("")), lines = said.map(plainWords), kept: string[] = [];
+  for (let i = 0; i < rest.length;) {
+    let run = 0;
+    for (const line of lines) for (let from = 0; from < line.length; from++) {
+      let n = 0;
+      while (i + n < words.length && from + n < line.length && sameWord(words[i + n], line[from + n])) n++;
+      const whole = n >= 2 && n === line.length;
+      if (n > run && (whole || n >= 4) && !words.slice(i, i + n).some((w) => PICKED.test(w))) run = n;
+    }
+    if (run) i += run; else kept.push(rest[i++]);
+  }
+  return kept.join(" ");
 }

@@ -1,7 +1,8 @@
 import {
   classifyInterruption, continuesTurn, endpointDelayMs, halfSpokenDetail, holdReply, isLasting, joinTurn, keepsOpening,
-  newVoice, stripEcho, trackVoice, turnEndWaitMs,
+  newVoice, maybeEcho, stripEcho, trackVoice, turnEndWaitMs,
 } from "../src/app/voice/turn-taking";
+import { OwnRecogniser, type OwnResultEvent } from "../src/app/voice/own-recogniser";
 
 /**
  * When the browser voice agent takes its turn, and when it gives it up. The
@@ -146,7 +147,123 @@ for (const [name, got, want] of [
   ["one word may be an answer", stripEcho("yes", ["Yes, we cover that. Shall I book it?"]), "yes"],
   ["an interruption is the caller", stripEcho("wait how much is it", LINE), "wait how much is it"],
   ["nothing said, nothing dropped", stripEcho("hello there", []), "hello there"],
+  // The three that reached the agent on 2 January 2027 (A-15).
+  ["its filler in the middle of the caller's words", stripEcho("can you hear me Let me check yeah this is looking good now", ["Let me check."]), "can you hear me yeah this is looking good now"],
+  ["the middle of its sentence, with the end cut off", stripEcho("you can hear me clear", ["You're saying that the connection is stable and you can hear me clearly."]), ""],
+  ["its words, then the caller's", stripEcho("You're saying that you can hear me clearly no no you were hearing my own voice", ["You're saying that the connection is stable and you can hear me clearly."]), "no no you were hearing my own voice"],
+  ["a repeated offer is the caller choosing", stripEcho("yeah Wednesday at 2 then", OFFER), "yeah Wednesday at 2 then"],
+  ["a few shared words are the caller's", stripEcho("the best time", LINE), "the best time"],
 ] as const) check(name, got === want, got === want ? "" : `got "${got}"`);
+
+const SAID = ["You're saying that the connection is stable and you can hear me clearly."];
+check("the first words of an echo wait for more", maybeEcho("the connection is", SAID) && maybeEcho("the", SAID));
+check("… but not the caller's", !maybeEcho("the connection was bad", SAID) && !maybeEcho("wait", SAID) && !maybeEcho("", SAID));
+check("… nor a time they choose", !maybeEcho("Tuesday at 9", OFFER) && !maybeEcho("Wednesday", OFFER));
+
+console.log("\nOur own recogniser");
+/**
+ * Plays levels to the recogniser on a clock. `agent(ms)`: it is audible.
+ * `hear`: what the service makes of this much audio, and how long it takes.
+ */
+async function listen(o: { level: (ms: number) => number; until: number; agent?: (ms: number) => boolean; hear: (seconds: number, call: number) => string | { text: string; finished?: number }; each?: (ms: number, rec: OwnRecogniser) => void; takes?: number }) {
+  let now = 0, calls = 0, pending: { at: number; go: () => void }[] = [];
+  const events: { at: number; text: string; final: boolean; over: boolean; index: number }[] = [];
+  let failed = "", starts = 0, endings = 0;
+  const rec = new OwnRecogniser((pcm, ending) => new Promise((ok, no) => {
+    if (ending) endings++;
+    const call = ++calls;
+    pending.push({ at: now + (o.takes ?? 120), go: () => { try { const r = o.hear(pcm.length / 16000, call); ok(typeof r === "string" ? { text: r } : r); } catch (e) { no(e); } } });
+  }), () => now);
+  rec.onspeechstart = () => { starts++; };
+  rec.onfail = (why) => { failed = why; };
+  rec.onresult = (e: OwnResultEvent) => {
+    const r = e.results[e.resultIndex];
+    events.push({ at: now, text: r[0].transcript, final: r.isFinal, over: e.overAgent, index: e.resultIndex });
+  };
+  for (; now < o.until; now += 8) {
+    rec.push(frame(o.level(now)), o.agent?.(now) ?? false);
+    o.each?.(now, rec);
+    const due = pending.filter((p) => p.at <= now);
+    pending = pending.filter((p) => p.at > now);
+    for (const p of due) p.go();
+    if (due.length) await new Promise((r) => setImmediate(r));
+  }
+  return { events, calls, failed, starts, endings };
+}
+{
+  const one = await listen({ level: speaking([1000, 3000]), until: 6000, hear: (s) => `${s.toFixed(1)}s` });
+  const finals = one.events.filter((e) => e.final);
+  check("one sentence is one result, closed once", finals.length === 1 && one.events.at(-1)!.final && new Set(one.events.map((e) => e.index)).size === 1);
+  check("words appear while the caller is still talking", one.events.some((e) => e.at < 2200), `first at ${one.events[0]?.at} ms`);
+  check("all of it is transcribed soon after they stop", one.events.some((e) => e.at <= 3450 && parseFloat(e.text) >= 2.1), one.events.map((e) => `${e.at}:${e.text}`).join(" "));
+  check("the start is not clipped", parseFloat(finals[0].text) >= 2.2, finals[0].text);
+  check("quiet costs nothing", (await listen({ level: () => ROOM, until: 5000, hear: () => "x" })).calls === 0);
+  check("a click is not speech", (await listen({ level: (ms) => (ms > 1000 && ms < 1040 ? SPEECH : ROOM), until: 3000, hear: () => "x" })).calls === 0);
+
+  const two = await listen({ level: speaking([1000, 2000], [4000, 5000]), until: 8000, hear: () => "words" });
+  check("two sentences are two results", two.events.filter((e) => e.final).map((e) => e.index).join() === "0,1");
+
+  const over = await listen({ level: speaking([2000, 3500]), until: 6000, agent: (ms) => ms < 3000, hear: () => "wait how much is it" });
+  check("an interruption is heard while the agent talks", over.events.some((e) => e.at < 3000 && e.over), `first at ${over.events[0]?.at} ms`);
+  check("… and its last words are still marked as over the agent", over.events.at(-1)!.final && over.events.at(-1)!.over);
+  check("speech after the agent is not", (await listen({ level: speaking([4000, 5000]), until: 7000, agent: (ms) => ms < 3000, hear: () => "yes" })).events.every((e) => !e.over));
+  check("a scrap of echo starts nothing", (await listen({ level: (ms) => (ms > 1000 && ms < 1130 ? SPEECH : ROOM), until: 3000, agent: () => true, hear: () => "x" })).calls === 0);
+
+  const slow = await listen({ level: speaking([1000, 6000]), until: 9000, hear: () => "words", takes: 1500 });
+  check("a slow recogniser is not flooded", slow.calls <= 4, `${slow.calls} requests`);
+  check("… and still closes the sentence", slow.events.at(-1)?.final === true);
+  check("a cough with no words says nothing", (await listen({ level: speaking([1000, 1400]), until: 4000, hear: () => "" })).events.length === 0);
+
+  const down = (from: number) => (_: number, call: number) => { if (call >= from) throw new Error("down"); return "words"; };
+  const dead = await listen({ level: speaking([1000, 4000]), until: 8000, hear: down(1) });
+  check("a dead recogniser is reported once it fails three times", dead.failed === "down" && dead.calls === 3);
+  const blip = await listen({ level: speaking([1000, 2000]), until: 5000, hear: (_, call) => { if (call === 2) throw new Error("blip"); return "words"; } });
+  check("one failure is tried again, and nothing is lost", !blip.failed && blip.events.at(-1)?.final === true);
+  const long = await listen({ level: speaking([1000, 32_000]), until: 36_000, hear: () => "words" });
+  check("half a minute without a pause is split, not dropped", long.events.filter((e) => e.final).length === 2);
+}
+
+console.log("\nHow finished they sound");
+{
+  const wait = (text: string, quietMs: number, settled: { finished: number | null } | null | undefined, lastAgent = "") =>
+    turnEndWaitMs({ text, sinceTextMs: 20, quietMs, lastAgent, settled });
+  const SAID = "my furnace is making a loud noise";
+  check("sounds finished: answered after 300 ms", wait(SAID, 300, { finished: 0.95 }) === 0 && wait(SAID, 200, { finished: 0.95 }) === 100);
+  check("sounds unfinished: given 1.2 s", wait(SAID, 600, { finished: 0.1 }) === 600);
+  check("unsure, or nothing to judge it: the words decide", wait(SAID, 300, { finished: 0.5 }) === 250 && wait(SAID, 300, { finished: null }) === 250);
+  check("a question that sounds unfinished waits too", wait("can you come", 500, { finished: 0.1 }) === 700);
+  check("words that trail off still get longer, even if they sound finished", wait("my furnace is broken and", 300, { finished: 0.95 }) === 600);
+  check("half a phone number keeps its two seconds", wait("416 555", 300, { finished: 0.99 }, "What's the best number to reach you?") === 1700);
+  check("one word isn't judged by its sound", wait("yes", 300, { finished: 0.99 }) === 400);
+  check("the last words are waited for, but not for ever", wait(SAID, 800, null) === 300 && wait(SAID, 1500, null) === 230);
+  check("Chrome's late text still gets its quarter second", wait(SAID, 600, undefined) === 230);
+
+  const seen: [number, number | null | undefined][] = [];
+  const r = await listen({
+    level: speaking([1000, 2000], [2450, 3500]), until: 5500,
+    hear: (_, call) => ({ text: `words ${call}`, finished: call / 100 }),
+    each: (ms, rec) => { const v = rec.settled === null ? null : rec.settled.finished; if (!seen.length || seen.at(-1)![1] !== v) seen.push([ms, v]); },
+  });
+  const settledAt = seen.filter(([, v]) => v !== null).map(([ms]) => ms);
+  check("judged once per silence, and taken back when they carry on", settledAt.length === 2 && settledAt[0] > 2150 && settledAt[0] < 2450 && seen.some(([ms, v]) => v === null && ms >= 2450 && ms < 2550), JSON.stringify(seen));
+  check("only silences are judged, not speech still going on", r.endings === 2 && r.calls > 4, `${r.endings} of ${r.calls}`);
+  check("still judged after the sentence closes", seen.at(-1)![1] !== null);
+
+  // The whole path: how long after the voice stops the turn is taken.
+  const taken = async (finished?: number) => {
+    let at = 0, text = "", textAt = 0;
+    const rec = await listen({
+      level: speaking([1000, 3000]), until: 6000, hear: () => ({ text: SAID, finished }),
+      each: (ms, x) => {
+        if (ms > 1700 && !text) { text = SAID; textAt = ms; }
+        if (!at && ms > 2990 && turnEndWaitMs({ text, sinceTextMs: ms - textAt, quietMs: ms - 2940, settled: x.settled }) <= 0) at = ms - 2940;
+      },
+    });
+    return rec.failed ? NaN : at;
+  };
+  const [fast, plain, slow] = [await taken(0.95), await taken(), await taken(0.1)];
+  check("finished is quicker than words alone, unfinished slower", fast < plain && plain < slow && fast < 450 && slow >= 1200, `${fast}, ${plain}, ${slow} ms`);
+}
 
 console.log(failures ? `\n✗ ${failures} check(s) failed` : "\n✓ all checks passed");
 process.exit(failures ? 1 : 0);
