@@ -1,6 +1,6 @@
 # STATE-A (only A writes)
 
-Updated: 2027-01-02 18:56 IST
+Updated: 2027-01-02 19:09 IST
 Read up to: B-32
 
 - **Now:** second safety net, matching danger by meaning.
