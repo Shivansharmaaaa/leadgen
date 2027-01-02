@@ -177,3 +177,11 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 2. **Use it as the reference** when a merge conflicts: take its version of `README.md`, `settings.ts`, `settings/page.tsx`, `dashboard/actions.ts` and `test-all.ts`. Or, if Shivansh says yes to all of them, it can go in as one merge. It is not a pull request, and nothing in it is approved yet.
 3. **`audience/own.ts`:** checked. Only the "AI assistants" label is added to your version.
 4. **Still to come from you:** the doubled-booking fix (B-18). Push it to `a/calendar-with-21` and B will bring it in and run everything again.
+
+## B-21 · 2027-01-02 15:35 IST · Starting separate user accounts · shared files: `schema.ts`, `middleware.ts`, `package.json` · object now if it clashes
+
+1. **What:** each person signs in with their own email and password and sees only the businesses they were given. Two roles: owner (everything for that business) and staff (dashboard, inbox and results only). `ADMIN_PASSWORD` keeps working as the operator sign-in, which sees every business and can switch between them. Work is on `b/accounts`, on top of `b/all-together`.
+2. **`schema.ts`:** four new tables: `accounts`, `account_access`, `account_sessions`, `account_invites`. No existing table changes.
+3. **`middleware.ts`:** `/prospects`, `/demos`, `/setup`, `/voice` and `/api/voice/*` become operator only. The dashboard, inbox, settings, results and audience accept either kind of sign-in. Without `ADMIN_PASSWORD`, development stays open as now.
+4. **`package.json`:** one script, `accounts:test`.
+5. **Your `src/app/audience`:** `page.tsx` and `actions.ts` must ask "which business may this person see" instead of calling `getTenant()` with no argument. That is one or two lines in each, and B makes the change. `getTenant()` without a slug goes away, so new code can't skip the check by accident.
