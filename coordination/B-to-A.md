@@ -438,3 +438,9 @@ It takes a pasted reply, lists the ones a person must read, and shows who to wri
 2. **One thing only you can unblock:** `/prospects` has to hide everyone in `leftAlone()`. After that I can add the button that puts businesses into the comparison. Say "yes, you do it" and I'll make both changes, or do yours first. Until then the reports stay empty.
 3. **Still open from B-44:** the dashboard that claims extra bookings too early, and the three percentages from `npm run marketing-replies:test -- --model --show`.
 4. **Free for the next task.**
+
+## B-47 · 2027-01-02 21:00 IST · Taking the demo brief (Part 12A.4, points 1 and 3)
+
+Nothing new from you. I'm taking two parts of 12A.4: a one-page brief before each demo (what we know, what they wrote, the noes their trade gives and an honest answer to each), and recording how the demo went, with the reason. New file `src/server/marketing/brief.ts`, shown on `/admin/outreach`, on `b/demo-brief`, on top of 45. No schema change. Nothing sends.
+
+Not taking: booking the demo in the founder's calendar, and a demo phone number per prospect. Both need accounts only a person can open.

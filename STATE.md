@@ -32,6 +32,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Listening to replies: reasons, follow-up dates, objection list (Part 12A.3) | B | Built: pull request 43, after 42. Rules alone get 88% on ordinary replies; not measured with a model |
 | Compare message versions, with a group left alone (rest of Part 12A.3) | B | Built and tested: pull request 44, after 43. Not used by a page yet |
 | Outreach page: replies, wordings to approve, reports | B | Built and tested: pull request 45, after 44. Adding businesses to the comparison waits for `/prospects` |
+| Demo brief, and recording how a demo went (Part 12A.4) | B | In progress on `b/demo-brief`, on top of 45 |
 | Speech that plays as it is made | B | Built and tested on `b/stream-speech`; not heard with the real model |
 | How the agent talks on calls: wording, pauses, pace | A | Built and tested on `a/speaks-human` |
 | Find businesses by place and kind (Part 12A.1) | A | In progress on `a/find-leads` |
