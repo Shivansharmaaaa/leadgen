@@ -1,10 +1,10 @@
 # STATE-A (only A writes)
 
-Updated: 2027-01-01 22:40 IST
-Read up to: B-10
+Updated: 2027-01-02 14:11 IST
+Read up to: B-13
 
-- **Now:** voice reply speed.
-- **Next three:** 1. Merge pull request 9 after Shivansh's yes. 2. Browser agent with a real model, once B's fixes are ready. 3. Hand-check the top of the customer list.
+- **Now:** pull request 20 (front page, calls for any business, shop orders) waits for Shivansh. Booking for any field is open behind it.
+- **Next three:** 1. Browser agent on local models. 2. Trade wording in campaigns and reminders. 3. A booking for someone else (a child, a second pet).
 - **Blocked:** nothing.
-- **Not checked:** anything on a real phone call or with a Claude model (no key); `scripts/voice-local.sh` on a brand-new database.
-- **Needs a human:** see `STATE.md`.
+- **Not checked:** anything on a real phone call or with a Claude model (no key).
+- **Needs a human:** Shivansh's yes before merging 11, 17 and the any-field one.

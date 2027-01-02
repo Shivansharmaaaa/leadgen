@@ -1,5 +1,6 @@
-import { and, asc, desc, eq } from "drizzle-orm";
-import { db, leads, messages, conversations, events } from "@/server/db";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { db, knowledgeFacts, leads, messages, conversations, events } from "@/server/db";
+import { BOOKING_INTENT, FAULT } from "./scheduling";
 import { normalizeService } from "@/server/learning/features";
 import { extractFeaturesForLead } from "@/server/learning/features";
 
@@ -11,11 +12,14 @@ import { extractFeaturesForLead } from "@/server/learning/features";
  * how urgent — are reliably recoverable from the transcript with keywords, so
  * this runs once the turn is over and costs nothing on the critical path.
  *
- * It is deliberately conservative: if the transcript does not clearly indicate
- * a service, no lead is written rather than a wrong one.
+ * It is deliberately conservative: a service is only written down when the
+ * words clearly name one. A caller who describes a fault or asks for a time
+ * without naming one is still a lead, with the service left blank.
  */
 
+/** For a business that hasn't listed its services, or a caller who uses other words for them. */
 const SERVICE_PATTERNS: [RegExp, string][] = [
+  [/\b(?:water heater|hot water (?:tank|heater))\b|\bno hot water\b/i, "Water heater repair"],
   [/\b(a\/?c|air con(?:ditioning)?|cooling|not cooling|blowing warm|warm air)\b/i, "AC repair"],
   [/\b(furnace|heater|heating|no heat|boiler|radiator)\b/i, "Furnace repair"],
   [/\b(heat ?pump|mini ?split)\b/i, "Heat pump service"],
@@ -23,7 +27,30 @@ const SERVICE_PATTERNS: [RegExp, string][] = [
   [/\b(install|replace(?:ment)?|new system|new unit)\b/i, "System replacement"],
   [/\b(maintenance|tune[- ]?up|service plan|annual|inspection)\b/i, "Maintenance"],
   [/\b(thermostat)\b/i, "Thermostat"],
+  [/\b(?:drains?|sewer|clogg?ed|unclog)\b|\bblocked (?:sink|toilet|pipe)\b/i, "Drain cleaning"],
+  [/\b(?:toilets?|faucets?|taps?|sinks?|showers?|plumb(?:er|ing)|(?:burst|frozen|leaking|broken) pipes?)\b/i, "Plumbing repair"],
+  [/\b(?:breakers?|fuse ?box|outlets?|sockets?|wiring|electric(?:ian|al|s)|power (?:is )?out)\b/i, "Electrical repair"],
+  [/\b(?:roof|shingles|gutters?)\b/i, "Roof repair"],
+  [/\bleak(?:s|ing|y)?\b/i, "Leak repair"],
 ];
+
+/** Words in a service's name that say what is done, not what it is done to. */
+const DOING = new Set("repair repairs service services servicing installation install replacement replace cleaning detection maintenance inspection application applications and or the a of for with work".split(" "));
+const fold = (x: string) => x.toLowerCase().replace(/a\/c/g, "ac").split(/[^a-z0-9]+/).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/ies$/, "y").replace(/([^s])s$/, "$1") : w));
+
+/**
+ * The service as this business calls it, whatever its trade. Every word for the
+ * thing itself has to be heard: "water heater installation" needs "water
+ * heater". The most specific name wins, then the one whose action was named too.
+ */
+export function offeredService(transcript: string, offered: string[]): string | null {
+  const heard = new Set(fold(transcript));
+  const hits = offered.flatMap((name) => {
+    const words = fold(name.replace(/\([^)]*\)/g, "")), thing = words.filter((w) => !DOING.has(w));
+    return thing.length && thing.every((w) => heard.has(w)) ? [{ name, size: thing.length, action: words.filter((w) => DOING.has(w) && heard.has(w)).length }] : [];
+  });
+  return hits.sort((a, b) => b.size - a.size || b.action - a.action)[0]?.name ?? null;
+}
 
 const URGENCY_PATTERNS: [RegExp, string][] = [
   [/\b(emergency|urgent|asap|right away|today|no heat|freezing|flooding|baby|elderly|immediately)\b/i, "emergency"],
@@ -51,8 +78,12 @@ export async function qualifyFromTranscript(conversationId: string): Promise<{
     .join(" ");
   if (!transcript.trim()) return { created: false };
 
-  const service = SERVICE_PATTERNS.find(([re]) => re.test(transcript))?.[1];
-  if (!service) return { created: false };
+  const facts = await db.query.knowledgeFacts.findMany({
+    where: and(eq(knowledgeFacts.tenantId, convo.tenantId), inArray(knowledgeFacts.category, ["services", "pricing"])),
+  });
+  const offered = facts.flatMap((f) => (f.category === "pricing" ? [f.key] : f.key === "Offered" ? f.value.split(/[,;]/) : [])).map((x) => x.trim()).filter(Boolean);
+  const service = offeredService(transcript, offered) ?? SERVICE_PATTERNS.find(([re]) => re.test(transcript))?.[1];
+  if (!service && !FAULT.test(transcript) && !BOOKING_INTENT.test(transcript)) return { created: false };
 
   const urgency = URGENCY_PATTERNS.find(([re]) => re.test(transcript))?.[1] ?? "this_month";
 
@@ -80,7 +111,9 @@ export async function qualifyFromTranscript(conversationId: string): Promise<{
   };
 
   if (existing) {
-    await db.update(leads).set(values).where(eq(leads.id, existing.id));
+    // Booked, won and lost were decided by a booking or a person. More talk doesn't undo them.
+    const settled = !["new", "qualified", "unqualified"].includes(existing.status);
+    await db.update(leads).set({ ...values, service: service ?? existing.service, status: settled ? existing.status : values.status }).where(eq(leads.id, existing.id));
     void extractFeaturesForLead(existing.id).catch(() => {});
     return { created: false, service, urgency, score };
   }

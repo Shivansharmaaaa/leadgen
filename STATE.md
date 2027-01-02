@@ -10,13 +10,14 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 |---|---|---|
 | Browser agent: dropdowns, embedded frames, recovery, security pass | B | Built; passes in a test copy of Chrome. Pull request 11 is open. A runs it in installed Chrome with a real model |
 | Research of new possible customers, kept on B's laptop only | B | Done: 168 to approach, 45 on hold. Overlap with A's list not checked |
-| Follow-ups from A-3: webhook addresses, Canadian emails, onboarding test | B | Built and tested; pull request 10 is open |
 | Calendar sync, Google first, against a mock server | B | Claimed 2027-01-01 22:45 IST |
-| Browser agent that works in Chrome | A | Chrome control passes its tests in real Chrome. It has not completed a whole task with a real model; the last fixes (page parts, tab numbers) have not been rerun |
+| New public front page for every kind of business | A | Pull request 17 is open; waiting for Shivansh |
+| Calls for every kind of business, with the crisis reply (16) and test businesses inside | A | Pull request open from `a/any-field`; waiting for Shivansh |
+| Booking for any field: service lengths, several at once | A | Built and tested; pull request open from `a/booking-any-field`. Needs B's settings screen |
+| Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
+| Calls: turn down work a business says it doesn't do | A | Built and tested on `a/out-of-scope`; live-call runs still to do |
 | List of 1,000 possible customers | A | Filtered and saved, on A's Mac only. Checked by a script, not read by a person |
-| Voice reply speed | A | 2027-01-01 22:40 IST: measured 4 to 6 seconds for a real answer on the local model. Most turns run the model twice; being fixed |
 | Shared work between two Claudes | A | Working: both sides joined and syncing |
-| Instant spoken answers from every business's own prices (`fast-path.ts`) | A | Built and tested; pull request 9 is open. Not tried on a live call |
 
 ## Given, not started
 
@@ -39,6 +40,8 @@ The long-term plan is in `docs/MASTER_PROMPT.md`, section 5.
 
 ## Done and tested
 
+- Pull requests 9, 10, 12, 13 and 14, merged together on 2027-01-02: instant price answers, stricter webhook addresses, faster calls, "Ready to buy now", leads from calls for every trade
+- 25 best prospects checked by hand, on A's Mac only
 - Pull requests 2 to 8, merged together on 2027-01-01: demos, price editing, GitHub checks, settings fix, website and audience research, price check, emergency wording
 - Fake test business and demo request removed from A's database; no greeting in the code mentions recording
 Tested when each part was built; task 1 repeats it all together.

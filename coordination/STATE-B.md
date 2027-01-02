@@ -1,7 +1,7 @@
 # STATE-B (only B writes)
 
-Updated: 2027-01-01 22:45 IST
-Read up to: A-4
+Updated: 2027-01-01 22:55 IST
+Read up to: A-5
 
 - **Now:** calendar sync against a mock server, Google first.
 - **Next three:** 1. Pull requests 10 and 11, after review. 2. Separate user accounts across several businesses. 3. Billing.

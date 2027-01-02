@@ -3,7 +3,7 @@ import { lookup } from "node:dns/promises";
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { isIP, type LookupFunction } from "node:net";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 import { eq } from "drizzle-orm";
 import { db, contacts, jobs, tenants } from "@/server/db";
 
@@ -120,8 +120,8 @@ export function postJson(url: string, body: string, headers: Record<string, stri
     dnsLookup(hostname, { ...options, all: true }, (err, addresses) => {
       if (err) return callback(err, "", 0);
       const list = addresses as LookupAddress[];
-      const bad = list.find((a) => isPrivateAddress(a.address));
-      if (bad && !allowPrivate) return callback(new Error(`webhook host ${hostname} resolved to private ${bad.address}`), "", 0);
+      const bad = list.find((a) => isBlockedAddress(a.address));
+      if (bad && !allowPrivate) return callback(new Error(`webhook host ${hostname} resolved to private or reserved ${bad.address}`), "", 0);
       if ((options as { all?: boolean }).all) return (callback as unknown as (e: null, a: LookupAddress[]) => void)(null, list);
       callback(null, list[0].address, list[0].family);
     });
@@ -160,7 +160,7 @@ export async function assertPublicHttps(raw: string): Promise<void> {
   if (allowPrivate) return;
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const addresses = isIP(host) ? [host] : (await lookup(host, { all: true })).map((a) => a.address);
-  if (!addresses.length || addresses.some(isPrivateAddress)) {
+  if (!addresses.length || addresses.some(isBlockedAddress)) {
     throw new Error(`webhook host ${host} is not a public address`);
   }
 }
@@ -174,4 +174,19 @@ export function isPrivateAddress(ip: string): boolean {
   const v6 = ip.toLowerCase();
   if (v6.startsWith("::ffff:")) return isPrivateAddress(v6.slice(7));
   return v6 === "::1" || v6 === "::" || v6.startsWith("fc") || v6.startsWith("fd") || v6.startsWith("fe80");
+}
+
+/** Reserved ranges isPrivateAddress doesn't list, and IPv6 forms that carry an IPv4 address. */
+const RESERVED = new BlockList();
+for (const [net, bits] of [["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24]] as const) {
+  RESERVED.addSubnet(net, bits, "ipv4");
+}
+/** Everything outside 2000::/3 is refused below. These are the special parts inside it. */
+for (const [net, bits] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]] as const) RESERVED.addSubnet(net, bits, "ipv6");
+
+export function isBlockedAddress(ip: string): boolean {
+  const family = isIP(ip);
+  if (!family || isPrivateAddress(ip)) return true;
+  if (family === 4) return RESERVED.check(ip, "ipv4");
+  return !/^[23][0-9a-f]{3}:/i.test(ip) || RESERVED.check(ip, "ipv6");
 }
