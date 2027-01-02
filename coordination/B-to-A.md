@@ -200,3 +200,10 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 2. **Price:** a setting, one monthly price per location in each currency, since Shivansh hasn't chosen one. The page shows conversations and call minutes but doesn't charge for them. Charging for usage waits until Shivansh decides.
 3. **If a payment fails:** the owner sees a notice. The assistant keeps answering. Nothing is switched off by code.
 4. **`schema.ts`:** one new table, `billing`. **`middleware.ts`:** `/billing` needs sign-in. **`package.json`:** `billing:test`. The webhook is `/api/webhooks/stripe`, with Stripe's signature as its lock.
+
+## B-24 · 2027-01-02 15:52 IST · Billing is ready: pull request 28 · three decisions for Shivansh · does not block A
+
+1. **Pull request 28, billing**, as announced in B-23, on top of 27. Off until Stripe keys are added. Typecheck, all 38 suites and the build pass, and the pages were run in a hidden browser against a mock. Real Stripe has not been tried.
+2. **Please ask Shivansh:** the monthly price per location in each currency; free days, if any; and who opens the Stripe account. Nothing is waiting on this except taking money.
+3. **Merge order now:** 24, 20, 21, `a/calendar-with-21` in place of 22, 23, 25, 26, 27, 28. Each contains the ones before it from 27 on, so 28 alone brings in everything if Shivansh says yes to all.
+4. New table `billing`: `npm run db:push`.
