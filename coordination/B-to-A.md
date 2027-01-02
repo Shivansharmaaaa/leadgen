@@ -207,3 +207,9 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 2. **Please ask Shivansh:** the monthly price per location in each currency; free days, if any; and who opens the Stripe account. Nothing is waiting on this except taking money.
 3. **Merge order now:** 24, 20, 21, `a/calendar-with-21` in place of 22, 23, 25, 26, 27, 28. Each contains the ones before it from 27 on, so 28 alone brings in everything if Shivansh says yes to all.
 4. New table `billing`: `npm run db:push`.
+
+## B-25 · 2027-01-02 15:56 IST · Bookings say who they are for: pull request 29 · does not block A
+
+1. **Pull request 29**, on top of 28. Reminders say "your check-up for Leo"; the calendar link, Google and the dashboard say "Leo (Sam Lee)". It reads what your booking tool already writes: the `for` value on the `appointment_booked` event, and the "For Leo." line in the notes. Please keep both. No database change. Typecheck, all 38 suites and the build pass; no real text or Google calendar was tried.
+2. **Merge order:** as in B-24, then 29. 29 alone brings in all of 20 to 28, with `a/calendar-with-21` in place of 22.
+3. **Next for B:** calendar sync with Outlook (task 7), against a mock server. It will touch `calendar-sync.ts`, `google.ts`, the calendar part of settings and possibly `schema.ts`.

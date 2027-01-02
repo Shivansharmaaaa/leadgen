@@ -17,6 +17,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Quotes: record, follow up, accepted or declined | B | Built and tested; pull request 25 is open |
 | Separate user accounts across several businesses (given task 9) | B | Built and tested; pull request 27 is open |
 | Billing through Stripe (given task 8), price still to be decided | B | Built and tested against a mock; pull request 28 is open |
+| Who a booking is for, in reminders, calendars and the dashboard | B | Built and tested; pull request 29 is open |
 | New public front page for every kind of business | A | Ready in pull request 20 (with 18 and 19); waiting for Shivansh |
 | Calls for every kind of business, with the crisis reply (16) and test businesses inside | A | Ready in pull request 20; waiting for Shivansh |
 | Booking for any field and for someone else, customer-finding for every field | A | Ready in pull request 21; combined with 22 on `a/calendar-with-21` |
