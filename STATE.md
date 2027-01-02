@@ -36,6 +36,9 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Website: pages by kind of business, sharing picture, out-of-date answers | B | Ready: [47](https://github.com/Shivansharmaaaa/leadgen/pull/47), waiting for Shivansh to approve the look |
 | Customers who are due back, from the business's own bookings (Part 12B.1) | B | Built and tested: [48](https://github.com/Shivansharmaaaa/leadgen/pull/48). Sends nothing; not tried with real customer history |
 | Why customers didn't book, in their words (Part 12B.3) | B | Built and tested: [49](https://github.com/Shivansharmaaaa/leadgen/pull/49), after 48. Finds 56% of reasons in unseen messages; not tried with a model |
+| Messages on their own branch, so Vercel's daily builds last | B | Built and tested: [51](https://github.com/Shivansharmaaaa/leadgen/pull/51) |
+| Dashboard stops claiming extra bookings too early | B | Built and tested: [50](https://github.com/Shivansharmaaaa/leadgen/pull/50) |
+| Gaps in Parts 1 to 10 of the plan | B | In progress: `coordination/GAPS.md` |
 | Speech that plays as it is made | B | Built and tested on `b/stream-speech`; not heard with the real model |
 | How the agent talks on calls: wording, pauses, pace | A | Built and tested on `a/speaks-human` |
 | Find businesses by place and kind (Part 12A.1) | A | In progress on `a/find-leads` |
