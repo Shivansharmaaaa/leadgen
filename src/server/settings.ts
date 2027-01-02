@@ -1,3 +1,4 @@
+import { OWN, VOICES } from "@/server/voice/voices";
 import { randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { db, knowledgeFacts, locations, staff, tenants, type BusinessHours, type TenantSettings } from "@/server/db";
@@ -289,4 +290,19 @@ export async function setAddress(tenantId: string, locationId: string, raw: Addr
     const saved = await tx.update(locations).set(r.address).where(and(eq(locations.id, locationId), eq(locations.tenantId, tenantId))).returning({ id: locations.id });
     return saved.length ? { ok: true } : { ok: false, errors: { street: "This location isn't there any more. Load the page again." } };
   });
+}
+
+/** Which voice answers calls. */
+export async function setVoice(tenantId: string, id: string): Promise<Result> {
+  return patchSettings(tenantId, (now) =>
+    VOICES.some((v) => v.id === id) || (id === OWN && now.ownVoice) ? { voice: id } : { error: "Choose one of the voices." });
+}
+
+/** A voice made from a recording, used from the next call. Who agreed, and when, is kept with it. */
+export async function setOwnVoice(tenantId: string, speaker: number[], agreedBy: string | null): Promise<Result> {
+  return patchSettings(tenantId, { voice: OWN, ownVoice: { speaker, agreedAt: new Date().toISOString(), agreedBy } });
+}
+
+export async function forgetOwnVoice(tenantId: string): Promise<Result> {
+  return patchSettings(tenantId, (now) => ({ ownVoice: undefined, ...(now.voice === OWN ? { voice: undefined } : {}) }));
 }

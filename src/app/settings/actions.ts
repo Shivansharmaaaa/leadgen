@@ -7,8 +7,9 @@ import { cancelInvite, invite, newPasswordLink, removeAccess } from "@/server/au
 import { getViewer, requireBusiness } from "@/server/auth/viewer";
 import {
   addWebhook, disableIntake, removeStaff, removeWebhook, rotateCalendarToken, rotateIntakeKey, setBookingsAtOnce, setAddress, setNotOffered, setSourceSpend, setWays, setWebchatOrigins,
-  updateBusiness, upsertStaff,
+  forgetOwnVoice, setOwnVoice, setVoice, updateBusiness, upsertStaff,
 } from "@/server/settings";
+import { OWN, speak, voiceFrom } from "@/server/voice/voices";
 import type { BusinessHours } from "@/server/db";
 import type { Address } from "@/server/core/ways";
 import { saveHours, type HoursSaved } from "@/server/features/hours";
@@ -202,4 +203,38 @@ export async function newPassword(_: ActionState, form: FormData): Promise<Actio
   if ((await getViewer())?.kind !== "operator") return { error: "Only the operator can do this." };
   const r = await newPasswordLink(t.id, String(form.get("id")));
   return r.ok ? { saved: `Check it really is ${r.email} asking, then send them this. It works once, for a day.`, reveal: joinLink(r.token) } : { error: r.error };
+}
+
+export async function chooseVoice(id: string): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const r = await setVoice(t.id, String(id));
+  return r.ok ? done("Saved. The next call uses it.") : { error: r.error };
+}
+
+/** One line from a call in that voice, as base64 WAV. */
+export async function hearVoice(id: string): Promise<string | null> {
+  const t = await tenantOrThrow();
+  const name = t.settings?.businessName ?? t.name;
+  const res = await speak({ voice: String(id), ownVoice: id === OWN ? t.settings?.ownVoice : undefined },
+    `Hi, thanks for calling ${name}. Oh no, since last night? Okay, let's get that sorted for you.`).catch(() => null);
+  return res?.ok ? Buffer.from(await res.arrayBuffer()).toString("base64") : null;
+}
+
+export async function makeVoice(form: FormData): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const viewer = await getViewer();
+  if (form.get("agreed") !== "yes") return { error: "Tick the box first: the person speaking has to agree." };
+  const file = form.get("recording");
+  if (!(file instanceof Blob) || file.size === 0) return { error: "Record or choose a file first." };
+  if (file.size > 5_000_000) return { error: "That file is too big. A minute of talking is enough." };
+  const made = await voiceFrom(new Uint8Array(await file.arrayBuffer()));
+  if ("error" in made) return made;
+  const r = await setOwnVoice(t.id, made.speaker, viewer?.kind === "account" ? viewer.id : null);
+  return r.ok ? done("Saved. The next call uses your voice.") : { error: r.error };
+}
+
+export async function forgetVoice(): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const r = await forgetOwnVoice(t.id);
+  return r.ok ? done("Your voice is deleted.") : { error: r.error };
 }

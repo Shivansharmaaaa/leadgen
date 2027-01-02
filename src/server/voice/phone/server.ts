@@ -98,13 +98,12 @@ async function begin(
 ): Promise<PhoneCall> {
   // Not waited for: the greeting plays meanwhile, and a call goes ahead without it.
   void wakeVoiceModel().catch((err) => console.error("[phone] the voice model did not wake:", err));
-  const [tenant, engines] = await Promise.all([
-    db.query.tenants.findFirst({ where: eq(tenants.id, claim.tenantId) }), enginesUp(),
-  ]);
+  const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, claim.tenantId) });
   if (!tenant) throw new Error("the tenant is gone");
+  const engines = await enginesUp(tenant.settings);
   if (!engines) throw new Error("speech services are down");
   return new PhoneCall({
-    tenant, callSid: claim.callSid, from: claim.from, streamSid, speed: engines.speed,
+    tenant, callSid: claim.callSid, from: claim.from, streamSid, speed: engines.speed, voice: engines.voice,
     send: (message) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message)); },
     close: () => ws.close(1000),
   });

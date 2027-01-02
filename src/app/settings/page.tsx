@@ -1,3 +1,5 @@
+import { UNCLEAR, VOICES } from "@/server/voice/voices";
+import { VoicePicker } from "./Voice";
 import { eq } from "drizzle-orm";
 import { db, staff } from "@/server/db";
 import { listPeople } from "@/server/auth/accounts";
@@ -38,6 +40,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     <Shell b={b} at="/settings" title="Settings" sub="What your assistant knows, and who it tells.">
       <Section title="Business">
         <BusinessForm businessName={s.businessName ?? tenant.name} agentName={s.agentName ?? "Alex"} asrContext={s.asrContext ?? ""} />
+      </Section>
+
+      <Section title="Voice" hint="Who your callers hear. Press Hear to listen, then choose one.">
+        <VoicePicker options={VOICES} unclear={[...UNCLEAR]} current={s.voice ?? "kokoro:af_heart"} own={Boolean(s.ownVoice)} standard="kokoro:af_heart" />
       </Section>
 
       <Section title="Services and prices" hint="The assistant quotes these word for word, and no other price. It uses a change from its next reply.">
