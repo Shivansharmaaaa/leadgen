@@ -1,4 +1,4 @@
-import { readTrades } from "./signals";
+import { readTrades, TRADE_KEYS, TRADES } from "./signals";
 
 /**
  * Ways for a person to approach a prospect, with a draft for each.
@@ -10,6 +10,7 @@ export type Play = {
   id: string;
   version: number;
   name: string;
+  /** `trades` are keys of TRADES, or "other" for a field with no name there. */
   fits: { trades?: string[]; countries: ("US" | "CA" | "GB")[]; signals?: string[] };
   channel: "email" | "human_call" | "in_person" | "community" | "video" | "partner" | "inbound";
   steps: string[];
@@ -46,10 +47,13 @@ const POST_LAW = {
   GB: "Follow the group's own promotion rules and say that you built the product.",
 };
 
+const HOME = TRADE_KEYS.filter((k) => TRADES[k].home);
+const NOT_HOME = [...TRADE_KEYS.filter((k) => !TRADES[k].home), "other"];
+
 // `signal.text` is the researcher's raw evidence and can hold a bad review, so no draft repeats it.
 export const PLAYS: Play[] = [
   {
-    id: "hiring_front_desk", version: 1, name: "Cover the phones while they hire",
+    id: "hiring_front_desk", version: 2, name: "Cover the phones while they hire",
     fits: { countries: ["US", "CA", "GB"], signals: ["hiring_front_desk"] },
     channel: "email",
     steps: [
@@ -62,7 +66,7 @@ export const PLAYS: Play[] = [
 
 Hi,
 
-I saw that ${line(business)} is hiring for the front desk. I built Leadgen, an AI front desk that answers calls, asks what the job is, and books it or passes the caller to your team. It says it's an AI.
+I saw that ${line(business)} is hiring for the front desk. I built Leadgen, an AI front desk that answers calls, asks what they need, and books it or passes the caller to your team. It says it's an AI.
 
 It's new, and I'm looking for the first few businesses to try it. It could cover calls nobody can get to while you hire. It isn't meant to replace that person.
 
@@ -100,7 +104,7 @@ ${FOOTER}`,
     source: "https://support.google.com/business/answer/16190256?hl=en",
   },
   {
-    id: "private_demo", version: 1, name: "A private demo made for one business",
+    id: "private_demo", version: 2, name: "A private demo made for one business",
     fits: { countries: ["US", "CA", "GB"], signals: ["running_ads", "no_online_booking"] },
     channel: "email",
     steps: [
@@ -113,11 +117,11 @@ ${FOOTER}`,
 
 Hi,
 
-${signal?.kind === "running_ads" ? "I saw your ads, so new callers must matter. " : ""}I built Leadgen, an AI front desk that answers calls, asks what the job is, and books it or passes the caller to your team.
+${signal?.kind === "running_ads" ? "I saw your ads, so new callers must matter. " : ""}I built Leadgen, an AI front desk that answers calls, asks what they need, and books it or passes the caller to your team.
 
 I made a short recording of it answering a practice call for you, using only what's on your website. It's labelled as a demo and isn't published.
 
-Leadgen is new, so I'd value a straight opinion from someone in the trade.
+Leadgen is new, so I'd value a straight opinion from someone who runs a business like yours.
 
 Would you like me to send the recording?
 
@@ -126,7 +130,7 @@ ${FOOTER}`,
     source: "https://www.profitablefounder.xyz/blog/door-to-door-saas-sales",
   },
   {
-    id: "after_hours_call", version: 1, name: "A founder's call about after-hours cover",
+    id: "after_hours_call", version: 2, name: "A founder's call about after-hours cover",
     fits: { countries: ["US", "CA", "GB"], signals: ["closed_evenings", "reviews_no_callback"] },
     channel: "human_call",
     steps: [
@@ -137,18 +141,18 @@ ${FOOTER}`,
     ],
     draft: ({ business }) => `Hi, it's [YOUR NAME] from Leadgen. This is a sales call, and I'll be quick. Is this a bad time?
 
-Who picks up for ${line(business)} when everyone's out on a job, or after you close?
+Who picks up for ${line(business)} when everyone's busy, or after you close?
 
 [LISTEN]
 
-I built an AI front desk that answers those calls, asks what the job is, and books it or passes the caller to you. It tells callers it's an AI. It's new, and I'm looking for the first few businesses to try it.
+I built an AI front desk that answers those calls, asks what they need, and books it or passes the caller to you. It tells callers it's an AI. It's new, and I'm looking for the first few businesses to try it.
 
 Could I show you in 10 minutes this week?`,
     lawful: CALL_LAW,
     source: "https://gettradavox.com/research/after-hours-calls",
   },
   {
-    id: "new_location", version: 1, name: "Call about a new branch's phones",
+    id: "new_location", version: 2, name: "Call about a new branch's phones",
     fits: { countries: ["US", "CA", "GB"], signals: ["new_location"] },
     channel: "human_call",
     steps: [
@@ -159,18 +163,18 @@ Could I show you in 10 minutes this week?`,
     ],
     draft: ({ business, city }) => `Hi, it's [YOUR NAME] from Leadgen. This is a sales call, and I'll be quick.
 
-I saw that ${line(business)} has opened a new branch${city ? ` in ${line(city)}` : ""}. Who answers the phone for it when the team's out on jobs?
+I saw that ${line(business)} has opened a new branch${city ? ` in ${line(city)}` : ""}. Who answers the phone for it when the team's busy?
 
 [LISTEN]
 
-I built an AI front desk that picks up, asks what the job is, and books it or passes the caller to your team. It tells callers it's an AI. It's new, and I'm looking for the first few businesses to try it.
+I built an AI front desk that picks up, asks what they need, and books it or passes the caller to your team. It tells callers it's an AI. It's new, and I'm looking for the first few businesses to try it.
 
 Could I show you in 10 minutes this week?`,
     lawful: CALL_LAW,
     source: "https://lead-scorer.com/blog/how-founders-get-first-customers-2026",
   },
   {
-    id: "new_licence", version: 1, name: "Call a newly licensed contractor",
+    id: "new_licence", version: 2, name: "Call a newly licensed contractor",
     fits: { trades: ["hvac", "plumbing", "electrical"], countries: ["US"], signals: ["new_licence"] },
     channel: "human_call",
     steps: [
@@ -185,15 +189,15 @@ I saw in the state's public records that ${line(business)} was licensed recently
 
 [LISTEN]
 
-I built an AI front desk that picks up, asks what the job is, and books it or passes the caller to you. It tells callers it's an AI. It's as new as your licence, so I'm looking for a few businesses to try it and tell me what's wrong with it.
+I built an AI front desk that picks up, asks what they need, and books it or passes the caller to you. It tells callers it's an AI. It's as new as your licence, so I'm looking for a few businesses to try it and tell me what's wrong with it.
 
 Could I show you in 10 minutes this week?`,
     lawful: { US: CALL_LAW.US },
     source: "https://data.wa.gov/Labor/L-I-Contractor-License-Data-General/m8qx-ubtq",
   },
   {
-    id: "trade_counter", version: 1, name: "Meet owners at the trade counter",
-    fits: { countries: ["US", "CA", "GB"] },
+    id: "trade_counter", version: 2, name: "Meet owners at the trade counter",
+    fits: { trades: HOME, countries: ["US", "CA", "GB"] },
     channel: "in_person",
     steps: [
       "Ask the branch manager for a quiet hour when you may stand near the counter, or go to a local trade association meeting.",
@@ -207,27 +211,49 @@ When you're on a job and the phone rings, what happens?
 
 [LISTEN]
 
-Here's a one-minute recording of it taking a call. It says it's an AI, asks what the job is, and books it or passes the caller to you. It's new, and I'm looking for the first few businesses to try it.
+Here's a one-minute recording of it taking a call. It says it's an AI, asks what they need, and books it or passes the caller to you. It's new, and I'm looking for the first few businesses to try it.
 
 Want me to set one up with your details, so you can try to trip it up?`,
     lawful: VISIT_LAW,
     source: "https://www.profitablefounder.xyz/blog/door-to-door-saas-sales",
   },
   {
-    id: "local_partner", version: 1, name: "Ask a local agency for one introduction",
+    id: "quiet_visit", version: 1, name: "Visit when they're quiet",
+    fits: { trades: NOT_HOME, countries: ["US", "CA", "GB"] },
+    channel: "in_person",
+    steps: [
+      "Check their opening hours and go at a quiet time, such as mid-morning midweek. Skip businesses with no public premises: look for a local owners' association meeting instead.",
+      "Ask for the owner or manager. If a customer is waiting, leave and come back.",
+      "Bring a tablet with one recorded call for their kind of business, and a one-page handout.",
+      "Ask how they handle calls before you show anything. Write down who said yes to a follow-up, and how they want to hear from you.",
+    ],
+    draft: ({ business }) => `Hi, I'm [YOUR NAME]. I'm building an AI front desk for local businesses, and I'm here to learn how people handle their phones. Is this a bad time?
+
+When you're with a customer and the phone rings at ${line(business)}, what happens?
+
+[LISTEN]
+
+Here's a one-minute recording of it taking a call. It says it's an AI, asks what they need, and books it or passes the caller to you. It's new, and I'm looking for the first few businesses to try it.
+
+Want me to set one up with your details, so you can try to trip it up?`,
+    lawful: VISIT_LAW,
+    source: "https://www.profitablefounder.xyz/blog/door-to-door-saas-sales",
+  },
+  {
+    id: "local_partner", version: 2, name: "Ask a local agency for one introduction",
     fits: { countries: ["US", "CA", "GB"] },
     channel: "partner",
     steps: [
-      "List ten small agencies whose own sites show work for local trades firms.",
+      "List ten small agencies whose own sites show work for local businesses like these.",
       "Check that each one doesn't already sell an AI receptionist.",
       "Edit the draft, get it approved, and send it yourself.",
       "Agree any commission in writing before the first introduction. The agency must tell its client about it.",
     ],
-    draft: ({ business }) => `Subject: Calls your trades clients don't get to
+    draft: ({ business }) => `Subject: Calls your local clients don't get to
 
 Hi,
 
-I saw that ${line(business)} works with local trades firms. I built Leadgen, an AI front desk that answers their calls, asks what the job is, and books it or passes the caller to the team.
+I saw that ${line(business)} works with local businesses. I built Leadgen, an AI front desk that answers their calls, asks what they need, and books it or passes the caller to the team.
 
 It's new, and I'm looking for the first few businesses to try it. If you have a client who says leads go unanswered, I'd set it up with them myself and share what we both learn.
 
@@ -238,18 +264,18 @@ ${FOOTER}`,
     source: "https://www.voice-dash.com/blog/voice-ai-reseller-program",
   },
   {
-    id: "community_answer", version: 1, name: "Ask a trade community before posting",
+    id: "community_answer", version: 2, name: "Ask an owners' group before posting",
     fits: { countries: ["US", "CA", "GB"] },
     channel: "community",
     steps: [
-      "Read the group's current rules. Many trade groups ban promotion or only admit people in the trade.",
+      "Read the group's current rules. Many owners' groups ban promotion or only admit people in the business.",
       "Spend a week answering questions you know about, with no link and no mention of Leadgen.",
       "Ask a moderator before you post anything about the product. Take a no as final.",
       "If they agree, say in the first line that you built it.",
     ],
-    draft: () => `Hi, I'm [YOUR NAME]. I'm a developer, not a tradesperson, and I'm building an AI front desk for trades businesses. It's new.
+    draft: () => `Hi, I'm [YOUR NAME]. I'm a developer, and I'm building an AI front desk for businesses like yours. It's new.
 
-I'd like to ask owners in the group how they handle calls when they're on a job, and share a summary of the answers with everyone. I'd say up front that I'm building a product, and I wouldn't post a link.
+I'd like to ask owners in the group how they handle calls when they're busy, and share a summary of the answers with everyone. I'd say up front that I'm building a product, and I wouldn't post a link.
 
 Would that be allowed under your rules?`,
     lawful: POST_LAW,
@@ -259,11 +285,11 @@ Would that be allowed under your rules?`,
 
 /**
  * Plays that suit a prospect, most specific first: a matching signal beats a
- * matching trade, and ties keep the order above. A country without a rule on
+ * matching kind of business, and ties keep the order above. A country without a rule on
  * file gets nothing, because we don't know what's allowed there.
  */
 export function playsFor(p: { trade: string; country: string; signals: string[] }): Play[] {
-  const trades: string[] = readTrades(p.trade);
+  const known: string[] = readTrades(p.trade), trades = known.length ? known : ["other"];
   const score = ({ fits }: Play) => (fits.signals ? 2 : 0) + (fits.trades ? 1 : 0);
   return PLAYS
     .filter(({ fits, lawful }) =>

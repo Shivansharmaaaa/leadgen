@@ -52,17 +52,24 @@ export function readSignals(evidence: string): Signals {
   return out;
 }
 
+/** `home` marks home repairs and improvements: trade counters, licences and Google's repair calls are only for those. */
 export const TRADES = {
-  hvac: { label: "HVAC", match: /hvac|heating|cooling|air con/i },
-  plumbing: { label: "Plumbing", match: /plumb/i },
-  electrical: { label: "Electrical", match: /electric/i },
-  roofing: { label: "Roofing", match: /roof/i },
-  garage: { label: "Garage doors", match: /garage/i },
+  hvac: { label: "HVAC", home: true, match: /hvac|heating|cooling|air con/i },
+  plumbing: { label: "Plumbing", home: true, match: /plumb/i },
+  electrical: { label: "Electrical", home: true, match: /electric/i },
+  roofing: { label: "Roofing", home: true, match: /roof/i },
+  garage: { label: "Garage doors", home: true, match: /garage doors?/i },
+  car_repair: { label: "Car repair", home: false, match: /(?:car|auto|vehicle) (?:repair|servic)|\bgarages?\b(?! doors?)|(?:car|auto|vehicle) mechanic|body ?shop|\bmot\b|tyres?|tires?/i },
+  lettings: { label: "Lettings and property", home: false, match: /letting|estate agen|real estate|realtor|property manage/i },
+  pets: { label: "Pet care", home: false, match: /groom|kennel|cattery|(?:dog|pet|cat)[- ](?:walk|sit|board|care|train)|pet care/i },
+  salon: { label: "Hair and beauty", home: false, match: /salon|hair|barber|beauty/i },
+  removals: { label: "Removals", home: false, match: /^removals?|(?:house|home|office) remov|\bmovers?\b|moving compan/i },
+  cleaning: { label: "Cleaning and gardens", home: false, match: /^clean|(?:house|home|domestic|office|window|carpet) clean|garden(?:er|ing)|landscap|lawn/i },
 } as const;
 export type TradeKey = keyof typeof TRADES;
 export const TRADE_KEYS = Object.keys(TRADES) as TradeKey[];
 
-/** "Plumbing/HVAC" is both. Empty = trade unknown. */
+/** "Plumbing/HVAC" is both. Empty = a field we have no name for, which counts neither for nor against it. */
 export const readTrades = (trade: string | null): TradeKey[] => TRADE_KEYS.filter((k) => TRADES[k].match.test(trade ?? ""));
 
 /* ── "why now" signals ──────────────────────────────────────────────────── */

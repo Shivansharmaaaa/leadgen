@@ -8,7 +8,7 @@ import { config, middleware } from "@/middleware";
 import type { LlmProvider } from "@/server/agent/providers";
 import { advise, seeded, type Result } from "@/server/audience/learn";
 import { buildPlan, campaignBrief, cautionsFor, readBrief, sensitiveTrait, type Brief } from "@/server/audience/plan";
-import { CHANNELS, LISTENING, PLAYBOOK_VERSION } from "@/server/audience/playbook";
+import { CHANNELS, LISTENING, PLACES, PLAYBOOK_VERSION, TRADES } from "@/server/audience/playbook";
 import { sendToMetaCapi } from "@/server/features/conversions";
 import { getOwnJobs, situationOf } from "@/server/audience/own";
 import { exportAudience, recommendedAdConsent, recordAdConsent } from "@/server/audience/seeds";
@@ -120,6 +120,28 @@ async function main() {
   check("Google's own local adverts are one test, with nothing to write", pipe.queue.filter((t) => t.channelId === "google_local").length === 1
     && !campaignBrief(brief(PLUMBER), pipe, [{ test: pipe.queue.find((t) => t.channelId === "google_local")!, budget: 540 }]).includes("Opening line"));
   check("a search-only plan doesn't ask for videos", !tiny.notes.some((n) => n.includes("videos")));
+  console.log("\nOther kinds of business");
+  const other = (kind: string, sells: string, whoBuys = "") => buildPlan(brief({ ...PLUMBER, kind, sells, whoBuys }));
+  for (const [kind, sells, field, first] of [
+    ["local_service", "Dog walking", "pet_walking", "regular"], ["local_service", "Wedding photography with free quotes", "events", "date"], ["local_place", "MOT, servicing and car repairs", "car_repair", "regular"],
+    ["local_service", "Lettings and property management", "lettings", "deciding"], ["local_service", "Mobile dog grooming, same-day visits", "pet_grooming", "regular"], ["local_place", "Hair salon", "salon", "regular"],
+    ["local_service", "House removals", "removals", "date"], ["local_service", "Cleaning for letting agents", "cleaning_gardens", "regular"], ["local_service", "Driving lessons", "lessons", "date"], ["local_place", "Self storage units", "storage", "date"],
+    ["local_service", "Mobile notary", undefined, "deciding"], ["local_service", "IT support", undefined, "deciding"],
+  ] as const) {
+    const plan = other(kind, sells), text = plan.queue.filter((t) => t.channelId === "google_search").map((t) => campaignBrief(brief({ ...PLUMBER, kind, sells }), plan, [{ test: t, budget: 540 }])).join("\n");
+    check(`${sells}: starts with "${first}", nothing just broke`, plan.trade?.id === field && plan.queue[0].segment.id === first && !plan.segments.some((s) => s.id === "urgent" || s.id === "planned") && !/emergency/i.test(text),
+      `${plan.trade?.id} ${plan.segments.map((s) => s.id)}`);
+    check("… 3 to 6 groups, and somewhere free to meet people", plan.segments.length >= 3 && plan.segments.length <= 6 && plan.places.length >= 3);
+  }
+  for (const [sells, id] of [["Garage door repair", "urgent"], ["Garage conversions", undefined], ["Drain cleaning", "urgent"], ["Locksmith", "urgent"], ["Roof repairs", "urgent"], ["Furnace repair", "urgent"]] as const)
+    check(`${sells} is still home repair`, other("local_service", sells).trade?.segments === undefined && (!id || other("local_service", sells).queue[0].segment.id === id), other("local_service", sells).queue[0].id);
+  check("an owner's words about a breakdown count, when the work is unnamed", other("local_service", "Handy help at home", "People with a leak").queue[0].segment.id === "urgent");
+  check("how the owner describes the buyer still decides", other("local_service", "Dog walking", "People going on holiday").queue[0].segment.id === "date" && other("local_place", "Hair salon", "Unhappy with their last salon").queue[0].segment.id === "switching");
+  check("every situation that is searched for has the field's own words", TRADES.every((f) => f.places.length >= 3 && (f.segments ?? []).every((id) => id === "repeat" || (f.words[id]?.length ?? 0) >= 2)));
+  const lessons = other("local_service", "Driving lessons"), course = campaignBrief(brief({ ...PLUMBER, sells: "Driving lessons" }), lessons, [{ test: lessons.queue.find((t) => t.channelId === "google_search")!, budget: 540 }]);
+  check("what it sells isn't on its own list of words to leave out", /Leave out searches with: jobs/.test(course) && !/with:[^.]*\bcourse\b/.test(course), course.match(/Leave out[^.]*/)?.[0]);
+  check("an online shop that sells pet or hair things is still a shop", other("online_store", "Dog grooming brushes").trade === null && PLACES.online_store.length === 0 && other("online_store", "Dog grooming brushes").places.length === 0);
+
   const trip = buildPlan(brief({ ...CLOTHES, whoBuys: "Women packing for a summer trip" }));
   check("a shop's description of its buyers decides what it tests first", trip.queue[0].segment.id === "occasion" && shirt.queue[0].segment.id === "replacing", trip.queue[0].id);
   check("search words for a shop always carry the product", campaignBrief(brief(CLOTHES), shirt, [{ test: shirt.queue.find((t) => t.channelId === "google_search")!, budget: 90 }]).includes("“heavyweight cotton t-shirts and hoodies” together with"));
