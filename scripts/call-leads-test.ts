@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { contacts, conversations, db, knowledgeFacts, leads, messages, tenants } from "@/server/db";
-import { offeredService, qualifyFromTranscript } from "@/server/agent/post-turn";
+import { qualifyFromTranscript } from "@/server/agent/post-turn";
+import { offeredService } from "@/server/core/services";
 import { testSlug } from "./test-tenant";
 
 /**

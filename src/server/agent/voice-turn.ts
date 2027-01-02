@@ -457,6 +457,7 @@ export async function* runVoiceTurn(opts: {
 
   const ctx: AgentContext = {
     tenant, contactId: contact.id, conversationId: conversation.id, location,
+    heard: ordered.filter((m) => m.direction === "inbound").map((m) => m.body).join(" "),
   };
 
   const offeredSlot = slotOffered(ordered);
@@ -881,7 +882,7 @@ export async function* runVoiceTurn(opts: {
     const tz = location?.timezone ?? tenant.timezone;
     const day = NAMES_A_DAY.test(latestText.replace(/\d+/g, "")) ? namedDay(latestText, tz)
       : ordered.filter((m) => m.direction === "inbound").slice(-3, -1).reverse().map((m) => namedDay(m.body, tz)).find(Boolean) ?? null;
-    const slots = await openSlotsNote(ctx, day);
+    const slots = await openSlotsNote(ctx, day, latestText);
     if (slots) {
       toolRecords.push(slots.record);
       // The model asked for the same list again, a second generation of silence.

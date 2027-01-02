@@ -171,7 +171,9 @@ export async function runAgentTurn(opts: {
   // gas leak or a refund never touches the calendar; appended, so the
   // form-lead note above survives; nothing when the tenant has no hours.
   {
-    const slots = await openSlotsNote(ctx);
+    const said = ordered.filter((m) => m.direction === "inbound").map((m) => m.body);
+    ctx.heard = said.join(" ");
+    const slots = await openSlotsNote(ctx, null, said.at(-1));
     if (slots) {
       toolRecords.push(slots.record);
       context += `\n\n${slots.note}`;

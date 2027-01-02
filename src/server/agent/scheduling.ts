@@ -97,6 +97,18 @@ export function namedDay(text: string, tz: string, now = new Date()): string | n
   return formatInTimeZone(addDays(new Date(`${formatInTimeZone(now, tz, "yyyy-MM-dd")}T12:00:00Z`), ahead), "UTC", "yyyy-MM-dd");
 }
 
+/** The one part of the day they asked for. Null for none, or for a choice ("morning or afternoon"). */
+export function partOfDay(text: string): "morning" | "afternoon" | "evening" | null {
+  const t = text.toLowerCase().replace(/\bgood (?:morning|afternoon|evening)\b/g, "");
+  if (/\b(?:not|can't|cannot|except|this morning it|since)\b/.test(t)) return null;
+  const said = [
+    /\bmornings?\b/.test(t) && "morning",
+    /\b(?:afternoons?|after (?:lunch|school))\b/.test(t) && "afternoon",
+    /\b(?:evenings?|tonight|after work)\b/.test(t) && "evening",
+  ].filter(Boolean);
+  return said.length === 1 ? said[0] as "morning" : null;
+}
+
 /**
  * Read the calendar for the model. Returns the context note and the tool
  * record (so Gate 2 knows availability was checked), or null when there is
@@ -106,9 +118,11 @@ export async function openSlotsNote(
   ctx: AgentContext,
   /** Start here instead of today, as yyyy-MM-dd. */
   from?: string | null,
+  /** Their latest words, for "in the afternoon" and "after school". */
+  latest = "",
 ): Promise<{ note: string; record: ToolCallRecord } | null> {
   const t0 = Date.now();
-  const input = { service: "service visit", ...(from ? { from_date: from } : {}) };
+  const input = { service: "service visit", ...(from ? { from_date: from } : {}), ...(partOfDay(latest) ? { part_of_day: partOfDay(latest) } : {}) };
   const result = await executeTool(ctx, "check_availability", input)
     .catch((e) => ({ ok: false, error: String(e) }));
   const record: ToolCallRecord = { name: "check_availability", input, output: result, ms: Date.now() - t0 };

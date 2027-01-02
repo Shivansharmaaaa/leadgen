@@ -142,6 +142,7 @@ const VERTICALS: Vertical[] = [
     timezone: "Europe/London",
     vertical: "automotive",
     settings: {
+      bookingsAtOnce: 3, serviceMinutes: { "MOT": 60, "Interim service": 90, "Full service": 180, "Brake pads": 120 },
       businessName: "Kingfisher Garage",
       agentName: "Ellie",
       tone: "warm",
@@ -249,6 +250,7 @@ const VERTICALS: Vertical[] = [
     timezone: "America/New_York",
     vertical: "pet_care",
     settings: {
+      serviceMinutes: { "Small dog": 90, "Medium dog": 120, "Large dog": 180, "Doodle": 180, "Nail trim": 30 },
       businessName: "Muddy Paws Grooming",
       agentName: "Casey",
       tone: "warm",
@@ -303,6 +305,7 @@ const VERTICALS: Vertical[] = [
     timezone: "America/Vancouver",
     vertical: "personal_care",
     settings: {
+      bookingsAtOnce: 3, serviceMinutes: { "Cut and blow-dry": 60, "Men's cut": 30, "Children's cut": 30, "Root colour": 120, "Balayage": 180 },
       businessName: "Willow Street Salon",
       agentName: "Tess",
       tone: "warm",
