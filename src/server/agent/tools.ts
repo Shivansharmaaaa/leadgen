@@ -1,11 +1,13 @@
-import { and, eq, gt, gte, lt, lte, desc, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, lt, desc, inArray, sql } from "drizzle-orm";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { addDays, addMinutes, startOfDay, isBefore, isAfter } from "date-fns";
+import { addMinutes, isBefore, isAfter } from "date-fns";
 import type Anthropic from "@anthropic-ai/sdk";
 import {
-  db, appointments, leads, contacts, conversations, events, locations, agentRuns, messages,
+  db, appointments, leads, contacts, conversations, events, knowledgeFacts, locations, agentRuns, messages,
   type tenants, type BusinessHours, type ToolCallRecord,
 } from "@/server/db";
+import { offeredService, wantedService } from "@/server/core/services";
+import { calledBy, forLine, peopleFor, type Person } from "@/server/core/for-whom";
 import { linkIdentifierToContact } from "@/server/core/identity";
 import { scheduleAppointmentReminders } from "@/server/features/reminders";
 import { alertStaff, type AlertUrgency } from "@/server/features/staff-alerts";
@@ -19,6 +21,8 @@ export type AgentContext = {
   contactId: string;
   conversationId: string;
   location?: typeof locations.$inferSelect;
+  /** What the customer has said, for working out which service they want when the model doesn't name it. */
+  heard?: string;
 };
 
 export type ToolResult = { ok: boolean; [k: string]: unknown };
@@ -181,8 +185,8 @@ export const TOOL_DEFS: Anthropic.Tool[] = [
   {
     name: "escalate_to_human",
     description:
-      "Hand this conversation to a human and stop replying. Use ONLY for: a legal " +
-      "or insurance matter, a medical or safety issue, a refund or billing dispute, " +
+      "Hand this conversation to a human and stop replying. Use ONLY for: someone " +
+      "in danger, a threat or complaint against this business, a refund or billing dispute, " +
       "repeated frustration after you have already tried to help, or an explicit " +
       "request to speak to a named person or 'a real person'. " +
       "Do NOT use it for small talk, greetings, or someone simply asking whether " +
@@ -240,70 +244,108 @@ export async function executeTool(
   }
 }
 
+/**
+ * The business's own length for this service. The model's number is only used
+ * when the business has given none. Matched against everything it sells, so
+ * "boiler repair" isn't given the day that "Boiler installation" takes.
+ */
+async function minutesFor(ctx: AgentContext, input: Record<string, unknown>): Promise<number> {
+  const own = ctx.tenant.settings?.serviceMinutes ?? {}, timed = Object.keys(own);
+  const asked = clampInt(input.duration_minutes, 15, 480, 60);
+  if (!timed.length) return asked;
+  const facts = await db.query.knowledgeFacts.findMany({
+    columns: { key: true, value: true, category: true },
+    where: and(eq(knowledgeFacts.tenantId, ctx.tenant.id), inArray(knowledgeFacts.category, ["services", "pricing"])),
+  });
+  const sold = facts.flatMap((f) => (f.category === "pricing" ? [f.key] : f.key === "Offered" ? f.value.split(/[,;]/) : [])).map((x) => x.trim()).filter(Boolean);
+  // Those without a length first: a tie goes to them, so "my boiler's broken" isn't an installation.
+  const names = [...sold.filter((s) => !timed.some((n) => n.toLowerCase() === s.toLowerCase())), ...timed];
+  const name = offeredService(String(input.service ?? ""), names) ?? wantedService((ctx.heard ?? "").split("\n"), names);
+  return name && own[name] ? clampInt(own[name], 15, 480, 60) : asked;
+}
+
+const atOnce = (ctx: AgentContext) => clampInt(ctx.tenant.settings?.bookingsAtOnce, 1, 200, 1);
+
+type Span = { start: Date; end: Date };
+/** The most bookings running at any one moment between start and end. It can only rise when one begins. */
+export function busiest(booked: Span[], start: Date, end: Date): number {
+  const during = booked.filter((b) => isBefore(b.start, end) && isAfter(b.end, start));
+  return Math.max(0, ...[start, ...during.map((b) => b.start)].map((t) => during.filter((b) => !isAfter(b.start, t) && isAfter(b.end, t)).length));
+}
+
+/** A calendar date some days on. Counted in UTC, so neither the server's clock nor a clock change moves it. */
+const datePlus = (date: string, days: number) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** When the business is open on a date. */
+function openOn(date: string, hours: BusinessHours[], tz: string): { open: Date; close: Date }[] {
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return hours.filter((h) => h.day === weekday).map((h) => ({
+    open: fromZonedTime(`${date}T${h.open}:00`, tz),
+    close: h.close === "24:00" || h.close <= h.open
+      ? fromZonedTime(`${datePlus(date, 1)}T${h.close.replace("24:", "00:")}:00`, tz) : fromZonedTime(`${date}T${h.close}:00`, tz),
+  }));
+}
+
+/** The hours someone means by a part of the day. */
+const PARTS: Record<string, [from: number, to: number]> = { morning: [0, 12], afternoon: [12, 17], evening: [17, 24] };
+
 async function checkAvailability(ctx: AgentContext, input: Record<string, unknown>): Promise<ToolResult> {
   const tz = ctx.location?.timezone ?? ctx.tenant.timezone;
-  const duration = clampInt(input.duration_minutes, 15, 480, 60);
+  const duration = await minutesFor(ctx, input);
   const days = clampInt(input.days, 1, 14, 5);
   const now = new Date();
 
-  const fromDate =
-    typeof input.from_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.from_date)
-      ? fromZonedTime(`${input.from_date}T00:00:00`, tz)
-      : startOfDay(now);
+  // Read back, so a date that doesn't exist ("2027-02-31") starts from today instead of failing.
+  const first = typeof input.from_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.from_date) && !Number.isNaN(Date.parse(input.from_date)) && datePlus(input.from_date, 0) === input.from_date
+    ? input.from_date : formatInTimeZone(now, tz, "yyyy-MM-dd");
 
   const hours: BusinessHours[] = ctx.location?.hours ?? [];
   if (hours.length === 0) {
     return { ok: false, error: "no business hours configured — cannot offer times" };
   }
 
-  const rangeEnd = addDays(fromDate, days);
-  const booked = await db.query.appointments.findMany({
+  // A day either side, for a booking that runs past midnight.
+  const booked = (await db.query.appointments.findMany({
     where: and(
       eq(appointments.tenantId, ctx.tenant.id),
-      gte(appointments.startsAt, fromDate),
-      lte(appointments.startsAt, rangeEnd),
+      inArray(appointments.status, ["confirmed", "pending"]),
+      gt(appointments.endsAt, fromZonedTime(`${first}T00:00:00`, tz)),
+      lt(appointments.startsAt, fromZonedTime(`${datePlus(first, days + 1)}T00:00:00`, tz)),
     ),
-  });
-  const busy = booked
-    .filter((a) => a.status === "confirmed" || a.status === "pending")
-    .map((a) => ({ start: a.startsAt, end: a.endsAt }));
+  })).map((a) => ({ start: a.startsAt, end: a.endsAt }));
 
-  const slots: { starts_at: string; label: string }[] = [];
-
-  for (let d = 0; d < days && slots.length < 8; d++) {
-    const day = addDays(fromDate, d);
-    const weekday = Number(formatInTimeZone(day, tz, "i")) % 7; // ISO 1-7 (Mon-Sun) -> 0-6 (Sun-Sat)
-    const todaysHours = hours.filter((h) => h.day === weekday);
-
-    for (const window of todaysHours) {
-      const dateStr = formatInTimeZone(day, tz, "yyyy-MM-dd");
-      let cursor = fromZonedTime(`${dateStr}T${window.open}:00`, tz);
-      const close = fromZonedTime(`${dateStr}T${window.close}:00`, tz);
-
-      while (isBefore(addMinutes(cursor, duration), addMinutes(close, 1))) {
-        const slotEnd = addMinutes(cursor, duration);
-        const inPast = isBefore(cursor, addMinutes(now, 60)); // need an hour's notice
-        const overlaps = busy.some((b) => isBefore(cursor, b.end) && isAfter(slotEnd, b.start));
-
-        if (!inPast && !overlaps) {
+  const find = (part?: [number, number]) => {
+    const slots: { starts_at: string; label: string }[] = [];
+    for (let d = 0; d < days; d++) {
+      for (const { open, close } of openOn(datePlus(first, d), hours, tz)) {
+        for (let at = open; !isAfter(addMinutes(at, duration), close); at = addMinutes(at, 30)) {
+          const hour = Number(formatInTimeZone(at, tz, "H"));
+          if (part && (hour < part[0] || hour >= part[1])) continue;
+          if (isBefore(at, addMinutes(now, 60))) continue; // need an hour's notice
+          if (busiest(booked, at, addMinutes(at, duration)) >= atOnce(ctx)) continue;
           slots.push({
             // Local time with its offset, not UTC: shown "…T19:00:00.000Z"
             // beside "3:00 PM", a small model wrote "…T15:00:00.000Z".
-            starts_at: formatInTimeZone(cursor, tz, "yyyy-MM-dd'T'HH:mm:ssXXX"),
-            label: formatInTimeZone(cursor, tz, "EEEE d MMM, h:mm a"),
+            starts_at: formatInTimeZone(at, tz, "yyyy-MM-dd'T'HH:mm:ssXXX"),
+            label: formatInTimeZone(at, tz, "EEEE d MMM, h:mm a"),
           });
-          if (slots.length >= 8) break;
+          if (slots.length >= 8) return slots;
         }
-        cursor = addMinutes(cursor, 30);
       }
     }
-  }
+    return slots;
+  };
+  // Eight half-hours from opening never reached "Tuesday after school", so the part of the day they named comes first.
+  const part = PARTS[String(input.part_of_day)];
+  const wanted = part ? find(part) : [];
+  const slots = wanted.length ? wanted : find();
 
   return {
     ok: true,
     timezone: tz,
     slots,
-    note: slots.length === 0 ? "No open slots in this range — offer to have someone call back." : undefined,
+    note: slots.length === 0 ? "No open slots in this range — offer to have someone call back."
+      : part && !wanted.length ? `Nothing is open in the ${input.part_of_day}. Say so before offering these.` : undefined,
   };
 }
 
@@ -336,14 +378,41 @@ async function agentSaid(conversationId: string, at: Date, tz: string): Promise<
 
 /** Is this a start check_availability could have offered: in hours, on the 30-minute grid? */
 function withinHours(startsAt: Date, duration: number, hours: BusinessHours[], tz: string): boolean {
-  const dateStr = formatInTimeZone(startsAt, tz, "yyyy-MM-dd");
-  const weekday = Number(formatInTimeZone(startsAt, tz, "i")) % 7; // ISO 1-7 (Mon-Sun) -> 0-6 (Sun-Sat)
-  return hours.filter((h) => h.day === weekday).some((w) => {
-    const open = fromZonedTime(`${dateStr}T${w.open}:00`, tz);
-    const close = fromZonedTime(`${dateStr}T${w.close}:00`, tz);
+  const date = formatInTimeZone(startsAt, tz, "yyyy-MM-dd");
+  // Yesterday too: 12:30 AM belongs to a place that opened the evening before.
+  return [date, datePlus(date, -1)].flatMap((d) => openOn(d, hours, tz)).some(({ open, close }) => {
     const minutes = (startsAt.getTime() - open.getTime()) / 60_000;
     return minutes >= 0 && minutes % 30 === 0 && !isAfter(addMinutes(startsAt, duration), close);
   });
+}
+
+/**
+ * Who this conversation's bookings are for, and who still has none. Read from
+ * the last day's messages rather than the model's short history, so a name
+ * given at the start of a long call still counts.
+ */
+export async function whoFor(ctx: AgentContext): Promise<{ people: Person[]; next: Person | null }> {
+  const since = new Date(Date.now() - 86_400_000);
+  const said = await db.query.messages.findMany({
+    columns: { direction: true, body: true },
+    where: and(eq(messages.conversationId, ctx.conversationId), gt(messages.createdAt, since)),
+    orderBy: asc(messages.createdAt),
+  });
+  if (!peopleFor(said).length) return { people: [], next: null };
+  const facts = await db.query.knowledgeFacts.findMany({
+    columns: { key: true, value: true, category: true },
+    where: and(eq(knowledgeFacts.tenantId, ctx.tenant.id), inArray(knowledgeFacts.category, ["services", "pricing", "products"])),
+  });
+  const people = peopleFor(said, [
+    ...facts.map((f) => (f.category === "pricing" ? f.key : f.value)), ...Object.keys(ctx.tenant.settings?.serviceMinutes ?? {}), ...(ctx.tenant.settings?.domainTerms ?? []),
+  ]);
+  if (!people.length) return { people, next: null };
+  const made = await db.query.events.findMany({
+    columns: { payload: true },
+    where: and(eq(events.conversationId, ctx.conversationId), eq(events.type, "appointment_booked"), gt(events.createdAt, since)),
+  });
+  const booked = new Set(made.map((e) => (e.payload as { for?: string } | null)?.for ?? ""));
+  return { people, next: people.find((p) => !booked.has(p.name) && !(p.was && booked.has(p.was))) ?? null };
 }
 
 async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>): Promise<ToolResult> {
@@ -358,7 +427,7 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   let startsAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(raw) ? fromZonedTime(raw, tz) : new Date(raw);
   if (Number.isNaN(startsAt.getTime())) return { ok: false, error: "starts_at is not a valid ISO datetime" };
 
-  const duration = clampInt(input.duration_minutes, 15, 480, 60);
+  const duration = await minutesFor(ctx, input);
 
   // Only a time check_availability would offer can be booked: inside business
   // hours, on its 30-minute grid, with an hour's notice. On a test call the
@@ -377,7 +446,7 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   }
   if (!offerable(startsAt)) {
     const day = formatInTimeZone(startsAt, tz, "yyyy-MM-dd");
-    const open = await checkAvailability(ctx, { from_date: day, days: 1, duration_minutes: duration });
+    const open = await checkAvailability(ctx, { service: input.service, from_date: day, days: 1, duration_minutes: duration });
     const offer = ((open as { slots?: { starts_at: string; label: string }[] }).slots ?? [])
       .slice(0, 4).map((s) => `${s.label} (${s.starts_at})`).join("; ");
     return {
@@ -391,43 +460,61 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   // Re-check the slot at write time: availability may have changed mid-conversation.
   // Only live bookings block it (filtering after findFirst let a cancelled one
   // hide a confirmed one in the same slot), and back-to-back slots don't overlap.
-  const clash = await db.query.appointments.findFirst({
-    where: and(
-      eq(appointments.tenantId, ctx.tenant.id),
-      inArray(appointments.status, ["confirmed", "pending"]),
-      lt(appointments.startsAt, endsAt),
-      gt(appointments.endsAt, startsAt),
-    ),
-  });
-  if (clash) {
-    // Already theirs: the same person at the same start. Refusing told a
-    // caller "Saturday at 9 is taken" when the agent had just booked it for
-    // them a turn earlier.
-    if (clash.contactId === ctx.contactId && clash.startsAt.getTime() === startsAt.getTime()) {
-      return {
-        ok: true, appointment_id: clash.id, already_booked: true,
-        confirmed_for: formatInTimeZone(startsAt, tz, "EEEE d MMMM 'at' h:mm a"),
-      };
-    }
-    return { ok: false, error: "that slot was just taken — call check_availability again" };
-  }
-
+  const { people, next } = await whoFor(ctx);
+  // With everyone booked, another booking is for whoever was spoken of last.
+  const person = next ?? people.at(-1), somebody = person?.name ? person : null;
   const lead = await db.query.leads.findFirst({
     where: and(eq(leads.tenantId, ctx.tenant.id), eq(leads.contactId, ctx.contactId)),
     orderBy: desc(leads.createdAt),
   });
 
-  const [appt] = await db.insert(appointments).values({
-    tenantId: ctx.tenant.id,
-    contactId: ctx.contactId,
-    leadId: lead?.id,
-    locationId: ctx.location?.id,
-    service: String(input.service),
-    startsAt,
-    endsAt,
-    notes: input.notes ? String(input.notes) : null,
-    status: "confirmed",
-  }).returning();
+  // One booking at a time for this business: two callers after the last place would both have passed the check.
+  const made = await db.transaction(async (tx): Promise<ToolResult | typeof appointments.$inferSelect> => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`book:${ctx.tenant.id}`}))`);
+    const clashes = await tx.query.appointments.findMany({
+      where: and(
+        eq(appointments.tenantId, ctx.tenant.id),
+        inArray(appointments.status, ["confirmed", "pending"]),
+        lt(appointments.startsAt, endsAt),
+        gt(appointments.endsAt, startsAt),
+      ),
+    });
+    // Already theirs: the same person at the same start. Refusing told a
+    // caller "Saturday at 9 is taken" when the agent had just booked it for
+    // them a turn earlier.
+    // Unless they are booking for more than one: then the same start is Leo's, not Mia's.
+    const theirs = clashes.find((c) => c.contactId === ctx.contactId && c.startsAt.getTime() === startsAt.getTime());
+    if (theirs && !next) {
+      return {
+        ok: true, appointment_id: theirs.id, already_booked: true,
+        confirmed_for: formatInTimeZone(startsAt, tz, "EEEE d MMMM 'at' h:mm a"),
+      };
+    }
+    if (busiest(clashes.map((c) => ({ start: c.startsAt, end: c.endsAt })), startsAt, endsAt) >= atOnce(ctx)) {
+      const open = theirs && next && await checkAvailability(ctx, { service: input.service, from_date: formatInTimeZone(startsAt, tz, "yyyy-MM-dd"), duration_minutes: duration });
+      if (open) {
+        const offer = ((open as { slots?: { label: string }[] }).slots ?? []).slice(0, 2).map((s) => s.label).join(" or ");
+        return { ok: false, error: `That time is already booked for them, and only ${atOnce(ctx)} can be seen at once. ${calledBy(next)} still has no booking. ` +
+          (offer ? `Say so, and offer ${offer}.` : "Nothing else is open soon, so offer a callback.") };
+      }
+      return { ok: false, error: "that slot was just taken — call check_availability again" };
+    }
+    const [made] = await tx.insert(appointments).values({
+      tenantId: ctx.tenant.id,
+      contactId: ctx.contactId,
+      leadId: lead?.id,
+      locationId: ctx.location?.id,
+      service: String(input.service),
+      startsAt,
+      endsAt,
+      // In the notes because the calendar and the webhook already show them, and no column has to be added.
+      notes: [somebody && forLine(somebody), input.notes && String(input.notes)].filter(Boolean).join(" ") || null,
+      status: "confirmed",
+    }).returning();
+    return made;
+  });
+  if ("ok" in made) return made;
+  const appt = made;
 
   if (lead) {
     await db.update(leads).set({ status: "booked", updatedAt: new Date() }).where(eq(leads.id, lead.id));
@@ -437,7 +524,7 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   await scheduleAppointmentReminders(appt.id, { bookedOnCall: convo?.channel === "voice" });
   await publish(ctx.tenant.id, "appointment.booked", {
     appointment_id: appt.id, service: appt.service, starts_at: appt.startsAt.toISOString(),
-    ends_at: appt.endsAt.toISOString(), notes: appt.notes, lead_id: lead?.id ?? null,
+    ends_at: appt.endsAt.toISOString(), notes: appt.notes, booked_for: somebody?.name ?? null, lead_id: lead?.id ?? null,
     conversation_id: ctx.conversationId, contact: await contactData(ctx.contactId),
   });
 
@@ -446,12 +533,13 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
     type: "appointment_booked",
     conversationId: ctx.conversationId,
     contactId: ctx.contactId,
-    payload: { appointmentId: appt.id, service: appt.service, startsAt: startsAt.toISOString() },
+    payload: { appointmentId: appt.id, service: appt.service, startsAt: startsAt.toISOString(), for: person?.name ?? "" },
   });
 
   return {
     ok: true,
     appointment_id: appt.id,
+    ...(somebody ? { booked_for: calledBy(somebody) } : {}),
     confirmed_for: formatInTimeZone(startsAt, tz, "EEEE d MMMM 'at' h:mm a"),
   };
 }

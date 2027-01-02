@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { eq, and } from "drizzle-orm";
+import { desc, eq, and } from "drizzle-orm";
 import { db, conversations, messages, contacts, staff, events } from "@/server/db";
+import { getAdapter } from "@/server/channels/registry";
 import { deliver } from "@/server/core/ingest";
+import type { Channel } from "@/server/core/types";
 import { screenOutbound } from "@/server/core/guardrails";
 import { recordOutreachOutcome } from "@/server/learning/incrementality";
 import { requireOwner } from "@/server/auth/owner";
@@ -97,6 +99,9 @@ async function sendReply(conversationId: string, body: string) {
   });
   const member = await db.query.staff.findFirst({ where: eq(staff.tenantId, convo.tenantId) });
 
+  const stop = contact ? await optedOut(contact, conversationId) : null;
+  if (stop) return NextResponse.json({ error: stop }, { status: 409 });
+
   // Taking over implicitly pauses the AI — two voices in one thread is worse
   // than either alone.
   if (!convo.aiPaused) {
@@ -115,6 +120,7 @@ async function sendReply(conversationId: string, body: string) {
     authorType: "human",
     authorStaffId: member?.id,
   });
+  if (!sent) return NextResponse.json({ error: "It couldn't be sent. The conversation shows why." }, { status: 502 });
 
   return NextResponse.json({ ok: true, sent, aiPaused: true });
 }
@@ -146,6 +152,19 @@ async function approveDraft(messageId: string, editedBody?: string) {
   const to = resolveAddress(convo.channel, contact);
   if (!to) return NextResponse.json({ error: "no address for this contact" }, { status: 400 });
 
+  // It may have waited here for days. Approving is sending, so a STOP since
+  // then wins, and one held for want of consent still needs that consent.
+  const held = String(draft.meta?.holdReason ?? "");
+  const initiated = /\bconsent\b|do-not-contact/i.test(held);
+  const stop = await optedOut(contact, convo.id, draft.createdAt) ??
+    (initiated ? await refusedByChannel(convo.tenantId, convo.id, convo.channel, to, body) : null);
+  if (stop) return NextResponse.json({ error: stop }, { status: 409 });
+
+  // Claimed first, so a double click sends one.
+  const claimed = await db.update(messages).set({ status: "queued" })
+    .where(and(eq(messages.id, messageId), eq(messages.status, "held_for_review"))).returning({ id: messages.id });
+  if (!claimed.length) return NextResponse.json({ error: "message was already sent" }, { status: 409 });
+
   const sent = await deliver({
     tenantId: convo.tenantId,
     conversationId: convo.id,
@@ -153,7 +172,12 @@ async function approveDraft(messageId: string, editedBody?: string) {
     to: { channel: convo.channel, externalId: to },
     body,
     authorType: "human",
+    initiated,
   });
+  if (!sent) {
+    await db.update(messages).set({ status: "held_for_review" }).where(eq(messages.id, messageId));
+    return NextResponse.json({ error: "It couldn't be sent, so the draft is still here." }, { status: 502 });
+  }
 
   await db.update(messages)
     .set({ status: "sent", meta: { ...draft.meta, approvedByHuman: true, edited: Boolean(editedBody) } })
@@ -186,6 +210,38 @@ async function discardDraft(messageId: string) {
   });
 
   return NextResponse.json({ ok: true });
+}
+
+/**
+ * Why a person may not write to this customer: they said STOP. Answering
+ * something they wrote after that is fine; a draft from before it never is.
+ */
+async function optedOut(contact: typeof contacts.$inferSelect, conversationId: string, draftedAt?: Date): Promise<string | null> {
+  if (!contact.doNotContact) return null;
+  const why = "They asked not to be contacted, so nothing was sent.";
+  const stopped = await db.query.events.findFirst({
+    where: and(eq(events.contactId, contact.id), eq(events.type, "opt_out")), orderBy: desc(events.createdAt),
+  });
+  const last = await db.query.messages.findFirst({
+    where: and(eq(messages.conversationId, conversationId), eq(messages.direction, "inbound")), orderBy: desc(messages.createdAt),
+  });
+  if (!stopped || !last) return why;
+  // Timed by the STOP message, not its event: messages use this server's clock and events the
+  // database's, and a few milliseconds between them made a later message look older.
+  const id = stopped.payload.messageId;
+  const said = typeof id === "string" ? await db.query.messages.findFirst({ where: and(eq(messages.id, id), eq(messages.tenantId, contact.tenantId)) }) : undefined;
+  const at = said?.createdAt ?? stopped.createdAt;
+  if (draftedAt && draftedAt <= at) return why;
+  // The STOP is itself a message from them.
+  return last.id !== id && last.createdAt > at ? null : why;
+}
+
+/** The channel's own consent rule, asked before sending so a refusal doesn't add a second held draft. */
+async function refusedByChannel(tenantId: string, conversationId: string, channel: Channel, to: string, body: string): Promise<string | null> {
+  const gate = await getAdapter(channel)?.canSend?.({
+    tenantId, conversationId, channel, to: { channel, externalId: to }, body, meta: { initiated: true },
+  });
+  return gate && !gate.ok ? `Not sent: ${gate.reason}.` : null;
 }
 
 function resolveAddress(

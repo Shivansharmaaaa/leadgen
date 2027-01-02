@@ -8,8 +8,8 @@ import { spawnSync } from "node:child_process";
  *   npm test
  */
 const SUITES = [
-  "intake", "reminders", "alerts", "scoring", "webchat", "webhooks", "auth", "settings",
-  "email", "erasure", "campaigns", "outcomes", "digest", "calendar", "imports", "extract", "routing", "delivery", "site", "onboarding", "results", "turn-taking", "discard", "phone", "call-leads", "audience", "ready", "plays", "prospects", "research", "browser", "demo-kit",
+  "intake", "reminders", "alerts", "scoring", "webchat", "webhooks", "auth", "settings", "inbox",
+  "email", "erasure", "campaigns", "outcomes", "digest", "calendar", "imports", "extract", "routing", "delivery", "site", "onboarding", "results", "turn-taking", "discard", "phone", "call-leads", "audience", "ready", "plays", "prospects", "research", "browser", "demo-kit", "booking",
 ];
 
 type Row = { name: string; ok: boolean; passed: number; seconds: number; tail: string };

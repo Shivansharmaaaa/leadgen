@@ -4,11 +4,12 @@ import { buildPlan, campaignBrief, money, STOP_MULTIPLE, testName, testTitle, ty
 import { KINDS } from "@/server/audience/playbook";
 import { FORMATS, recommendedAdConsent, SEEDS } from "@/server/audience/seeds";
 import { getOwnJobs, MIN_GROUP, SITUATIONS, type OwnJobs } from "@/server/audience/own";
+import { MAX_BYTES, ORDERS_HEADER } from "@/server/audience/orders";
 import { readyToBuy, SIGNS, type Ready } from "@/server/audience/ready";
 import { CSV_HEADER, getAdvice, getBrief, loadResults } from "@/server/audience/store";
 import { canSuggest } from "@/server/audience/suggest";
 import { getTenant } from "@/server/settings";
-import { BriefForm, CopyBrief, ListForms, ResultForms, Suggestions } from "./forms";
+import { BriefForm, CopyBrief, ListForms, OrdersForm, ResultForms, Suggestions } from "./forms";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,13 @@ export default async function AudiencePage() {
       </p>
 
       <ReadyNow people={ready.people} total={ready.total} timeZone={tenant.timezone} />
+      {brief?.kind !== "local_service" && (
+        <details style={{ ...card, marginTop: -18, marginBottom: 28 }}>
+          <summary style={{ cursor: "pointer" }}>Sell online? Add your shop's orders</summary>
+          <p style={small}>They show who is due to order again, who bought once and who has gone quiet. Adding the same file twice changes nothing. A marketing tick in the file isn't recorded as agreement to messages.</p>
+          <OrdersForm header={ORDERS_HEADER} maxBytes={MAX_BYTES} />
+        </details>
+      )}
 
       {brief && plan && advice
         ? <Planned brief={brief} plan={plan} advice={advice} currency={currency} own={own} stale={stale} older={other + current.length - results.length} />
@@ -114,7 +122,7 @@ function Planned({ brief, plan, advice, currency, own, stale, older }: { brief: 
     : advice.rows.filter((r) => r.budget > 0).map((r) => ({ test: find(r.arm), budget: r.budget }));
   const channels = [...new Set(running.map((r) => r.test.channelId))];
   const tested = advice.rows.filter((r) => r.spend > 0);
-  const sales = brief.kind === "local_service" ? "Jobs won" : "Sales";
+  const sales = brief.kind === "local_service" ? "Bookings won" : "Sales";
   const listed = [...running.map((r) => r.test), ...plan.queue.filter((t) => !running.some((r) => r.test.id === t.id))];
   const today = new Date().toISOString().slice(0, 10);
 
@@ -202,6 +210,13 @@ function Planned({ brief, plan, advice, currency, own, stale, older }: { brief: 
             </details>
           ))}
         </div>
+        {plan.places.length > 0 && (
+          <Card>
+            <strong>Where to meet them, for free</strong>
+            <ul style={{ margin: "8px 0 0", paddingLeft: 20, fontSize: 14, display: "grid", gap: 6 }}>{plan.places.map((p) => <li key={p}>{p}</li>)}</ul>
+            <p style={small}>Our suggestions, not research. If anyone is paid for an introduction, put it in writing and have them tell the customer.</p>
+          </Card>
+        )}
         {canSuggest() && <Suggestions names={Object.fromEntries(plan.segments.map((s) => [s.id, s.name]))} />}
       </Section>
 
@@ -220,7 +235,7 @@ function ReadyNow({ people, total, timeZone }: { people: Ready[]; total: number;
   const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone });
   return (
     <Section title="Ready to buy now" hint={`People who already came to you, strongest sign first. ${total > people.length ? `The top ${people.length} of ${total}. ` : ""}Nobody is contacted from this page.`}>
-      {people.length === 0 && <Card>Nobody stands out right now. This fills up as enquiries, visits and finished jobs are recorded in Leadgen.</Card>}
+      {people.length === 0 && <Card>Nobody stands out right now. This fills up as enquiries, visits, finished bookings and shop orders are recorded in Leadgen.</Card>}
       <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
         {people.map((p) => (
           <li key={p.contactId}>
@@ -243,34 +258,34 @@ function ReadyNow({ people, total, timeZone }: { people: Ready[]; total: number;
   );
 }
 
-/** What the business's own jobs say, or how close it is to having enough to say. */
+/** What the business's own bookings say, or how close it is to having enough to say. */
 function Own({ own, brief, currency }: { own: OwnJobs | null; brief: Brief; currency: string }) {
   if (!own) {
     return (
-      <Section title="Your own jobs">
-        <p style={{ ...small, margin: 0 }}>Once {MIN_GROUP} customers have a completed job in Leadgen, this shows who really buys and the plan starts from that. Mark finished jobs as done on the dashboard.</p>
+      <Section title="Your own bookings">
+        <p style={{ ...small, margin: 0 }}>Once {MIN_GROUP} customers have a completed booking in Leadgen, this shows who really buys and the plan starts from that. Mark finished bookings as done on the dashboard.</p>
       </Section>
     );
   }
   const pct = (n: number) => `${Math.round(n * 100)}%`;
-  const jobs = (n: number) => `${n} job${n === 1 ? "" : "s"}`;
+  const jobs = (n: number) => `${n} booking${n === 1 ? "" : "s"}`;
   const usually = (v: number | null) => (v ? `, usually about ${money(v, currency)}` : "");
   const far = own.typicalValue && Math.abs(Math.log(own.typicalValue / brief.price)) > Math.log(1.25);
   return (
-    <Section title="Your own jobs" hint={`From ${own.enquiries} enquir${own.enquiries === 1 ? "y" : "ies"} and ${own.completed} completed jobs in the past year. Groups of fewer than ${MIN_GROUP} customers are left out. Values are Leadgen's estimates, not invoices.`}>
+    <Section title="Your own bookings" hint={`From ${own.enquiries} enquir${own.enquiries === 1 ? "y" : "ies"} and ${own.completed} completed bookings in the past year. Groups of fewer than ${MIN_GROUP} customers are left out. Values are Leadgen's estimates, not invoices.`}>
       <Card>
         <dl style={{ fontSize: 14, margin: 0, display: "grid", gap: 12 }}>
           {own.situations.length > 0 && <Fact name="Why they bought">{own.situations.map((s) => <Line key={s.id}>{SITUATIONS[s.id]}: {jobs(s.jobs)}{usually(s.value)}</Line>)}</Fact>}
           {own.services.length > 0 && <Fact name="What they bought">{own.services.map((s) => <Line key={s.name}>{s.name}: {jobs(s.jobs)}{usually(s.value)}</Line>)}</Fact>}
           {own.servicesHidden && <Fact name="What they bought">Not shown, because it could reveal something private about your customers.</Fact>}
           {own.sources.length > 0 && <Fact name="Where they came from">{own.sources.map((s) => (
-            <Line key={s.id}>{s.name}: {jobs(s.jobs)} from {s.enquiries} enquiries{s.costPerJob ? `, about ${money(s.costPerJob, currency)} a job at your current monthly spend` : ""}</Line>))}</Fact>}
-          {own.outsideHours !== null && <Fact name="When they got in touch">{pct(own.outsideHours)} of the jobs began with an enquiry outside your opening hours.{own.outsideHours >= 0.25 ? " Run adverts then too, if you can take the work." : ""}</Fact>}
-          {own.repeat !== null && <Fact name="Who came back">{own.repeat} customers had more than one job. Asking past customers who agreed to hear from you costs nothing.</Fact>}
-          {own.closeRate !== null && own.enquiryWorth !== null && <Fact name="What an enquiry is worth">About {pct(own.closeRate)} become completed jobs, so paying more than {money(own.enquiryWorth, currency)} for one loses money.</Fact>}
+            <Line key={s.id}>{s.name}: {jobs(s.jobs)} from {s.enquiries} enquiries{s.costPerJob ? `, about ${money(s.costPerJob, currency)} a booking at your current monthly spend` : ""}</Line>))}</Fact>}
+          {own.outsideHours !== null && <Fact name="When they got in touch">{pct(own.outsideHours)} of the bookings began with an enquiry outside your opening hours.{own.outsideHours >= 0.25 ? " Run adverts then too, if you can take the work." : ""}</Fact>}
+          {own.repeat !== null && <Fact name="Who came back">{own.repeat} customers booked more than once. Asking past customers who agreed to hear from you costs nothing.</Fact>}
+          {own.closeRate !== null && own.enquiryWorth !== null && <Fact name="What an enquiry is worth">About {pct(own.closeRate)} become completed bookings, so paying more than {money(own.enquiryWorth, currency)} for one loses money.</Fact>}
         </dl>
       </Card>
-      {far && <p style={{ ...small, color: "var(--warn)" }}>Your completed jobs are usually about {money(own.typicalValue!, currency)}, but the brief says {money(brief.price, currency)}. Every budget below depends on this, so check it. If the plan is for one kind of job, name that job under What you sell.</p>}
+      {far && <p style={{ ...small, color: "var(--warn)" }}>Your completed bookings are usually about {money(own.typicalValue!, currency)}, but the brief says {money(brief.price, currency)}. Every budget below depends on this, so check it. If the plan is for one kind of work, name it under What you sell.</p>}
     </Section>
   );
 }

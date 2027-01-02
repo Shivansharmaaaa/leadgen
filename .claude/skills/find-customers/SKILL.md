@@ -1,25 +1,26 @@
 ---
 name: find-customers
-description: Find and research local service businesses that could become Leadgen customers, score them, and draft personal outreach for approval. Use when asked to find businesses, prospects, leads or potential customers for Leadgen, or to draft sales outreach to them. Not for a tenant's own leads, and not for job hunting.
+description: Find and research local businesses of any kind that could become Leadgen customers, score them, and draft personal outreach for approval. Use when asked to find businesses, prospects, leads or potential customers for Leadgen, or to draft sales outreach to them. Not for a tenant's own leads, and not for job hunting.
 ---
 
 # Find customers for Leadgen
 
 Leadgen is an AI front desk: it answers calls, texts, email and web chat, qualifies the lead,
-books the job and hands off to a human. Find businesses that lose jobs because nobody answers.
+books them in and hands off to a human. Find businesses that lose customers because nobody answers.
+Which fields to start with, and what to avoid: `docs/FIELDS.md`.
 Background: Part 11 and Part 12A of `docs/MASTER_PROMPT.md`. Its section 12.0 is the outreach law.
 
 ## Input
 
-Trade, city and how many. Defaults: HVAC, one US city, 10 businesses. If no city is given,
+Kind of business, city and how many. Defaults: car repair garages, one US city, 10 businesses. If no city is given,
 pick one US city and say which.
 
 ## 1. Find
 
-Fit: HVAC, plumbing, electrical, roofing or garage doors; about 2-30 technicians; US, Canada or
-UK; has a website. Skip national chains, franchises' head offices and lead-resale directories.
+Fit: the kind of business asked for, if it takes bookings or enquiries by phone; about 2-30 staff;
+US, Canada or UK; has a website. Skip the fields `docs/FIELDS.md` says to avoid, national chains, franchises' head offices and lead-resale directories.
 
-Use web search, the business's own public website, and public licence registries. Use the Google
+Use web search, the business's own public website, and public registries for that field (licences, trade bodies, Companies House). Use the Google
 Places API or Meta Ad Library only if access is set up. Don't scrape LinkedIn, Instagram or
 Facebook, respect `robots.txt`, and don't work around a captcha or a block.
 
@@ -29,18 +30,22 @@ Before adding a business, check the tracker for its domain. Never re-add or cont
 ## 2. Research and score
 
 Open each business's own site. Check the page source for scheduler and chat scripts (for example
-ServiceTitan, Schedule Engine, Housecall Pro, Podium, Chiirp): the visible text often hides them.
+ServiceTitan, Housecall Pro, Podium or Chiirp for home trades, and the booking tools of the field for
+others): the visible text often hides them.
 Check whether it belongs to a larger group. General web searches favour bigger firms that already
-have these tools, so search by suburb and by trade too. Record only what a page shows, with its URL. Write `unknown`
+have these tools, so search by suburb and by speciality too. Record only what a page shows, with its URL. Write `unknown`
 when a page doesn't say; never infer that something is missing from a search snippet.
 
 | Score | Points |
 |---|---|
-| Fit (0-5) | target trade 2, independent 1, size looks right 1, serves homeowners 1 |
+| Fit (0-5) | the kind of business asked for 2, independent 1, size looks right 1, serves the public rather than only businesses 1 |
 | Pain (0-5) | public reviews mention unanswered calls or no callback 2, no after-hours answering 1, no online booking 1, no live chat 1 |
 
 `unknown` scores 0. Rank by fit + pain. A business that already has an AI receptionist stays on
 the list with that noted, but ranks last.
+
+Write the kind of business in the `trade` column in plain words ("Dog grooming", "Car repair").
+An unfamiliar field scores the same as a familiar one.
 
 ## 3. Record
 

@@ -1,6 +1,6 @@
 # How businesses find their buyers now
 
-Checked 2027-01-01. Playbook version 2027-01b in `src/server/audience/playbook.ts` cites the R and S numbers below.
+Checked 2027-01-01. Playbook version 2027-01c in `src/server/audience/playbook.ts` cites the R and S numbers below.
 
 How to read the marks:
 
@@ -49,6 +49,9 @@ The ranking is our judgement from the sources, not a measured result.
   ("negative keywords") stop an advert showing on those searches
   ([Google Ads Help, undated](https://support.google.com/google-ads/answer/105671?hl=en)) [extract]. Our lists of words for each
   trade, to use and to leave out, are our own starting points, not research.
+- Plans for other fields (garages, lettings, grooming, salons, removals, lessons and so on) use the situations people buy
+  those in, such as a due date, a first time or a wedding. "It just broke" is kept for work that mends things. The
+  situations, search words and places to meet customers are our own judgement, for the owner to test.
 
 ### R3 Creator posts first, then pay to boost the ones that sell
 

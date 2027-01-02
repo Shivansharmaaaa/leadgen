@@ -1,0 +1,117 @@
+import { and, eq } from "drizzle-orm";
+import { POST } from "@/app/api/inbox/route";
+import { emailAdapter } from "@/server/channels/email";
+import { registerAdapter } from "@/server/channels/registry";
+import { smsAdapter } from "@/server/channels/twilio";
+import { handleInbound } from "@/server/core/ingest";
+import type { OutboundMessage } from "@/server/core/types";
+import { contacts, conversations, db, messages, tenants } from "@/server/db";
+import { testSlug } from "./test-tenant";
+
+/**
+ * What a person sends from the inbox: it never overrides a STOP or missing
+ * consent, goes once, and a failure is said rather than shown as sent. The
+ * real consent checks run; only the provider is a stand-in.
+ *
+ *   npm run inbox:test
+ */
+process.env.LLM_PROVIDER = "scripted";
+for (const k of Object.keys(process.env)) if (/^(TWILIO_|SMTP_|ADMIN_PASSWORD)/.test(k)) delete process.env[k];
+
+let failures = 0;
+function check(label: string, ok: boolean, detail = "") {
+  console.log(`  ${ok ? "✓" : "✗"} ${label}${detail && !ok ? `  — ${detail}` : ""}`);
+  if (!ok) failures++;
+}
+
+const sent: OutboundMessage[] = [];
+let down = false;
+for (const adapter of [smsAdapter, emailAdapter]) {
+  registerAdapter({ ...adapter, async send(m) {
+    if (down) return { status: "failed", error: "provider down" };
+    sent.push(m);
+    return { status: "sent", externalId: null };
+  } });
+}
+const act = async (body: Record<string, unknown>) => {
+  const r = await POST(new Request("http://localhost/api/inbox", { method: "POST", body: JSON.stringify(body) }));
+  return { status: r.status, error: ((await r.json()) as { error?: string }).error ?? "" };
+};
+
+async function main() {
+  const slug = await testSlug("inbox-test");
+  const [tenant] = await db.insert(tenants).values({ name: "Inbox Test", slug, country: "US" }).returning();
+  let n = 0;
+  const thread = async (o: Partial<typeof contacts.$inferInsert> = {}, channel: "sms" | "email" = "sms") => {
+    const phone = `+1617555${3000 + ++n}`, email = `p${n}@example.com`;
+    const [contact] = await db.insert(contacts).values({ tenantId: tenant.id, displayName: "Pat", primaryPhone: phone, primaryEmail: email, ...o }).returning();
+    const [convo] = await db.insert(conversations).values({ tenantId: tenant.id, contactId: contact.id, channel, aiPaused: true }).returning();
+    return { contact, convo, phone, channel };
+  };
+  type Thread = Awaited<ReturnType<typeof thread>>;
+  const draft = async (t: Thread, holdReason = "price not in the facts", createdAt = new Date()) =>
+    (await db.insert(messages).values({ tenantId: tenant.id, conversationId: t.convo.id, direction: "outbound", channel: t.channel, authorType: "ai", body: "Hello", status: "held_for_review", meta: { holdReason }, createdAt }).returning())[0];
+  const status = async (id: string) => (await db.query.messages.findFirst({ where: eq(messages.id, id) }))?.status;
+  const says = async (t: Thread, body: string) => {
+    await handleInbound({ tenantId: tenant.id, channel: "sms", externalId: `m${++n}-${slug}`, externalThreadId: t.phone, from: { channel: "sms", externalId: t.phone }, body, receivedAt: new Date() });
+    // A new text may open its own thread for the number; replies go there.
+    const c = await db.query.contacts.findFirst({ where: and(eq(contacts.tenantId, tenant.id), eq(contacts.primaryPhone, t.phone)) });
+    const convo = (await db.query.conversations.findMany({ where: eq(conversations.contactId, c!.id) })).sort((a, b) => b.lastMessageAt.getTime() - a.lastMessageAt.getTime())[0];
+    sent.length = 0;
+    return { ...t, contact: c!, convo };
+  };
+
+  try {
+    console.log("\nOrdinary use");
+    const a = await thread(), one = await draft(a);
+    check("an approved draft is sent", (await act({ action: "approve_draft", messageId: one.id })).status === 200 && sent.length === 1 && await status(one.id) === "sent");
+    sent.length = 0;
+    check("a person's reply is sent", (await act({ action: "reply", conversationId: a.convo.id, body: "On our way" })).status === 200 && sent.length === 1);
+    const twice = await draft(a); sent.length = 0;
+    const both = await Promise.all([act({ action: "approve_draft", messageId: twice.id }), act({ action: "approve_draft", messageId: twice.id })]);
+    check("a double click sends one", sent.length === 1 && both.filter((r) => r.status === 200).length === 1, `${sent.length} sent`);
+
+    console.log("\nAfter a STOP");
+    let b = await thread();
+    b = await says(b, "Hi, do you fix taps?");
+    const old = await draft(b);
+    b = await says(b, "STOP");
+    const no = await act({ action: "approve_draft", messageId: old.id });
+    check("a draft from before it is not sent, and the reason is given", no.status === 409 && sent.length === 0 && /asked not to be contacted/.test(no.error) && await status(old.id) === "held_for_review", JSON.stringify(no));
+    check("nor is a new reply", (await act({ action: "reply", conversationId: b.convo.id, body: "Just checking in" })).status === 409 && sent.length === 0);
+    b = await says(b, "Is my booking still on Friday?");
+    check("if they write again, a person can answer", (await act({ action: "reply", conversationId: b.convo.id, body: "Yes, 9am" })).status === 200 && sent.length === 1);
+    sent.length = 0;
+    check("… but the old draft still can't go", (await act({ action: "approve_draft", messageId: old.id })).status === 409 && sent.length === 0);
+    await says(b, "START");
+    check("after START it can", (await act({ action: "approve_draft", messageId: old.id })).status === 200 && sent.length === 1);
+    sent.length = 0;
+    const listed = await thread({ doNotContact: true });
+    check("someone on the do-not-contact list with no STOP on record is left alone", (await act({ action: "reply", conversationId: listed.convo.id, body: "Hi" })).status === 409 && sent.length === 0);
+
+    console.log("\nHeld for want of consent");
+    for (const [channel, reason, grant] of [
+      ["sms", "no written SMS consent on file (TCPA/CASL)", { smsConsent: true }], ["email", "no email consent on file (CASL/PECR)", { emailConsent: true }],
+    ] as const) {
+      const c = await thread({}, channel), m = await draft(c, reason); sent.length = 0;
+      const refused = await act({ action: "approve_draft", messageId: m.id });
+      const rows = await db.query.messages.findMany({ where: eq(messages.conversationId, c.convo.id) });
+      check(`${channel}: approving doesn't stand in for consent`, refused.status === 409 && sent.length === 0 && /consent/.test(refused.error) && rows.length === 1, JSON.stringify(refused));
+      await db.update(contacts).set(grant).where(eq(contacts.id, c.contact.id));
+      check(`${channel}: once they agree, it can go`, (await act({ action: "approve_draft", messageId: m.id })).status === 200 && sent.length === 1);
+    }
+
+    console.log("\nWhen it fails");
+    down = true;
+    const d = await thread(), lost = await draft(d);
+    check("a failed send isn't shown as sent, and the draft stays", (await act({ action: "approve_draft", messageId: lost.id })).status === 502 && await status(lost.id) === "held_for_review");
+    check("a failed reply says so", (await act({ action: "reply", conversationId: d.convo.id, body: "Hi" })).status === 502);
+    down = false; sent.length = 0;
+    check("and it can be tried again", (await act({ action: "approve_draft", messageId: lost.id })).status === 200 && sent.length === 1);
+  } finally {
+    await db.delete(tenants).where(eq(tenants.id, tenant.id));
+  }
+  console.log(failures ? `\n✗ ${failures} check(s) failed` : "\n✓ all checks passed");
+  process.exit(failures ? 1 : 0);
+}
+main().catch((e) => { console.error(e); process.exit(1); });

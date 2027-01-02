@@ -68,7 +68,8 @@ export async function buildReactivationList(
       db.query.leadFeatures.findFirst({ where: eq(leadFeatures.leadId, lead.id) }),
       db.query.contacts.findFirst({ where: eq(contacts.id, lead.contactId) }),
     ]);
-    if (!contact) continue;
+    // An assistant that rang for somebody else is nobody to win back.
+    if (!contact || contact.tags.includes("ai_caller")) continue;
 
     const scored = features ? await scoreLeadFeatures(features) : null;
     const up = features

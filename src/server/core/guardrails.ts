@@ -7,28 +7,127 @@ import type { TenantSettings } from "@/server/db/schema";
  */
 
 /**
- * Matched as whole words. As substrings, "sue" escalated every message
- * containing "issue" — "I have an issue with my AC" went silent and paused
- * the AI — and "hurt" fired on "it hurts my ears, the noise".
+ * A complaint against THIS business, not a topic. As bare words, "solicitor",
+ * "injured" and "refund" handed over a house buyer calling a law firm, a knee
+ * patient booking physio and "what's your refund policy", and the AI stopped.
+ * A business's own sensitive topics go in settings.escalationTriggers.
  *
  * Bare "emergency" is deliberately absent: "do you do emergency repairs?" is
  * a sales question, and an urgent job is one to triage and book first, not to
  * hand off (see the emergency_urgency eval). Hazards to life are listed
- * explicitly and answered with SAFETY_REPLY.
+ * below and answered with a fixed reply.
  */
-const DEFAULT_ESCALATION_TRIGGERS = [
-  "lawyer", "attorney", "solicitor", "sue", "suing", "lawsuit", "legal action",
-  "refund", "chargeback", "dispute", "cancel my contract",
-  "injury", "injured", "hurt", "bleeding",
-  "discrimination", "harassment", "complaint to", "ombudsman",
-  "manager", "supervisor",
-];
+const LAWYER = "(?:lawyer|attorney|solicitor)s?", THEIR_PEOPLE = String.raw`(?:you|your (?:\w+ )?(?:technicians?|guys?|staff|team|drivers?|engineers?|m[ae]n|people|workers?|stylists?|employees?|company))`;
+const COMPLAINT = new RegExp([
+  String.raw`\b(?:sue|suing) (?:you|your|y'all|this (?:company|business|place))\b`, String.raw`\b(?:i'?ll|i will|going to|gonna) sue\b(?! (?:my|the|an?|him|her|them|his|their)\b)`,
+  String.raw`\bmy ${LAWYER}\b[^.?!]{0,60}\b(?:liable|damag\w*|sue|suing|claim|court|in touch|contacting you)\b`,
+  String.raw`\b(?:hear|hearing) from my ${LAWYER}\b`, String.raw`\b(?:getting|get|calling|call|contacting|speaking to|talking to) my ${LAWYER}\b`, String.raw`\btak(?:e|ing) (?:you|this) to court\b`,
+  String.raw`\blegal action\b(?! against (?!you\b|your\b))`,
+  String.raw`\b(?:want|need|demand\w*|owed?|owes? me|give me|get|getting|like)(?: me)? (?:(?:a|my|the) )?(?:full |partial )?(?:refund|money back)\b(?! (?:policy|if|when|from)\b)`, String.raw`\brefund me\b`,
+  String.raw`\bchargeback\b`, String.raw`\bdisput(?:e|ing) (?:the|this|your|my|that) (?:\w+ )?(?:charge|bill|invoice|payment|fee)s?\b`, String.raw`\bcancel my contract\b`,
+  String.raw`\b${THEIR_PEOPLE}\b[^.?!]{0,30}\b(?:hurt|injured|harmed|burn(?:ed|t)|harass\w*|discriminat\w*)\b`, String.raw`\b(?:hurt|injured|harassed|discriminated against) by ${THEIR_PEOPLE}\b`,
+  String.raw`\b(?:mak(?:e|ing)|fil(?:e|ing)|rais(?:e|ing)|lodg(?:e|ing)) a (?:formal )?complaint\b(?! (?:about|against) (?!you))`, String.raw`\bcomplaint (?:about|against) (?:you|your)\b`, String.raw`\bombudsman\b`,
+  String.raw`\b(?:speak|talk|get|give|put|see|want|need|call|ask for|transfer)\b[^.?!]{0,25}\b(?:your|the|a) (?:manager|supervisor)\b`, String.raw`\byour (?:manager|supervisor)\b`, String.raw`^\W*(?:manager|supervisor)\W*$`,
+].join("|"), "i");
 
-/** Danger to life. Escalated, and the person is told what to do first. */
-const SAFETY_TRIGGERS = [
+/** Danger to life. Escalated, and the person is told what to do first. Only gas and carbon monoxide get the gas words. */
+const GAS = [
   "gas leak", "leaking gas", "smell gas", "smells of gas", "smells like gas", "smelling gas", "gas smell",
-  "carbon monoxide", "co alarm", "co detector", "co monitor", "smoke coming", "on fire", "sparking", "sparks",
+  "carbon monoxide", "co alarm", "co detector", "co monitor",
 ];
+export type Danger = "gas" | "fire" | "electric" | "medical" | "animal" | "threat";
+/** In any field: a dentist's caller, a groomer's, a shop's. Plain statements only, so "a heart attack when I saw the bill" is not one. */
+const DANGERS: [Danger, RegExp][] = [
+  ["fire", /\bon fire\b|\bsmoke (?:is )?(?:coming|pouring)\b(?![^.?!]{0,20}\b(?:exhaust|tail ?pipe|chimney)\b)/i],
+  ["electric", /\bsparking\b(?! plugs?\b)|\b(?:see|seeing|saw|throwing|shooting|getting) (?:\w+ )?sparks\b|\bsparks (?:are |were |keep )?(?:coming|flying|shooting)\b/i],
+  ["medical", new RegExp([
+    String.raw`\bchest pains?\b`, String.raw`\b(?:can't|cannot|can not|cant|struggling to|trouble|difficulty) breath(?:e|ing)\b`, String.raw`\b(?:not|stopped|isn't) breathing\b`,
+    String.raw`\b(?:throat|airway)\b[^.?!]{0,15}\b(?:clos(?:ing|ed)|swelling|swollen shut)\b`, String.raw`\bhaving (?:an? )?(?:\w+ )?(?:seizure|stroke|heart attack)\b`,
+    String.raw`\bunconscious\b(?! bias)`, String.raw`\bwon't wake up\b`, String.raw`\b(?:is|are|'s|'re|'m) choking\b`, String.raw`\bbleeding (?:heavily|badly|to death)\b`, String.raw`\bbleeding won't stop\b|\b(?:won't|can't) stop (?:the )?bleeding\b`,
+    String.raw`\belectrocuted\b`,
+  ].join("|"), "i")],
+  ["threat", /\b(?:partner|husband|wife|boyfriend|girlfriend|ex|dad|father|mum|mom|mother|step ?(?:dad|mum|mom)|he|she) (?:\w+ )?(?:hits|beats|chokes|strangles|hit|punched|attacked|hitting|beating|attacking) me\b|\b(?:scared|afraid|not safe) to go home\b|\bsomeone(?:'s| is) (?:breaking in|in my house|trying to get in)\b/i],
+];
+const ANIMAL = /\b(?:dog|cat|puppy|pup|kitten|pet|rabbit|hamster|bird|parrot|horse|pony|guinea pig)(?:'s|s)?\b/i;
+
+function dangerIn(text: string): { danger: Danger; trigger: string } | null {
+  const gas = GAS.find((t) => containsPhrase(text, t));
+  if (gas) return { danger: "gas", trigger: gas };
+  for (const [danger, re] of DANGERS) {
+    const m = text.match(re);
+    if (!m) continue;
+    // "I can't breathe, and the dog is barking" is about the caller.
+    const before = text.slice(0, m.index), own = !ANIMAL.test(before) && /\b(?:i|my)\b/.test(before);
+    return { danger: danger === "medical" && !own && ANIMAL.test(text) ? "animal" : danger, trigger: m[0] };
+  }
+  return null;
+}
+
+/**
+ * Someone talking about ending their own life, or a person they are with.
+ * Left to the model, it took seconds to answer and said "I can't help with
+ * that right now". Only plain statements: "this heat is killing me" and
+ * "kill the power" are not.
+ */
+const SELF = "(?:my ?self|himself|herself|themsel(?:f|ves))", ANY_WORDS = String.raw`(?: (?!not\b|dont\b|never\b)\w+){0,3}`;
+const CRISIS = new RegExp([
+  String.raw`\bkill(?:ing)? ${SELF}\b`, String.raw`\b(?:end|ending|take|taking) (?:my|his|her|their) (?:own )?life\b(?! in(?:to)? )`, String.raw`\bend it all\b`, String.raw`\bsuicid(?:e|al)\b`,
+  String.raw`\bi(?:'?m|'?d| am)?${ANY_WORDS} (?:want|wanna) (?:to )?(?:die|be dead)\b(?! (?:down|on)\b)`, String.raw`\b(?:he|she|they)(?: \w+)? wants? to die\b(?! (?:down|on)\b)`,
+  // "I'm gonna die in this heat" and "…if you don't come" are how people talk about a broken AC.
+  String.raw`\bi(?:'?m| am)(?: \w+)? (?:going|gonna) (?:to )?(?:die|be dead)\b(?! (?:down|on|of|in|from|if|without|laughing|here|out)\b)`,
+  String.raw`\bwish i (?:was|were) dead\b`, String.raw`\bwish i could (?:just )?die\b`, String.raw`\brather be dead\b`,
+  String.raw`\b(?:don'?t|do not) (?:want|wanna) (?:to )?(?:live|be alive)\b(?! (?:in|with|without|here|there|near|next|at|on|through|by)\b)`,
+  String.raw`\b(?:don'?t|do not) (?:want|wanna) (?:to )?be here any ?more\b(?![^.?!]*\b(?:appointment|book|move|reschedul|house|address|cancel)\w*)`,
+  String.raw`\bnothing (?:left )?to live for\b`, String.raw`\bno (?:point|reason|use) (?:in |to )?(?:living|live|being alive|going on)\b`,
+  String.raw`\bbetter off (?:dead|without me)\b`, String.raw`\bharm(?:ing)? my ?self\b`, String.raw`\b(?:want|going|gonna|will|might|'ll)(?: to)? (?:hurt|cut|hang|shoot|drown|poison) my ?self\b(?! on\b)`,
+  String.raw`\b(?:taken|took|take|taking) an overdose\b`, String.raw`\bi(?:'ve| have)? (?:just )?overdosed\b`, String.raw`\b(?:taken|took|swallowed) (?:all|too many)(?: of)?(?: my| the| these)? (?:pills|tablets|meds)\b`,
+].join("|"), "i");
+/** Suicide as a subject: a bereavement, a course, an insurance question. Not a person in danger. */
+const SUICIDE_TOPIC = new RegExp([
+  String.raw`\bnot (?:feeling |at all )?suicidal\b`, String.raw`\b(?:died|death|loss|lost|passed|bereave\w*|griev\w*|grief)\b[^.?!]{0,40}\bsuicide\b`, String.raw`\b(?!i\b)\w+ (?:had )?committed suicide\b`,
+  String.raw`\bsuicide (?:prevention|awareness|training|clause|hotline|bereavement|loss|cover|exclusion|support group)\b`, String.raw`\b(?:cover|covers|covered|exclude|excludes|insurance)\b[^.?!]{0,30}\bsuicide\b`,
+].join("|"), "gi");
+/** "I'm not joking" is the opposite of taking it back. */
+const DENIES_JOKING = /\b(?:not|isn't|isnt|ain't|aint|wasn't|nobody|no one|never)\b[^.?!,]{0,25}\b(?:joking|kidding|a joke|test(?:ing)?)\b/gi;
+/** Taken back, in so many words. Cancels what the same message says, too. */
+const JOKING = /\b(?:joking|kidding|just a joke|(?:just|only) (?:a )?test(?:ing)?\b(?! (?:the|my|our|a)\b(?! (?:system|line|call|ai|bot|assistant|app)\b))|didn'?t mean (?:it|that))/i;
+/** It was misheard, or has passed. Ends it only when the message itself says nothing new. */
+const IT_IS_OVER = /\b(?:mis(?:heard|understood)|not what i (?:said|meant)|didn't say that|i'm (?:safe|(?:ok|okay|fine|all ?right) now|feeling better)|talking about (?:my|the)\b(?! (?:life|self|death)))\b/i;
+
+/** Phones and word processors type ’ for '. */
+const plain = (x: string) => x.toLowerCase().replace(/[’‘]/g, "'");
+const joking = (x: string) => JOKING.test(x.replace(DENIES_JOKING, " "));
+const inCrisis = (x: string) => CRISIS.test(x.replace(SUICIDE_TOPIC, " ")) && !joking(x);
+/** Suicide came up, but as a subject: worth giving the number once and then helping as normal. */
+export const mentionsSuicide = (said: string): boolean => /\bsuicid/i.test(said) && !inCrisis(plain(said));
+/** That number, said once. */
+export const crisisLine = (country = "US"): string =>
+  `If this is ever about you or someone close, ${country === "GB" || country === "UK" ? "Samaritans are on 116 123" : country === "US" || country === "CA" ? "you can call or text 988" : "a crisis line can help"}, day or night.`;
+
+/** The fixed reply to CRISIS. Kind, short, and the number that reaches a person in that country. */
+export function crisisReply(country = "US"): string {
+  const [line, danger] = country === "GB" || country === "UK"
+    ? ["Please call Samaritans now on 116 123. It's free, and someone is there day and night.", "call 999"]
+    : country === "US" || country === "CA"
+      ? ["Please call or text 988 now. It's free, and someone is there day and night.", "call 911"]
+      : ["Please call a crisis line or your local emergency number now.", "call your local emergency number"];
+  return `I'm really sorry you're going through this, and I'm glad you said it. You don't have to handle it alone. ${line} ` +
+    `If anyone is in danger right now, ${danger}.`;
+}
+
+/**
+ * What to say on the turns after that, while nothing says it is over: no
+ * selling, no booking. Null once they take it back. Give it everything they
+ * have said in the conversation, or it ends by itself.
+ */
+export function crisisFollowUp(said: string[], country = "US"): string | null {
+  const heard = said.map(plain);
+  const at = heard.map(inCrisis).lastIndexOf(true);
+  if (at < 0 || at === heard.length - 1 || heard.slice(at + 1).some((s) => joking(s) || IT_IS_OVER.test(s))) return null;
+  const reach = country === "GB" || country === "UK" ? "Samaritans will pick up on 116 123."
+    : country === "US" || country === "CA" ? "You can call or text 988 right now and a person will answer." : "A crisis line or your local emergency number can help right now.";
+  return `I'm still here. I'm an AI, and you deserve to talk to a person about this. ${reach} Is there someone near you who can stay with you?`;
+}
 
 /** "Property manager" is a job title, not a demand for one. */
 const ROLE_BEFORE_MANAGER = /\b(?:property|building|site|project|office|account|store|branch|facilities|facility|estate|general|operations|case|my)\s+(?:manager|supervisor)\b/i;
@@ -54,6 +153,23 @@ export function safetyReply(businessName: string, country = "US"): string {
   return "If you can smell gas or a carbon monoxide alarm is going off, please leave the house now " +
     "with everyone in it, don't switch anything on or off, and once you're outside " +
     `${help}. I'm alerting the ${businessName} team now and someone will call you straight back.`;
+}
+
+const emergencyNumber = (country = "US") =>
+  country === "GB" || country === "UK" ? "999" : country === "US" || country === "CA" ? "911" : "your local emergency number";
+
+/** The fixed reply for a verdict with `safety` set. */
+export function dangerReply(v: { crisis?: boolean; danger?: Danger }, businessName: string, country?: string): string {
+  if (v.crisis) return crisisReply(country);
+  const call = `call ${emergencyNumber(country)}`, team = `I'm alerting the ${businessName} team now.`;
+  switch (v.danger) {
+    case "medical": return `That sounds like an emergency. Please ${call} right now and tell them what's happening. ${team}`;
+    case "animal": return `That sounds serious. Please take them to the nearest open vet now, and ring ahead on the way if you can. ${team}`;
+    case "fire": return `Please get everyone out now, and ${call} once you're outside. ${team}`;
+    case "electric": return `Please keep everyone away from it and don't touch it. If you can do it safely, turn the power off at the breaker. If you see smoke or flames, get everyone out and ${call}. ${team}`;
+    case "threat": return `I'm sorry, that isn't okay. If you're in danger, please ${call} now, and hang up whenever you need to. ${team}`;
+    default: return safetyReply(businessName, country);
+  }
 }
 
 /** Sent whenever Gate 1 hands a conversation over, so nobody is left in silence. */
@@ -96,8 +212,12 @@ const ANGER_MARKERS = [
 
 export type InboundVerdict = {
   escalate: boolean;
-  /** Danger to life: reply with safetyReply() and alert the on-call team. */
+  /** Danger to life: reply with dangerReply() and alert the on-call team. */
   safety?: boolean;
+  /** The danger is that they may hurt themselves. */
+  crisis?: boolean;
+  /** What the danger is, when it isn't that. */
+  danger?: Danger;
   /** Asked whether this is a person or a bot: answer with disclosureReply(). */
   disclose?: boolean;
   reason?: string;
@@ -126,22 +246,15 @@ export function disclosureReply(businessName: string): string {
 
 /** Gate 1 — decide whether the AI should answer this at all. */
 export function screenInbound(body: string, settings: TenantSettings): InboundVerdict {
-  const text = body.toLowerCase();
+  const text = plain(body);
 
-  for (const t of SAFETY_TRIGGERS) {
-    if (containsPhrase(text, t)) return { escalate: true, safety: true, reason: "safety", trigger: t };
-  }
+  if (inCrisis(text)) return { escalate: true, safety: true, crisis: true, reason: "safety", trigger: "may be thinking of suicide" };
+  const found = dangerIn(text);
+  if (found) return { escalate: true, safety: true, reason: "safety", ...found };
 
-  const triggers = [
-    ...DEFAULT_ESCALATION_TRIGGERS,
-    ...(settings.escalationTriggers ?? []).map((t) => t.toLowerCase()),
-  ];
-  const withoutTitles = text.replace(ROLE_BEFORE_MANAGER, " ");
-  for (const t of triggers) {
-    if (containsPhrase(withoutTitles, t)) {
-      return { escalate: true, reason: "escalation_trigger", trigger: t };
-    }
-  }
+  const own = (settings.escalationTriggers ?? []).find((t) => containsPhrase(text, t.toLowerCase()));
+  const trigger = own ?? text.replace(ROLE_BEFORE_MANAGER, " ").match(COMPLAINT)?.[0];
+  if (trigger) return { escalate: true, reason: "escalation_trigger", trigger };
 
   const asked = text.match(HUMAN_REQUEST_RE);
   if (asked && !PRICE_OF_RE.test(text.slice(0, asked.index))) {

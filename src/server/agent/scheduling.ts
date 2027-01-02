@@ -1,6 +1,7 @@
 import { addDays } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
-import { executeTool, type AgentContext } from "./tools";
+import { calledBy } from "@/server/core/for-whom";
+import { executeTool, whoFor, type AgentContext } from "./tools";
 import { SPOKEN_TIME } from "@/server/voice/delivery";
 import type { ToolCallRecord } from "@/server/db";
 
@@ -18,6 +19,16 @@ type Msg = { direction: string; body: string };
 
 /** A described fault is the start of a job. */
 export const FAULT = /\b(not (?:working|cooling|heating)|(?:isn't|is not|won't|will not|doesn't|does not|stopped) (?:working|cooling|heating|running|turning on|turn on|start(?:ing)?|blowing)|broken|leak|smell|noise|no heat|blowing warm)\b/i;
+
+/** The caller says it is urgent, in so many words, or describes something nobody would leave until next week. */
+const URGENT = new RegExp([
+  String.raw`\b(?:emergency|urgent(?:ly)?|asap|as soon as possible|right away|straight away|immediately|in agony|excruciating|arrested|locked out|stranded)\b`,
+  String.raw`\bsevere pain\b`, String.raw`\bknocked[- ]out\b[^.?!]{0,20}\b(?:tooth|teeth)\b|\b(?:tooth|teeth)\b[^.?!]{0,20}\bknocked out\b`, String.raw`\b(?:burst (?:water )?pipes?|pipes? (?:has |have |just )*burst|flooding|flooded|no heat)\b`,
+].join("|"), "i");
+/** Someone at home a fault with the heating, water or power is dangerous for. */
+const VULNERABLE = /\b(?:bab(?:y|ies)|infants?|newborn|toddlers?|kids?|children|elderly|grand(?:ma|pa|mother|father|parents?)|pregnant|sick|disabled|oxygen|freezing|heat ?wave)\b/i;
+const HOME_SYSTEM = /\b(?:heat\w*|cool\w*|a\/?c|air con\w*|furnace|boiler|radiators?|hot water|water|pipes?|leak\w*|power|electric\w*)\b/i;
+export const isUrgent = (heard: string) => URGENT.test(heard) || (FAULT.test(heard) && HOME_SYSTEM.test(heard) && VULNERABLE.test(heard));
 
 const SCHEDULING = /\b(?:book|schedule|appointment|consult(?:ation)?s?|sessions?|meeting|come out|come round|visit|availability|when can|what times?|slots?|today|tomorrow|tonight|this week|next week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|afternoon|asap|as soon as|emergency|urgent)\b/i;
 
@@ -87,6 +98,20 @@ export function namedDay(text: string, tz: string, now = new Date()): string | n
   return formatInTimeZone(addDays(new Date(`${formatInTimeZone(now, tz, "yyyy-MM-dd")}T12:00:00Z`), ahead), "UTC", "yyyy-MM-dd");
 }
 
+/** The one part of the day they asked for. Null for none, or for a choice ("morning or afternoon"). */
+export function partOfDay(text: string): "morning" | "afternoon" | "evening" | null {
+  let t = text.toLowerCase().replace(/[’‘]/g, "'").replace(/\bgood (?:morning|afternoon|evening)\b/g, "");
+  // "It broke this morning" is when it happened, unless they are asking to come in.
+  if (!/\b(?:any|anything|free|available|come|book|slot|time|appointment|fit|see|can|could)\b/.test(t)) t = t.replace(/\bthis (?:morning|afternoon|evening)\b/g, "");
+  if (/\b(?:no|not|but|\w+n't|cannot|except|since)\b|\bi(?:'m)? (?:work|busy)\w* (?:in the )?(?:mornings?|afternoons?|evenings?)\b/.test(t)) return null;
+  const said = [
+    /\bmornings?\b/.test(t) && "morning",
+    /\b(?:afternoons?|after (?:lunch|school))\b/.test(t) && "afternoon",
+    /\b(?:evenings?|tonight|after work)\b/.test(t) && "evening",
+  ].filter(Boolean);
+  return said.length === 1 ? said[0] as "morning" : null;
+}
+
 /**
  * Read the calendar for the model. Returns the context note and the tool
  * record (so Gate 2 knows availability was checked), or null when there is
@@ -96,18 +121,25 @@ export async function openSlotsNote(
   ctx: AgentContext,
   /** Start here instead of today, as yyyy-MM-dd. */
   from?: string | null,
+  /** Their latest words, for "in the afternoon" and "after school". */
+  latest = "",
 ): Promise<{ note: string; record: ToolCallRecord } | null> {
   const t0 = Date.now();
-  const input = { service: "service visit", ...(from ? { from_date: from } : {}) };
+  const input = { service: "service visit", ...(from ? { from_date: from } : {}), ...(partOfDay(latest) ? { part_of_day: partOfDay(latest) } : {}) };
   const result = await executeTool(ctx, "check_availability", input)
     .catch((e) => ({ ok: false, error: String(e) }));
   const record: ToolCallRecord = { name: "check_availability", input, output: result, ms: Date.now() - t0 };
   if ((result as { ok?: boolean }).ok === false) return null;
+  const { people, next } = await whoFor(ctx);
   return {
     record,
     note:
       `# Open slots, checked just now\n${JSON.stringify(result)}\n` +
       "When you offer times, offer two of THESE, by day and time, and no others. If there " +
-      "are none, say so and offer a callback.",
+      "are none, say so and offer a callback." +
+      (!people.length ? "" : `\n\n# Who it is for\n${next
+        ? `${people.length > 1 ? `The bookings are for ${people.map(calledBy).join(" and ")}. ` : ""}The next booking is for ${calledBy(next)}, and each person needs a booking and a time of their own. ` +
+          "The name on file is still the customer's own."
+        : `Everyone they asked for is booked: ${people.map(calledBy).join(" and ")}.`}`),
   };
 }

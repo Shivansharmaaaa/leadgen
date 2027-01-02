@@ -1,7 +1,7 @@
 import { and, eq, gte, like } from "drizzle-orm";
 import { appointments, conversations, db, leads, locations, tenants } from "@/server/db";
 import { isOpen } from "@/server/features/staff-alerts";
-import { cautionsFor, sensitiveTrait, workKind, type Brief, type Evidence } from "./plan";
+import { cautionsFor, mendsThings, sensitiveTrait, workKind, type Brief, type Evidence } from "./plan";
 import { PLANNED, URGENT, type ChannelId } from "./playbook";
 
 /**
@@ -27,7 +27,7 @@ const SOURCES: Record<string, { name: string; channel?: ChannelId }> = {
   webchat: { name: "Website chat" }, email: { name: "Email" }, instagram: { name: "Instagram messages" },
   messenger: { name: "Facebook messages" }, whatsapp: { name: "WhatsApp" }, gbp_review: { name: "Google reviews" },
 };
-export const SITUATIONS = { urgent: "Needed it fixed fast", planned: "Planned a bigger job" } as const;
+export const SITUATIONS = { urgent: "Needed it quickly", planned: "Planned something bigger" } as const;
 type Situation = keyof typeof SITUATIONS;
 
 export type OwnJobs = {
@@ -106,7 +106,7 @@ export async function getOwnJobs(tenantId: string, brief: Brief, now = new Date(
   if (people(jobs) < MIN_GROUP) return null;
 
   // A plan for replacements should be judged on past replacements, not on call-outs.
-  const kind = brief.kind === "local_service" ? workKind(brief.sells) : null;
+  const repair = mendsThings(brief), kind = repair ? workKind(brief.sells) : null;
   const relevant = <T extends { situation: Situation | null }>(list: T[]) => (kind ? list.filter((j) => j.situation === kind) : list);
   const share = (brief.marginPct * brief.orders) / 100, value = typical(relevant(jobs));
   const spend = tenant?.settings?.sourceSpend ?? {};
@@ -154,7 +154,7 @@ export async function getOwnJobs(tenantId: string, brief: Brief, now = new Date(
     enquiryWorth: closeRate && Math.min(brief.price, value ?? brief.price) * share * closeRate,
     evidence: {
       // One group alone is no comparison, but it is still where the jobs come from.
-      segments: brief.kind === "local_service" ? ranked.map((s) => s.id) : [],
+      segments: repair ? ranked.map((s) => s.id) : [],
       // Only when the cost is known: jobs that look free may be the dearest.
       works: channels.filter((c) => c.pays === true).map((c) => c.channel),
       costly: channels.filter((c) => c.pays === false).map((c) => c.channel),

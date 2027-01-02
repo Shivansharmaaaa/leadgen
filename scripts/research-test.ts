@@ -12,7 +12,7 @@ import { extract } from "@/server/marketing/research/extract";
 import { isBlockedAddress } from "@/server/features/webhooks";
 import { decode, Fetcher, parseRobots } from "@/server/marketing/research/fetch";
 import { parsePage } from "@/server/marketing/research/html";
-import { cell, ranked, signalsOf, toCsv } from "@/server/marketing/research/report";
+import { scoreFacts, cell, ranked, signalsOf, toCsv } from "@/server/marketing/research/report";
 
 /**
  * The website researcher, against made-up businesses served from this machine.
@@ -81,6 +81,12 @@ const SITES: Record<string, Record<string, Reply>> = {
   "tradeleads.test": {
     "/": html("Trade Leads Pro | Marketing for plumbers and HVAC contractors", `<h1>Leads for plumbing companies</h1><p>plumbing plumbing plumbing plumbing</p>${FILL}`),
   },
+  // Not a home trade, and one we have no words for.
+  "muddytails.test": {
+    "/": html("Muddy Tails | Dog grooming in Testville", `<h1>Dog grooming by appointment</h1><p>A family-owned salon for dogs. Nail trim and bath.</p>${FILL}<a href="/about">About</a>`),
+    "/about": html("About", "<p>We are a team of 4 professionals.</p>"),
+  },
+  "fernlightphotos.test": { "/": html("Fernlight Photography", `<h1>Wedding photography</h1><p>Family-owned.</p>${FILL}<a href="/about">About</a>`), "/about": html("About", "<p>We are a team of 3 professionals.</p>") },
   // Google Tag Manager can add a widget later, so absence isn't evidence.
   "tagmanaged.test": {
     "/": html("Tagmanaged Plumbing", `<h1>Plumbing</h1>${FILL}<a href="/contact">Contact</a><script>(function(w){j.src='https://www.googletagmanager.com/gtm.js?id='+i})(window)</script>`),
@@ -229,6 +235,10 @@ async function main() {
   check("unknown stays unknown in the row", look.row.public_email === "unknown" && look.row.public_phone === "unknown" && look.row.country === "unknown" && look.row.contact_basis === "none yet");
   const leads = await good("tradeleads.test");
   check("a firm that sells leads to plumbers isn't a plumber", leads.facts.notContractor !== null && leads.row.trade === "unknown" && Number(leads.row.fit) < 2);
+  const dogs = await good("muddytails.test"), photos = await good("fernlightphotos.test");
+  check("a groomer scores on fit like a plumber does", dogs.row.trade === "Pet care" && dogs.row.fit === "5", `${dogs.row.trade} ${dogs.row.fit}`);
+  check("a field we have no words for counts once the researcher names it", scoreFacts(photos.facts, "Wedding photographer").fit.total === 5 && scoreFacts(photos.facts, "unknown").fit.total < 5, `${scoreFacts(photos.facts, "Wedding photographer").fit.total} and ${scoreFacts(photos.facts).fit.total}`);
+  check("a trade we have words for, missing from the site, stays unproven", scoreFacts(photos.facts, "Plumbing").fit.reasons[0].points === 0);
   const tagged = await good("tagmanaged.test"), script = await good("scriptonly.test");
   check("with a tag manager, or a page drawn by scripts, a missing widget is unknown", [tagged, script].every((x) => signalsOf(x.facts).online_booking === undefined && signalsOf(x.facts).live_chat === undefined && x.row.pain === "0"));
   const one = (body: string, host = "a.example") => extract([{ ...parsePage(html("Oak Plumbing", `<h1>Plumbing</h1>${FILL}${body}`), `https://${host}/`), kind: "home" }]);
