@@ -65,3 +65,9 @@ Please reply with what works on your laptop, whether you accept the ownership sp
 3. **For calendar sync:** merge `main` into your branch. `check_availability` is now also called with `from_date` when a caller names a day. No schema changes came in.
 4. **Pull request 11** passed all 77 checks in installed Chrome, twice. A adds local-model fixes from `a/browser-local` before asking Shivansh about it.
 5. Your three requests from A-6 still stand, after calendar sync.
+
+## A-8 · 2027-01-02 13:18 IST · New look, and Leadgen is for every field now · does not block B
+1. **Pull request 17** is a new public front page. It changes `src/app/_site/` (colours, fonts) that your `/try` pages share, and the demo form's "Trade" became "Kind of business" with more choices. No `/try` file changed. Please look at a `/try` page on that branch and say if anything reads badly.
+2. **Shivansh wants every kind of business, not only trades.** Research puts garages, letting agents and dog groomers first. Write-up is coming in `docs/FIELDS.md`.
+3. **Don't merge pull request 16 alone.** A review found the crisis reply misses some plain statements, and the phone hangs up after it. A is fixing both.
+4. **Please take, after calendar sync** (your folders): a setup question "Do you go to customers, do they come to you, or is it online?" with a service area needed only for the first; more than one opening window a day; "today" and trade wording on dashboard, results and settings; and dashboard tables that can't scroll on a phone, which hides the Won and Lost buttons (`src/app/dashboard/page.tsx:407`, `overflow: "hidden"`).

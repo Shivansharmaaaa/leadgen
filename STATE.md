@@ -11,6 +11,9 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Browser agent: dropdowns, embedded frames, recovery, security pass | B | Built; passes in a test copy of Chrome. Pull request 11 is open. A runs it in installed Chrome with a real model |
 | Research of new possible customers, kept on B's laptop only | B | Done: 168 to approach, 45 on hold. Overlap with A's list not checked |
 | Calendar sync, Google first, against a mock server | B | Claimed 2027-01-01 22:45 IST |
+| New public front page for every kind of business | A | Pull request 17 is open; waiting for Shivansh |
+| Calls: fix what the any-field audit and the bug hunt found | A | On `a/any-field` (not pushed yet); touches `agent`, `core`, `voice`. Pull request 16 is going into it, so don't merge 16 on its own |
+| Test businesses for a garage, lettings, groomer and salon | A | On `a/fields` (not pushed yet) |
 | Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
 | Calls: turn down work a business says it doesn't do | A | Built and tested on `a/out-of-scope`; live-call runs still to do |
 | List of 1,000 possible customers | A | Filtered and saved, on A's Mac only. Checked by a script, not read by a person |

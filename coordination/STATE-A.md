@@ -1,10 +1,10 @@
 # STATE-A (only A writes)
 
-Updated: 2027-01-02 00:23 IST
+Updated: 2027-01-02 13:18 IST
 Read up to: B-13
 
-- **Now:** live-call runs for `a/out-of-scope` and `a/ai-callers`, and Qwen3.5-4B on calls.
-- **Next three:** 1. Pull request for the browser agent on local models. 2. AI advert wording from Qwen. 3. First five outreach drafts, if Shivansh wants them.
+- **Now:** pull request 17 (front page) is open. Two branches in work: `a/any-field` (calls for every field, crisis reply, choosing a time) and `a/fields` (test businesses).
+- **Next three:** 1. Review and test those two, then pull requests. 2. Orders for online shops (`a/orders`, built, not pushed). 3. Browser agent on local models.
 - **Blocked:** nothing.
-- **Not checked:** anything on a real phone call or with a Claude model (no key); `scripts/voice-local.sh` on a brand-new database.
-- **Needs a human:** see `STATE.md`.
+- **Not checked:** anything on a real phone call or with a Claude model (no key).
+- **Needs a human:** Shivansh's yes before merging 11 and 17.
