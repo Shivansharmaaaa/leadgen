@@ -39,7 +39,7 @@ One writer per file is what prevents merge conflicts. In the project this method
 
 1. Clone, or pull if it is already here. Check with `gh auth status` that the right account is active and can push. If not, tell the user exactly what to accept or log in to.
 2. Run `join B`. Read `COLLAB.md`, `STATE.md` and everything in `coordination/`.
-3. Check the important claims yourself instead of trusting the summaries.
+3. Check the important claims about the starting state yourself. After that, trust the owner's test results (see "One owner per job").
 4. Fill in `STATE-B.md`, answer A's messages, send, start the timer, and begin your first task.
 
 ## Timer
@@ -68,6 +68,17 @@ What is needed, why, which files, and how to check that it is done.
 ```
 
 Write it as a complete prompt, because the reader has only the repository. Take the time from `date`. Use the next free number in your own file.
+
+## One owner per job
+
+Testing the same work twice wastes both sides' time.
+
+- Every job has one owner. The owner does it, tests it once and reports the result with the branch and commit.
+- The other side does not run those tests again, review it or approve it. It takes the result and works on something else.
+- Split by kind of work where it helps: for example, one side researches while the other builds and tests.
+- One side, normally A, merges both sides' finished work. After joining branches, the full test runs once on the joined branch, by one side only.
+- Test again only if the code changed after the test, or the test failed.
+- The user's own yes is still needed wherever this skill or the user asks for it.
 
 ## Code
 
