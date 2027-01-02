@@ -5,9 +5,12 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/server/auth/owner";
 import {
-  addWebhook, disableIntake, getTenant, removeStaff, removeWebhook, rotateCalendarToken, rotateIntakeKey, setSourceSpend, setWebchatOrigins,
+  addWebhook, disableIntake, getTenant, removeStaff, removeWebhook, rotateCalendarToken, rotateIntakeKey, setBookingsAtOnce, setAddress, setNotOffered, setSourceSpend, setWays, setWebchatOrigins,
   updateBusiness, upsertStaff,
 } from "@/server/settings";
+import type { BusinessHours } from "@/server/db";
+import type { Address } from "@/server/core/ways";
+import { saveHours, type HoursSaved } from "@/server/features/hours";
 import { loadPrices, reviewPrices, savePrices, type PriceEdit, type PriceFailure, type PriceList } from "@/server/features/prices";
 
 import { CONNECT_COOKIE, connectCookieOptions, googleConfig } from "@/server/integrations/google";
@@ -15,6 +18,8 @@ import { disconnectGoogle, startGoogleConnect } from "@/server/integrations/cale
 
 /** What a form shows after submitting: an error, or something to copy once. */
 export type ActionState = { error?: string; saved?: string; reveal?: string } | undefined;
+/** The same for a form with several fields: each error beside its own. */
+export type FormState = ActionState | { errors: Record<string, string>; saved?: undefined };
 
 async function tenantOrThrow() {
   await requireOwner();
@@ -36,6 +41,38 @@ export async function saveBusiness(_: ActionState, form: FormData): Promise<Acti
     asrContext: String(form.get("asrContext") ?? ""),
   });
   return r.ok ? done("Saved.") : { error: r.error };
+}
+
+export async function saveNotOffered(text: string): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const r = await setNotOffered(t.id, String(text));
+  return r.ok ? done(r.value ? "Saved." : "Saved. Nothing is listed.") : { error: r.error };
+}
+
+export async function saveAtOnce(text: string): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const r = await setBookingsAtOnce(t.id, String(text));
+  return r.ok ? done("Saved.") : { error: r.error };
+}
+
+export async function saveWays(ways: string[], areas: Record<string, string>, share: boolean): Promise<FormState> {
+  const t = await tenantOrThrow();
+  const clean = Object.fromEntries(Object.entries(areas ?? {}).map(([k, v]) => [k, String(v)]));
+  const r = await setWays(t.id, Array.isArray(ways) ? ways : [], clean, share === true);
+  return r.ok ? done("Saved.") : { errors: { [r.field ?? "ways"]: r.error } };
+}
+
+export async function saveAddress(locationId: string, a: Address, share: boolean): Promise<FormState> {
+  const t = await tenantOrThrow();
+  const r = await setAddress(t.id, String(locationId), { street: String(a?.street), city: String(a?.city), region: String(a?.region), postcode: String(a?.postcode) }, share === true);
+  return r.ok ? done("Saved. The assistant uses this from its next reply.") : { errors: r.errors };
+}
+
+export async function saveOpeningHours(locationId: string, hours: BusinessHours[], was: BusinessHours[]): Promise<HoursSaved> {
+  const t = await tenantOrThrow();
+  const r = await saveHours(t.id, locationId, hours, was);
+  if (r.ok) revalidatePath("/settings");
+  return r;
 }
 
 export async function saveStaff(_: ActionState, form: FormData): Promise<ActionState> {

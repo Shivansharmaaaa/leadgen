@@ -56,12 +56,20 @@ async function main() {
     const [hour] = await db.select().from(appointments).where(eq(appointments.contactId, other.contactId));
     check("a service with no length given is an hour", hour?.endsAt.getTime() - hour?.startsAt.getTime() === 60 * 60_000);
 
+    const leak = await (await business(every("09:00", "17:00"), { serviceMinutes: { "Boiler installation": 480, "Leak repair": 30 } }))("I've got a leak that needs repairing");
+    await book(leak, at("09:00"), "service visit");
+    const [half] = await db.select().from(appointments).where(eq(appointments.contactId, leak.contactId));
+    check("the customer's own words still find the service", half?.endsAt.getTime() - half?.startsAt.getTime() === 30 * 60_000);
     const boilers = await business(every("08:00", "18:00"), { serviceMinutes: { "Boiler installation": 480 } });
     const repair = await boilers();
     await db.insert(knowledgeFacts).values({ tenantId: repair.tenant.id, category: "services", key: "Offered", value: "Boiler installation, Boiler repair" });
     await book(repair, at("09:00"), "Boiler repair");
     const [short] = await db.select().from(appointments).where(eq(appointments.contactId, repair.contactId));
     check("a service with no length isn't given a longer one's", short?.endsAt.getTime() - short?.startsAt.getTime() === 60 * 60_000);
+    const broken = await boilers("my boiler needs a repair");
+    await book(broken, at("09:00", NEXT), "service visit");
+    const [visit] = await db.select().from(appointments).where(eq(appointments.contactId, broken.contactId));
+    check("… nor when only the customer's own words say which it is", visit?.endsAt.getTime() - visit?.startsAt.getTime() === 60 * 60_000);
 
     console.log("\nMore than one at a time");
     check("a second stylist's 9:00 is still offered", (await open(await salon())).includes("09:00"));

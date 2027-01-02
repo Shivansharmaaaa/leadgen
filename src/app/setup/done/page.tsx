@@ -21,7 +21,7 @@ export default async function SetupDonePage({ searchParams }: { searchParams: Pr
       <Link href="/dashboard" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← dashboard</Link>
       <h1 style={{ fontSize: 26, margin: "8px 0 24px", overflowWrap: "anywhere" }}>{name} is set up</h1>
 
-      <Section title="Try it now" hint={`Open the voice page, choose "${name}" in the list of businesses, and ask for a price or a visit.`}>
+      <Section title="Try it now" hint={`Open the voice page, choose "${name}" in the list of businesses, and ask for a price or a time.`}>
         <Link href="/voice" style={{ display: "inline-block", padding: "10px 16px", borderRadius: 8, fontWeight: 600, fontSize: 14,
           background: "var(--accent)", color: "#0b0d10", textDecoration: "none" }}>Talk to the assistant</Link>
       </Section>

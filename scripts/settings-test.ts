@@ -1,16 +1,19 @@
 import { readFileSync } from "node:fs";
 import { and, eq, like } from "drizzle-orm";
-import { db, events, knowledgeChunks, knowledgeDocs, knowledgeFacts, tenants, staff } from "@/server/db";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
+import { appointments, contacts, db, events, knowledgeChunks, knowledgeDocs, knowledgeFacts, locations, tenants, staff, type BusinessHours } from "@/server/db";
 import { resolveFastPath } from "@/server/agent/fast-path";
 import { ScriptedProvider } from "@/server/agent/providers/scripted";
 import { screenOutbound } from "@/server/core/guardrails";
 import { loadKnowledge } from "@/server/core/knowledge";
 import { createBusiness } from "@/server/features/onboarding";
+import { executeTool } from "@/server/agent/tools";
+import { insideHours, saveHours } from "@/server/features/hours";
 import { loadPrices, reviewPrices, savePrices, type PriceEdit } from "@/server/features/prices";
 import { chatTurn } from "@/server/features/webchat";
 import { hybridSearch } from "@/server/retrieval/retrieve";
 import {
-  addWebhook, disableIntake, removeStaff, removeWebhook, rotateIntakeKey, setSourceSpend, setWebchatOrigins, updateBusiness, upsertStaff,
+  addWebhook, disableIntake, removeStaff, removeWebhook, rotateIntakeKey, setAddress, setBookingsAtOnce, setNotOffered, setSourceSpend, setWays, setWebchatOrigins, updateBusiness, upsertStaff,
 } from "@/server/settings";
 import { POST as intake } from "@/app/api/leads/route";
 import { testSlug } from "./test-tenant";
@@ -175,6 +178,149 @@ async function prices(base: string) {
     await db.insert(knowledgeFacts).values({ tenantId: id, category: "policy", key: "Later", value: "added in another tab" });
     const moved = await savePrices(id, { ...up, version: up.version });
     check("a save based on text that has changed since is refused", !moved.ok && moved.conflict === true);
+
+    console.log("\nHow long each service takes");
+    const gone = await make("US", [{ name: "Cut", price: "40" }, { name: "Colour", price: "90" }, { name: "Patch test", price: "" }]);
+    /** Postgres keeps keys in its own order. */
+    const sorted = (o: object) => JSON.stringify(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+    const lengths = async () => sorted((await settings(gone)).serviceMinutes ?? {});
+    const mins = (name: string, to: string) => (rows: Rows) => rows.map((r) => (r.name === name ? { ...r, minutes: to } : r));
+    const rename = (from: string, to: string) => (rows: Rows) => rows.map((r) => (r.name === from ? { ...r, name: to } : r));
+    const keeps = async (label: string, change: (rows: Rows) => Rows, want: object) => {
+      const r = await savePrices(gone, await edit(gone, change));
+      check(label, r.ok && (await lengths()) === sorted(want), r.ok ? await lengths() : JSON.stringify(r.errors));
+    };
+    await db.update(tenants).set({ settings: { ...(await settings(gone)), serviceMinutes: { "By hand": 45 }, priceFloor: 5, priceCeiling: 500 } }).where(eq(tenants.id, gone));
+    const shown = await reviewPrices(gone, await edit(gone, mins("Colour", "120 minutes")));
+    check("a check shows old and new", shown.ok && JSON.stringify(shown.changes[0].length) === '{"was":"","now":"120"}' && shown.rows[1].minutes === "120", JSON.stringify(shown));
+    await keeps("set on its own, and one set by hand stays", mins("Colour", "120"), { "By hand": 45, Colour: 120 });
+    check("the price and a range set by hand don't move", (await list(gone)).Colour === "$90" && (await settings(gone)).priceCeiling === 500);
+    await keeps("an unpriced service can have one", mins("Patch test", "15"), { "By hand": 45, Colour: 120, "Patch test": 15 });
+    await keeps("a price change keeps it", price("Colour", "95"), { "By hand": 45, Colour: 120, "Patch test": 15 });
+    await keeps("a rename takes it along, and leaves nothing under the old name", rename("Colour", "Full colour"), { "By hand": 45, "Full colour": 120, "Patch test": 15 });
+    await keeps("a swap of names swaps them", (rows) => rows.map((r) => (r.name === "Cut" ? { ...r, name: "Full colour" } : r.name === "Full colour" ? { ...r, name: "Cut" } : r)), { "By hand": 45, Cut: 120, "Patch test": 15 });
+    await keeps("removing a service drops it", without("Cut"), { "By hand": 45, "Patch test": 15 });
+    await keeps("the name used again starts with none", added("Cut", "40"), { "By hand": 45, "Patch test": 15 });
+    await keeps("blank clears it", mins("Patch test", " "), { "By hand": 45 });
+    for (const [label, to] of [["too short", "5"], ["too long", "500"], ["words", "an hour"]]) {
+      const r = await savePrices(gone, await edit(gone, mins("Cut", to)));
+      check(`${label} is refused beside its own field`, !r.ok && Object.keys(r.errors).join() === `services.${Object.keys(await list(gone)).indexOf("Cut")}.minutes`, JSON.stringify(r));
+    }
+    const two = await Promise.all([savePrices(gone, await edit(gone, mins("Cut", "30"))), setBookingsAtOnce(gone, "4"), updateBusiness(gone, { agentName: "Robin" })]);
+    const after = await settings(gone);
+    check("saved at the same moment as two other settings, all three are kept", two.every((r) => r.ok) && after.serviceMinutes?.Cut === 30 && after.bookingsAtOnce === 4 && after.agentName === "Robin", JSON.stringify(after));
+    const older = await edit(gone, mins("Cut", "60"));
+    await savePrices(gone, await edit(gone, mins("Cut", "45")));
+    const late = await savePrices(gone, older);
+    check("a save over someone else's new length is refused", !late.ok && late.conflict === true);
+
+    console.log("\nWhat the business doesn't do");
+    const not = async () => (await facts(gone)).find((f) => f.category === "services" && f.key === "Not offered")?.value;
+    const open = await edit(gone, price("Cut", "45"));
+    check("saves, tidied", (await setNotOffered(gone, " nails,, waxing \n Nails ")).ok && (await not()) === "nails, waxing", await not());
+    check("without upsetting a price change that is half done", (await savePrices(gone, open)).ok);
+    check("replaces", (await setNotOffered(gone, "nails")).ok && (await not()) === "nails");
+    const clash = await setNotOffered(gone, "cut, nails");
+    check("a service it does is refused, and nothing changes", !clash.ok && clash.error.includes('"cut"') && (await not()) === "nails");
+    const taken = await savePrices(gone, await edit(gone, added("Nails", "20")));
+    check("nor can one of these be added as a service", !taken.ok && Object.keys(taken.errors).some((k) => k.endsWith(".name")));
+    check("blank removes the fact", (await setNotOffered(gone, " , ")).ok && (await not()) === undefined);
+
+    console.log("\nHow many at once, and where");
+    check("blank is unset", (await setBookingsAtOnce(gone, "")).ok && !("bookingsAtOnce" in (await settings(gone))));
+    check("0, 201 and words are refused", !(await setBookingsAtOnce(gone, "0")).ok && !(await setBookingsAtOnce(gone, "201")).ok && !(await setBookingsAtOnce(gone, "lots")).ok);
+    const here = (await db.query.locations.findFirst({ where: eq(locations.tenantId, gone) }))!.id;
+    const area = (text: string) => ({ [here]: text });
+    const areas = async () => (await db.query.locations.findFirst({ where: eq(locations.id, here) }))!.serviceArea.join();
+    check("nothing ticked is refused", !(await setWays(gone, [], area("Austin"))).ok && !(await setWays(gone, ["elsewhere"], area("Austin"))).ok);
+    const bare = await setWays(gone, ["travel"], area(" "));
+    check("going to customers needs an area", !bare.ok && bare.field === `serviceArea.${here}` && (await areas()) === "Austin");
+    check("they come to us: no area needed, and the old one is kept but not told", (await setWays(gone, ["visit"], {})).ok && (await areas()) === "Austin" && !(await loadKnowledge(gone)).factsBlock.includes("Austin"));
+    check("and a booking is an appointment", (await settings(gone)).bookingNoun === "appointment");
+    check("going out again, with a new area", (await setWays(gone, ["travel", "visit"], area("Austin, Leander"))).ok && (await areas()) === "Austin,Leander" && (await loadKnowledge(gone)).ways?.join() === "travel,visit");
+
+    {
+      console.log("\nThe address");
+      const addr = (street: string, city = "Austin", postcode = "") => ({ street, city, region: "TX", postcode });
+      const row = async (id = here) => (await db.query.locations.findFirst({ where: eq(locations.id, id) }))!;
+      const asked = async (q: string) => { const f = await resolveFastPath(gone, q); return f.kind === "full" ? f.text : null; };
+      check("customers come in: a town is needed, a street isn't", !(await setAddress(gone, here, addr("", ""))).ok && (await setAddress(gone, here, addr(""))).ok);
+      check("with no street it says the town, and that the team will confirm the rest", /^We're based in Austin, Texas\. I don't have a street address here/.test((await asked("What's your address?")) ?? ""), String(await asked("What's your address?")));
+      const code = await setAddress(gone, here, addr("", "Austin", "78701"));
+      check("a postcode without its street is refused", !code.ok && Boolean(code.errors.postcode));
+      check("saves, tidied", (await setAddress(gone, here, addr(" 12  Example St ", "Austin", "78701"))).ok && (await row()).addressLine1 === "12 Example St" && (await row()).postalCode === "78701");
+      check("and is what the assistant gives", (await asked("What's your address?")) === "We're at 12 Example Street, Austin, Texas." && (await loadKnowledge(gone)).factsBlock.includes("12 Example St, Austin, TX, 78701"));
+      const leaving = await setWays(gone, ["online"], {});
+      check("going online only, the saved street isn't given out without asking", !leaving.ok && leaving.field === "share" && leaving.error.includes("12 Example St") && (await loadKnowledge(gone)).ways?.includes("visit") === true);
+      check("taking it off lets the change through", (await setAddress(gone, here, addr(""))).ok && (await setWays(gone, ["online"], {})).ok);
+      const house = await setAddress(gone, here, addr("1 Home Lane"));
+      check("nor can one be added by accident after that", !house.ok && Boolean(house.errors.share) && (await row()).addressLine1 === null);
+      check("unless the owner says it can be given out", (await setAddress(gone, here, addr("1 Office Park"), true)).ok && (await row()).addressLine1 === "1 Office Park");
+      check("once agreed, other answers aren't held up by it", (await setWays(gone, ["travel"], area("Austin"))).ok);
+      const theirs = (await db.query.locations.findFirst({ where: eq(locations.tenantId, other) }))!.id;
+      check("another business's location can't be changed", !(await setAddress(gone, theirs, addr(""), true)).ok);
+
+      console.log("\nOpening hours");
+      const day = (n: number, open: string, close: string) => ({ day: n, open, close });
+      const was = async (id = here) => (await row(id)).hours;
+      const hours = async (next: BusinessHours[], id = here) => saveHours(gone, id, next, await was(id));
+      const bad = async (label: string, next: BusinessHours[], field: string) => { const r = await hours(next); check(label, !r.ok && Boolean(r.errors[field]), JSON.stringify(r)); };
+      const kept = JSON.stringify(await was());
+      await bad("no days", [], "hours");
+      await bad("overlapping", [day(1, "09:00", "13:00"), day(1, "12:00", "17:00")], "hours.1");
+      await bad("under an hour", [day(1, "09:00", "09:30")], "hours.1");
+      check("none of those changed anything", JSON.stringify(await was()) === kept);
+      const wide = [day(2, "13:00", "17:00"), day(2, "09:00", "12:00"), day(5, "18:00", "02:00")];
+      const saved = await hours(wide);
+      check("a break and a late close save, in order", saved.ok && saved.outside === null && JSON.stringify((await was()).map((h) => `${h.day} ${h.open}`)) === '["2 09:00","2 13:00","5 18:00"]', JSON.stringify(saved));
+      check("the agent is told them", (await loadKnowledge(gone)).factsBlock.includes("Tue 09:00-12:00 and 13:00-17:00, Fri 18:00-02:00 (next day)"));
+      const TZ = "America/Chicago";
+      const next = (weekday: number, time: string, after = 0) => {
+        for (let d = 2 + after; ; d++) {
+          const date = formatInTimeZone(new Date(Date.now() + d * 86_400_000), TZ, "yyyy-MM-dd");
+          if (new Date(`${date}T12:00:00Z`).getUTCDay() === weekday) return fromZonedTime(`${date}T${time}:00`, TZ);
+        }
+      };
+      const [who] = await db.insert(contacts).values({ tenantId: gone, displayName: "Sam", primaryPhone: "+15125550190" }).returning();
+      const booking = (startsAt: Date, more: Partial<typeof appointments.$inferInsert> = {}) => ({
+        tenantId: gone, contactId: who.id, locationId: here, service: "Cut", startsAt, endsAt: new Date(startsAt.getTime() + 3600_000), status: "confirmed" as const, ...more });
+      const before = await db.insert(appointments).values([
+        booking(next(2, "09:00")), booking(next(2, "16:00")), booking(next(2, "16:00"), { status: "cancelled" }), booking(next(6, "00:30")),
+        booking(next(2, "15:30"), { locationId: null }), booking(new Date(Date.now() - 7 * 86_400_000)),
+      ]).returning();
+      const same = await hours(wide);
+      check("bookings inside the hours aren't counted, one after midnight included", same.ok && same.outside === null, JSON.stringify(same));
+      const short = await hours([day(2, "09:00", "12:00"), day(5, "18:00", "01:00")]);
+      check("a shorter week counts the live, upcoming ones left outside", short.ok && short.outside?.count === 3 && /at \d/.test(short.outside.first), JSON.stringify(short));
+      const now = await db.query.appointments.findMany({ where: eq(appointments.tenantId, gone) });
+      check("and leaves every booking as it was", now.length === before.length && before.every((b) => now.some((n) => n.id === b.id && n.status === b.status && n.startsAt.getTime() === b.startsAt.getTime())));
+      const ctx = async () => ({ tenant: (await db.query.tenants.findFirst({ where: eq(tenants.id, gone) }))!, location: await row(), contactId: "", conversationId: "" });
+      const offered = ((await executeTool(await ctx(), "check_availability", { service: "x", days: 14 })).slots ?? []) as { starts_at: string }[];
+      check("only the new hours are offered", offered.length > 0 && offered.every((s) => formatInTimeZone(s.starts_at, TZ, "i HH:mm") < "2 12:00" || formatInTimeZone(s.starts_at, TZ, "i") >= "5"), JSON.stringify(offered));
+      check("two openings that touch hold a booking across them", insideHours(next(1, "11:30"), new Date(next(1, "11:30").getTime() + 3600_000), [day(1, "09:00", "12:00"), day(1, "12:00", "17:00")], TZ) &&
+        !insideHours(next(1, "11:30"), new Date(next(1, "11:30").getTime() + 3600_000), [day(1, "09:00", "12:00"), day(1, "12:30", "17:00")], TZ));
+      check("24:00 is midnight", insideHours(next(1, "23:00"), new Date(next(1, "23:00").getTime() + 3600_000), [day(1, "18:00", "24:00")], TZ));
+
+      await savePrices(gone, await edit(gone, mins("Cut", "240")));
+      const tight = await hours([day(2, "09:00", "12:00")]);
+      check("a day too short for a service is refused, and names it", !tight.ok && tight.errors.hours.includes("Cut (240 minutes)") && (await was()).length === 2, JSON.stringify(tight));
+      check("one that fits it exactly isn't", (await hours([day(2, "09:00", "13:00")])).ok);
+      const old = await was();
+      const race = await Promise.all([saveHours(gone, here, [day(2, "09:00", "14:00")], old), saveHours(gone, here, [day(3, "09:00", "14:00")], old)]);
+      check("two saves from the same page: one is kept, the other told", race.filter((r) => r.ok).length === 1 && race.some((r) => !r.ok && /changed somewhere else/.test(r.errors.hours)), JSON.stringify(race));
+      const both = await Promise.all([hours([day(2, "09:00", "13:00")]), savePrices(gone, await edit(gone, mins("Cut", "300")))]);
+      const longest = Math.max(...(await was()).map((h) => Number(h.close.slice(0, 2)) - Number(h.open.slice(0, 2)))) * 60;
+      check("a shorter day and a longer service at once can't both pass", both.filter((r) => r.ok).length === 1 && (await settings(gone)).serviceMinutes!.Cut <= longest, JSON.stringify(both));
+      check("another business's hours can't be changed", !(await saveHours(gone, theirs, [day(1, "09:00", "17:00")], await was(theirs))).ok && !(await saveHours(gone, "nope", [day(1, "09:00", "17:00")], [])).ok);
+
+      const [second] = await db.insert(locations).values({ tenantId: gone, name: "Second shop", timezone: TZ, hours: [day(3, "09:00", "17:00")], serviceArea: ["Waco"], addressLine1: "2 Example Rd", city: "Waco" }).returning();
+      const firstBefore = JSON.stringify(await row());
+      check("with two locations, hours and address change only the one named", (await hours([day(4, "10:00", "18:00")], second.id)).ok && (await setAddress(gone, second.id, addr("3 Example Rd", "Waco"), true)).ok &&
+        JSON.stringify(await row()) === firstBefore && (await row(second.id)).addressLine1 === "3 Example Rd" && (await was(second.id))[0].day === 4);
+      check("and so do areas", (await setWays(gone, ["travel"], { [second.id]: "Waco, Temple" })).ok && (await row(second.id)).serviceArea.join() === "Waco,Temple" && (await areas()) === "Austin", JSON.stringify(await row()));
+      const loose = await hours([day(4, "10:00", "11:00")], second.id);
+      check("a booking with no location isn't put down to either", loose.ok && loose.outside === null);
+    }
 
     console.log("\nPrices: one business can't touch another");
     const foreign = await savePrices(id, { ...(await edit(other, price("Diagnostic visit", "1"))) });

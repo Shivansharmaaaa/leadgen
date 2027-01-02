@@ -155,7 +155,8 @@ async function fillCalendar(c: Clone, fraction: number) {
     const weekday = Number(formatInTimeZone(fromZonedTime(`${day}T12:00:00`, c.tz), c.tz, "i")) % 7;
     for (const w of c.location.hours.filter((h) => h.day === weekday)) {
       let t = fromZonedTime(`${day}T${w.open}:00`, c.tz);
-      const close = fromZonedTime(`${day}T${w.close}:00`, c.tz);
+      // A close at or before the open is the next morning.
+      const close = new Date(fromZonedTime(`${day}T${w.close}:00`, c.tz).getTime() + (w.close <= w.open ? 86400_000 : 0));
       while (t.getTime() + 3600_000 <= close.getTime()) {
         if (Math.random() < fraction) {
           rows.push({ tenantId: c.tenant.id, contactId: holder.id, service: "Existing booking", status: "confirmed",
