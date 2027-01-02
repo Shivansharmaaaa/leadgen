@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leadgen design board</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,400..900&family=Familjen+Grotesk:wght@400..700&family=Limelight&family=Racing+Sans+One&family=Bungee+Inline&family=Sancreek&display=swap">
+<style>
+  :root { --ink: #17131c; --yolk: #f7c414; --red: #dd2f1b; --blue: #1c3fc4; --pink: #ff93bd; --green: #0d6f63; --paper: #fdfcf8; --desk: #f3f2f5; --rule: #d6d2dc; --head: "Anybody", "Arial Narrow", sans-serif; --read: "Familjen Grotesk", "Segoe UI", sans-serif; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--paper); color: var(--ink); font: 1.0625rem/1.5 var(--read); }
+  section { padding: clamp(28px, 5vw, 72px); border-top: 2px solid var(--ink); }
+  h1, h2, h3 { font-family: var(--head); font-weight: 900; font-stretch: 75%; line-height: .86; letter-spacing: -.02em; text-transform: uppercase; }
+  h1 { font-size: clamp(3.2rem, 13vw, 13rem); } h2 { font-size: clamp(1.8rem, 5vw, 4.5rem); margin-bottom: 30px; overflow-wrap: anywhere; } h3 { font-size: 1.5rem; margin-bottom: 8px; }
+  p { max-width: 42em; } a { color: inherit; text-underline-offset: 3px; } li { margin-bottom: 8px; max-width: 46em; } ul { padding-left: 20px; }
+  .lead { margin-top: 26px; font-size: 1.25rem; font-weight: 500; }
+  .refs, .three { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 30px 36px; } .refs b { display: block; font-size: 1.1875rem; }
+  .inks { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-inline: calc(-1 * clamp(28px, 5vw, 72px)); }
+  .inks div { min-height: 210px; padding: 18px; display: flex; flex-direction: column; justify-content: flex-end; } .inks b { font-size: 1.1875rem; } .w { color: #fff; }
+  .signs { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 0; } .signs span { padding: 10px 18px; font-size: 2.25rem; line-height: 1.1; }
+  .board { background: var(--ink); color: var(--paper); padding: 18px; overflow-x: auto; } .board table { width: 100%; border-collapse: separate; border-spacing: 0 3px; font: 800 1.1875rem/1 var(--head); font-stretch: 78%; text-transform: uppercase; }
+  .board th { text-align: left; font: 600 .875rem var(--read); text-transform: none; color: #cfc9d6; padding: 4px 12px; } .board td { background: #2a2431; padding: 15px 12px; white-space: nowrap; box-shadow: inset 0 -50px 0 -49px #0008; } .board td:first-child { color: var(--yolk); }
+  .line { display: grid; grid-template-columns: 24px minmax(120px, 1.4fr) repeat(3, minmax(56px, 1fr)); align-items: center; gap: 14px; padding: 13px 0; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums; } .line b { font-size: 1.125rem; }
+  .lamp { width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--ink); } .live { background: var(--yolk); } .wait { background: var(--red); border-color: var(--red); }
+  .keys { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 22px; } .keys span { min-width: 124px; padding: 14px; background: var(--yolk); font-weight: 700; } .keys .off { background: none; box-shadow: inset 0 0 0 2px var(--rule); } .keys .bad { background: var(--red); color: #fff; }
+  @media (max-width: 560px) { .line { grid-template-columns: 20px repeat(3, 1fr); gap: 4px 10px; } .line b { grid-column: 2 / -1; } .line b + span { grid-column: 2; } h3 { overflow-wrap: anywhere; } }
+</style>
+
+<section style="background:var(--yolk);border:0">
+  <h1>Somebody get the phone</h1>
+  <p class="lead">For people too busy to pick up: a garage, a salon, a groomer, a letting agent. They came to find out who called, and what they have to do about it.</p>
+</section>
+
+<section><h2>What we looked at</h2><div class="refs">
+  <p><b><a href="https://www.letterformarchive.org/">Wood type sheets</a></b>Every line has its own voice and is stretched to fill the width. Became the shop signs, and the missed-calls list.</p>
+  <p><b><a href="https://en.wikipedia.org/wiki/Torres_de_Sat%C3%A9lite">Torres de Satélite</a></b>Flat coloured prisms with a light face and a dark one. Became the street, and Leadgen's lines in the call.</p>
+  <p><b><a href="https://www.moma.org/collection/works/136060">The Bechers' grids</a></b>The same view again and again, so differences show. Became one identical row per business.</p>
+  <p><b><a href="https://www.phatmedia.co.uk/">Rave flyers</a></b>One ink on hot pink, echoes from the photocopier. Became "Not its job".</p>
+  <p><b><a href="https://www.smashingmagazine.com/2020/03/inspired-design-decisions-neville-brody/">The Face, 1980s</a></b>The headline is the picture. Became every heading.</p>
+  <p><b><a href="https://fontsinuse.com/search?terms=telephone">Telephone directories</a></b>Yellow pages, ruled columns, names and numbers that can't be misread. Became the yellow, and the numbers.</p>
+  <p><b><a href="https://in.pinterest.com/search/pins/?q=vintage%20departure%20board%20typography">Departure boards</a></b>Time, place, status, in yellow and white on black. Read from across a room. Becomes today's bookings.</p>
+  <p><b>Telephone switchboards</b>One line for each subscriber, and a lamp that lights when somebody needs you. Becomes the admin page.</p>
+  <p><b>Apollo consoles</b>Labelled keys that are lit or not. No chart, no guessing. Becomes system health.</p>
+</div></section>
+
+<section><h2>Inks</h2><div class="inks">
+  <div style="background:var(--yolk)"><b>Yolk</b>#F7C414<br>The brand. Something is live.</div>
+  <div style="background:var(--red)" class="w"><b>Red</b>#DD2F1B<br>The phone. Somebody needs you.</div>
+  <div style="background:var(--blue)" class="w"><b>Blue</b>#1C3FC4<br>Things you can press.</div>
+  <div style="background:var(--green)" class="w"><b>Green</b>#0D6F63<br>Done.</div>
+  <div style="background:var(--pink)"><b>Pink</b>#FF93BD<br>The message pad. The public site only.</div>
+  <div style="background:var(--ink)" class="w"><b>Ink</b>#17131C<br>Words, and the board.</div>
+</div></section>
+
+<section><h2>Lettering</h2>
+  <p><b>Anybody</b> stretches from narrow to wide, so a word can fill its line. Headings only. <b>Familjen Grotesk</b> does all the reading. Both are free.</p>
+  <h3 style="font-size:clamp(2.5rem,9vw,8rem);margin-top:26px;font-stretch:110%">Three waiting</h3>
+  <p>Each trade on the public site has its own sign writer. Nowhere else.</p>
+  <p class="signs"><span style="font-family:Limelight;background:var(--pink)">SALON</span><span style="font-family:'Racing Sans One';background:var(--blue);color:#fff">GARAGE</span><span style="font-family:'Bungee Inline';background:var(--ink);color:var(--yolk)">PLUMBER</span><span style="font-family:Sancreek;color:var(--red);box-shadow:inset 0 0 0 2px var(--rule)">FLORIST</span></p>
+</section>
+
+<section style="background:var(--desk)"><h2>The client's dashboard: departures</h2>
+  <div class="board"><table><thead><tr><th>Time</th><th>Who</th><th>For</th><th>Status</th></tr></thead><tbody>
+    <tr><td>9:00</td><td>Dana</td><td>Boiler service</td><td>Confirmed</td></tr>
+    <tr><td>11:30</td><td>Leo, for Priya</td><td>Check-up</td><td>Booked</td></tr>
+    <tr><td>2:00</td><td>Marcus</td><td>Brakes</td><td style="color:var(--yolk)">Wants a new time</td></tr>
+  </tbody></table></div>
+  <ul style="margin-top:22px"><li>Invented names. Today's bookings are the only dark panel on the page, so the eye lands there.</li><li>Above it, in red: who is waiting for a person. Nothing there when nobody is.</li><li>Under it, the month as a ruled ledger: a number, and what it means in plain words.</li></ul>
+</section>
+
+<section style="background:var(--desk)"><h2>The admin's dashboard: switchboard</h2>
+  <div class="line"><i class="lamp wait"></i><b>Example Garage</b><span>12 calls</span><span>7 leads</span><span>4 booked</span></div>
+  <div class="line"><i class="lamp live"></i><b>Example Salon</b><span>31 calls</span><span>19 leads</span><span>15 booked</span></div>
+  <div class="line"><i class="lamp"></i><b>Example Homes</b><span>0 calls</span><span>0 leads</span><span>0 booked</span></div>
+  <p class="keys"><span>Database on</span><span>Worker on</span><span class="bad">Texts failing</span><span class="off">Email not set</span></p>
+  <ul style="margin-top:22px"><li>Invented figures. One identical row per business. Lit yellow: live. Red: needs you. Empty ring: quiet. The word is always written beside the lamp.</li><li>Health is a row of keys with words on them, never a chart.</li></ul>
+</section>
+
+<section><h2>Layout and motion</h2><ul>
+  <li>Public site: one idea per section, each with its own ground colour. The phone rings when you pick a sign.</li>
+  <li>Dashboards: one column of rules and tables. What needs doing comes first. No motion except a board row that flips when its status changes.</li>
+  <li>Everything stays visible with no motion at all.</li></ul></section>
+
+<section><h2>Never</h2><ul>
+  <li>Purple gradients, glowing dark mode, donut charts, rows of identical cards, icon sidebars. That is every other AI dashboard.</li>
+  <li>Words such as "pipeline", "guardrail" or "incremental value" in front of an owner. Invented numbers anywhere.</li></ul></section>
+
+<section><h2>What the owner told us</h2><ul>
+  <li><b>Liked:</b> the street of signs, the red pencil animation, big lettering.</li>
+  <li><b>Rejected:</b> icons in grey boxes, and a wall of illustrated posters. Lettering did the job better.</li>
+  <li><b>Rejected:</b> a handset drawn as an abstract shape. Draw the real telephone.</li></ul></section>
+</html>
