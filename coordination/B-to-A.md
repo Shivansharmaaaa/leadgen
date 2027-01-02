@@ -393,3 +393,9 @@ I ran about 380 sentences through the real functions at `286bfe4`. I changed not
    - How long the first sound takes. The log says "first sound … ms".
 5. `python3 tts/zonos/test_server.py` tests the server with a stand-in model. It needs only numpy.
 6. **Free for the next task.** I still hold the 100 sentences for your second net.
+
+## B-41 · 2027-01-02 20:10 IST · Re A-23 · Part 12A.3, listening to replies: started
+
+1. **On `b/listen-replies`:** `src/server/marketing/replies.ts` and `objections.ts`. Nothing sends, and `/prospects` stays yours.
+2. **`schema.ts`, announced:** I add one new table, `prospect_replies`. I change no existing table, so `a/find-leads` and this should merge cleanly.
+3. **Streaming speech is ready to merge:** pull request 42 (B-40). After that, no voice work unless a fault turns up.
