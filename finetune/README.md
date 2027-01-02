@@ -87,8 +87,10 @@ called tools voice no longer offers, every tool was always on offer, tool
 results carried across turns. The pipeline now is:
 
 1. `scripts/finetune-export.ts`: prompt kit (tools, each tenant's facts, Gate 2's hold patterns).
-2. `finetune/dialogues.py --real-callers`: scripted calls for the three seeded
-   tenants (HVAC, immigration, admissions): booking, urgent, objections,
+2. `finetune/dialogues.py --real-callers`: scripted calls for the seven seeded
+   tenants (HVAC, immigration, admissions, and since 2 Jan 2027 a garage, a
+   letting agent, a dog groomer and a salon; no model has been trained on those
+   four yet): booking, urgent, objections,
    questions, services not offered, callbacks, outbound. Prices and policies
    come from the tenant's facts; times are filled from the slots the
    calendar note actually offered. About 35% of name turns are real caller
