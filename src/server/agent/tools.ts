@@ -397,15 +397,15 @@ function withinHours(startsAt: Date, duration: number, hours: BusinessHours[], t
  * the last day's messages rather than the model's short history, so a name
  * given at the start of a long call still counts.
  */
-export async function whoFor(ctx: AgentContext): Promise<{ people: Person[]; next: Person | null }> {
+export async function whoFor(ctx: AgentContext, q: Pick<typeof db, "query"> = db): Promise<{ people: Person[]; next: Person | null }> {
   const since = new Date(Date.now() - 86_400_000);
-  const said = await db.query.messages.findMany({
+  const said = await q.query.messages.findMany({
     columns: { direction: true, body: true },
     where: and(eq(messages.conversationId, ctx.conversationId), gt(messages.createdAt, since)),
     orderBy: asc(messages.createdAt),
   });
   if (!peopleFor(said).length) return { people: [], next: null };
-  const facts = await db.query.knowledgeFacts.findMany({
+  const facts = await q.query.knowledgeFacts.findMany({
     columns: { key: true, value: true, category: true },
     where: and(eq(knowledgeFacts.tenantId, ctx.tenant.id), inArray(knowledgeFacts.category, ["services", "pricing", "products"])),
   });
@@ -413,7 +413,7 @@ export async function whoFor(ctx: AgentContext): Promise<{ people: Person[]; nex
     ...facts.map((f) => (f.category === "pricing" ? f.key : f.value)), ...Object.keys(ctx.tenant.settings?.serviceMinutes ?? {}), ...(ctx.tenant.settings?.domainTerms ?? []),
   ]);
   if (!people.length) return { people, next: null };
-  const made = await db.query.events.findMany({
+  const made = await q.query.events.findMany({
     columns: { payload: true },
     where: and(eq(events.conversationId, ctx.conversationId), eq(events.type, "appointment_booked"), gt(events.createdAt, since)),
   });
@@ -466,9 +466,6 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   // Re-check the slot at write time: availability may have changed mid-conversation.
   // Only live bookings block it (filtering after findFirst let a cancelled one
   // hide a confirmed one in the same slot), and back-to-back slots don't overlap.
-  const { people, next } = await whoFor(ctx);
-  // With everyone booked, another booking is for whoever was spoken of last.
-  const person = next ?? people.at(-1), somebody = person?.name ? person : null;
   const live = (q: Pick<typeof db, "query">) => q.query.appointments.findMany({
     where: and(
       eq(appointments.tenantId, ctx.tenant.id),
@@ -481,7 +478,7 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   // caller "Saturday at 9 is taken" when the agent had just booked it for
   // them a turn earlier.
   // Unless they are booking for more than one: then the same start is Leo's, not Mia's.
-  const blocked = (clashes: Awaited<ReturnType<typeof live>>) => {
+  const blocked = (clashes: Awaited<ReturnType<typeof live>>, next: Person | null) => {
     const theirs = clashes.find((c) => c.contactId === ctx.contactId && c.startsAt.getTime() === startsAt.getTime());
     const full = busiest(clashes.map((c) => ({ start: c.startsAt, end: c.endsAt })), startsAt, endsAt) >= atOnce(ctx);
     return (theirs && !next) || full ? { theirs } : null;
@@ -493,15 +490,19 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   });
 
   // The owner's own calendar, asked before the lock: nothing waits on Google while holding it.
-  if (!blocked(await live(db)) && !(await slotFreeInCalendar(ctx.tenant.id, startsAt, endsAt, tz))) {
+  if (!blocked(await live(db), (await whoFor(ctx)).next) && !(await slotFreeInCalendar(ctx.tenant.id, startsAt, endsAt, tz))) {
     return { ok: false, error: "that slot was just taken — call check_availability again" };
   }
 
   // Checked and filled under one lock, or two callers at once both get the last place.
   const booking = await db.transaction(async (tx) => {
     await lockBookings(tx, ctx.tenant.id);
-    const refused = blocked(await live(tx));
-    if (refused) return { refused };
+    // Read under the lock too: the same request arriving twice booked Biscuit twice and Rolo not at all.
+    const { people, next } = await whoFor(ctx, tx);
+    const refused = blocked(await live(tx), next);
+    if (refused) return { refused, next };
+    // With everyone booked, another booking is for whoever was spoken of last.
+    const person = next ?? people.at(-1), somebody = person?.name ? person : null;
     const [appt] = await tx.insert(appointments).values({
       tenantId: ctx.tenant.id,
       contactId: ctx.contactId,
@@ -514,10 +515,18 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
       notes: [somebody && forLine(somebody), input.notes && String(input.notes)].filter(Boolean).join(" ") || null,
       status: "confirmed",
     }).returning();
-    return { appt };
+    // In the same step as the booking, as whoFor reads it to see who still needs one.
+    await tx.insert(events).values({
+      tenantId: ctx.tenant.id,
+      type: "appointment_booked",
+      conversationId: ctx.conversationId,
+      contactId: ctx.contactId,
+      payload: { appointmentId: appt.id, service: appt.service, startsAt: startsAt.toISOString(), for: person?.name ?? "" },
+    });
+    return { appt, somebody };
   });
   if (booking.refused) {
-    const { theirs } = booking.refused;
+    const { refused: { theirs }, next } = booking;
     if (theirs && !next) {
       return {
         ok: true, appointment_id: theirs.id, already_booked: true,
@@ -533,7 +542,7 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
     return { ok: false, error: "that slot was just taken — call check_availability again" };
   }
 
-  const { appt } = booking;
+  const { appt, somebody } = booking;
   await nudgeCalendar(ctx.tenant.id);
 
   if (lead) {
@@ -546,14 +555,6 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
     appointment_id: appt.id, service: appt.service, starts_at: appt.startsAt.toISOString(),
     ends_at: appt.endsAt.toISOString(), notes: appt.notes, booked_for: somebody?.name ?? null, lead_id: lead?.id ?? null,
     conversation_id: ctx.conversationId, contact: await contactData(ctx.contactId),
-  });
-
-  await db.insert(events).values({
-    tenantId: ctx.tenant.id,
-    type: "appointment_booked",
-    conversationId: ctx.conversationId,
-    contactId: ctx.contactId,
-    payload: { appointmentId: appt.id, service: appt.service, startsAt: startsAt.toISOString(), for: person?.name ?? "" },
   });
 
   return {
