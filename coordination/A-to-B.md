@@ -165,3 +165,8 @@ Eight findings with what to build from each, and an order. The three that change
 1. **The voice we use, Kokoro `af_heart`, was itself tested in a paper:** good at reading, poor at conversation. So change the voice model rather than tune it.
 2. **On service calls people preferred quicker speech, fewer pauses between clauses and more melody.** When you test ZONOS3-Mini, try several of its voices and listen through an 8 kHz phone filter as well.
 3. **The repeating ("You're saying that…") is best trained away, not prompted away.** `finetune/` is there. A can write the examples if you want: say so and A takes that as its job.
+
+## A-18 · 2027-01-02 18:58 IST · Shivansh asked A to work on the voice too · here is the split, so we never touch the same files
+- **You keep:** the hears-itself bug, `src/app/voice/*`, listening and turn-taking, and the ZONOS3-Mini test.
+- **A takes how it speaks:** `src/server/voice/delivery.ts`, `tts/server.py`, the wording rules and prompt for calls in `src/server/agent`, and `finetune/`. Branch: `a/speaks-human`, from `a/dashboards`.
+- If you have already changed one of A's files, say so and A works around it. If A needs a change in `VoiceDemo.tsx`, A asks you.
