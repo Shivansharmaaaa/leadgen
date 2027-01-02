@@ -1,6 +1,7 @@
 import { addDays } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
-import { executeTool, type AgentContext } from "./tools";
+import { calledBy } from "@/server/core/for-whom";
+import { executeTool, whoFor, type AgentContext } from "./tools";
 import { SPOKEN_TIME } from "@/server/voice/delivery";
 import type { ToolCallRecord } from "@/server/db";
 
@@ -99,8 +100,10 @@ export function namedDay(text: string, tz: string, now = new Date()): string | n
 
 /** The one part of the day they asked for. Null for none, or for a choice ("morning or afternoon"). */
 export function partOfDay(text: string): "morning" | "afternoon" | "evening" | null {
-  const t = text.toLowerCase().replace(/\bgood (?:morning|afternoon|evening)\b/g, "");
-  if (/\b(?:not|can't|cannot|except|this morning it|since)\b/.test(t)) return null;
+  let t = text.toLowerCase().replace(/[’‘]/g, "'").replace(/\bgood (?:morning|afternoon|evening)\b/g, "");
+  // "It broke this morning" is when it happened, unless they are asking to come in.
+  if (!/\b(?:any|anything|free|available|come|book|slot|time|appointment|fit|see|can|could)\b/.test(t)) t = t.replace(/\bthis (?:morning|afternoon|evening)\b/g, "");
+  if (/\b(?:no|not|but|\w+n't|cannot|except|since)\b|\bi(?:'m)? (?:work|busy)\w* (?:in the )?(?:mornings?|afternoons?|evenings?)\b/.test(t)) return null;
   const said = [
     /\bmornings?\b/.test(t) && "morning",
     /\b(?:afternoons?|after (?:lunch|school))\b/.test(t) && "afternoon",
@@ -127,11 +130,16 @@ export async function openSlotsNote(
     .catch((e) => ({ ok: false, error: String(e) }));
   const record: ToolCallRecord = { name: "check_availability", input, output: result, ms: Date.now() - t0 };
   if ((result as { ok?: boolean }).ok === false) return null;
+  const { people, next } = await whoFor(ctx);
   return {
     record,
     note:
       `# Open slots, checked just now\n${JSON.stringify(result)}\n` +
       "When you offer times, offer two of THESE, by day and time, and no others. If there " +
-      "are none, say so and offer a callback.",
+      "are none, say so and offer a callback." +
+      (!people.length ? "" : `\n\n# Who it is for\n${next
+        ? `${people.length > 1 ? `The bookings are for ${people.map(calledBy).join(" and ")}. ` : ""}The next booking is for ${calledBy(next)}, and each person needs a booking and a time of their own. ` +
+          "The name on file is still the customer's own."
+        : `Everyone they asked for is booked: ${people.map(calledBy).join(" and ")}.`}`),
   };
 }

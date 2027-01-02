@@ -9,7 +9,7 @@ import type { Channel } from "@/server/core/types";
 import { buildSystemPrompt } from "./prompt";
 import { recall } from "@/server/memory/store";
 import { TOOL_DEFS, executeTool, availabilityChecked, type AgentContext } from "./tools";
-import { openSlotsNote } from "./scheduling";
+import { openSlotsNote, partOfDay } from "./scheduling";
 import { getProvider, type LlmHistory, type ToolSpec, LlmError } from "./providers";
 
 const MAX_TOOL_ITERATIONS = 6;
@@ -172,8 +172,8 @@ export async function runAgentTurn(opts: {
   // form-lead note above survives; nothing when the tenant has no hours.
   {
     const said = ordered.filter((m) => m.direction === "inbound").map((m) => m.body);
-    ctx.heard = said.join(" ");
-    const slots = await openSlotsNote(ctx, null, said.at(-1));
+    ctx.heard = said.join("\n");
+    const slots = await openSlotsNote(ctx, null, said.slice(-3).reverse().find((b) => partOfDay(b)));
     if (slots) {
       toolRecords.push(slots.record);
       context += `\n\n${slots.note}`;

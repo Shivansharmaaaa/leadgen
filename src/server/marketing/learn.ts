@@ -313,7 +313,7 @@ export function recommendPlay(c: Candidate, allowed: Play[], signals: string[], 
   const play = [...allowed].sort((a, b) => score(b) - score(a))[0];
 
   const why = matched(play);
-  const fits = why ? `Fits because: ${SIGNAL_KINDS[why as SignalKind].label.toLowerCase()}.` : "A general approach allowed for this trade and country.";
+  const fits = why ? `Fits because: ${SIGNAL_KINDS[why as SignalKind].label.toLowerCase()}.` : "A general approach allowed for this kind of business and country.";
   const trade = c.trades.map((t) => TRADES[t].label).join("/") || "these businesses";
   const same = model.examples.filter((e) => playId(e.play!) === play.id && e.trades.some((t) => c.trades.includes(t)));
   const yes = same.filter((e) => e.label === 1).length;

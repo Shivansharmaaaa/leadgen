@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { TRADES } from "@/server/features/demo-request";
+import { Call } from "./_site/Call";
 import { DemoForm } from "./_site/DemoForm";
 import { Frame } from "./_site/Frame";
+import { PickedTrade } from "./_site/Picked";
 import { Roll } from "./_site/Roll";
 import { Street } from "./_site/Street";
 import f from "./_site/front.module.css";
@@ -11,23 +13,12 @@ export const metadata: Metadata = {
   description: "An AI front desk for businesses that are too busy to pick up. It answers calls, texts, emails and website chat, books people in, and hands over to a person when it should.",
 };
 
-const CALL: [who: "Caller" | "Leadgen", said: string][] = [
-  ["Leadgen", "Hi, thanks for calling Example Plumbing. You’re through to an AI assistant. What can I help you with?"],
-  ["Caller", "Yeah, my water heater’s leaking. There’s water on the garage floor."],
-  ["Leadgen", "Okay, a leaking water heater. Is it a slow drip or a steady flow?"],
-  ["Caller", "Slow drip. I’ve put a bucket under it."],
-  ["Leadgen", "Got it. I have Tuesday at 10 AM or Tuesday at 2 PM. Which suits you?"],
-  ["Caller", "Ten’s good."],
-  ["Leadgen", "And what name should I put it under?"],
-  ["Caller", "Dana."],
-  ["Leadgen", "Thanks, Dana. You’re booked for Tuesday at 10 AM."],
-];
-
 export default async function Home({ searchParams }: { searchParams: Promise<{ demo?: string | string[] }> }) {
   const { demo } = await searchParams;
   return (
     <Frame wide>
       <div className={f.front}>
+        <PickedTrade>
         <section className={f.hero}>
           <h1><span>Somebody get</span> <span>the phone.</span></h1>
           <div className={f.say}>
@@ -68,35 +59,28 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
           </ol>
         </section>
 
-        <section className={f.spread}>
-          <h2>The call</h2>
-          <p className={f.note}>This is an example we wrote. Example Plumbing and Dana aren&rsquo;t real. Real calls vary, and there&rsquo;s a short pause before each reply.</p>
-          <ol className={f.talk}>
-            {CALL.map(([who, said], i) => (
-              <li key={i} className={who === "Leadgen" ? f.us : undefined}><b>{who}</b>{said}</li>
-            ))}
-          </ol>
-        </section>
+        <section id="call" className={f.spread}><Call /></section>
+        </PickedTrade>
 
         <section className={f.flyer}>
           <h2><span>Not its</span> <span>job</span></h2>
           <dl>
             <div>
-              <dt>Someone smells gas</dt>
+              <dt style={{ "--size": 10.9 } as React.CSSProperties}>Someone smells gas</dt>
               <dd>
                 It gives a fixed safety message: leave the house, don&rsquo;t switch anything on or off, and call 911 (999 in the UK) or the gas company from
                 outside. Then it texts whoever is on call, at any hour, once you&rsquo;ve added their mobile.
               </dd>
             </div>
             <div>
-              <dt>A customer is angry</dt>
+              <dt style={{ "--size": 10.7 } as React.CSSProperties}>A customer is angry</dt>
               <dd>
-                Strong complaints, refund demands and talk of lawyers go to your team, and the AI stops replying.
+                Formal complaints, refund demands and threats to sue go to your team, and the AI stops replying.
                 It looks for particular words, so it won&rsquo;t catch every unhappy customer.
               </dd>
             </div>
             <div>
-              <dt>They want a person</dt>
+              <dt style={{ "--size": 11.1 } as React.CSSProperties}>They want a person</dt>
               <dd>
                 It tells them someone will get back to them and texts your team. If you&rsquo;re closed and it isn&rsquo;t an
                 emergency, that text waits until you open. It can&rsquo;t transfer a live call.
@@ -152,7 +136,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
               Tell us a little about yours and we&rsquo;ll set up a demo.
             </p>
           </div>
-          <DemoForm trades={TRADES} returned={typeof demo === "string" ? demo : undefined} />
+          <div className={f.pad}>
+            <p className={f.padHead} aria-hidden="true"><span>Telephone message</span><small>To: Leadgen</small></p>
+            <p className={f.ticks} aria-hidden="true"><span>Telephoned</span><span>Will call again</span><span data-on>Wants a demo</span></p>
+            <DemoForm trades={TRADES} returned={typeof demo === "string" ? demo : undefined} />
+          </div>
         </section>
       </div>
     </Frame>

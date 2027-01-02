@@ -41,7 +41,7 @@ export default async function ProspectsPage({ searchParams }: { searchParams: Pr
       </p>
 
       <form style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end", marginBottom: 28 }}>
-        <Select name="trade" label="Trade" value={trade} all="All trades" options={TRADE_KEYS.map((k) => [k, TRADES[k].label])} />
+        <Select name="trade" label="Kind of business" value={trade} all="All kinds" options={TRADE_KEYS.map((k) => [k, TRADES[k].label])} />
         <Select name="city" label="City" value={city} all="All cities" options={cities.map((c) => [c, c])} />
         <Select name="status" label="Status" value={status} all="Next best" options={Object.entries(STATUS)} />
         <button style={{ ...button("var(--accent)"), borderRadius: 8 }}>Show</button>

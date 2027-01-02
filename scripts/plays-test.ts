@@ -1,4 +1,5 @@
 import { PLAYS, playsFor } from "@/server/marketing/plays";
+import { readTrades } from "@/server/marketing/signals";
 
 /**
  * Which outreach plays a prospect is offered, and what their drafts may say.
@@ -12,6 +13,7 @@ function check(label: string, ok: boolean, detail = "") {
   if (!ok) failures++;
 }
 const SIGNALS = ["hiring_front_desk", "reviews_no_callback", "running_ads", "new_location", "new_licence", "closed_evenings", "no_online_booking"];
+const NOT_HOME = ["Dog grooming", "Hair salon", "Car repair", "Letting agent", "Photographer"];
 const ids = (trade: string, country: string, signals: string[]) => playsFor({ trade, country, signals }).map((p) => p.id);
 const emailed = PLAYS.filter((p) => p.channel === "email" || p.channel === "partner");
 
@@ -24,6 +26,10 @@ check("Google's calls are a US play", ids("HVAC", "US", ["closed_evenings"]).inc
 for (const c of ["CA", "GB"]) check(`… and not offered in ${c}`, !ids("HVAC", c, ["closed_evenings"]).includes("google_call_check"));
 check("a roofer isn't offered a play for other trades", !ids("Roofing", "US", ["new_licence"]).includes("new_licence"));
 check("'Plumbing/HVAC' counts as both trades", ids("Plumbing/HVAC", "US", ["new_licence"])[0] === "new_licence");
+for (const t of NOT_HOME) check(`${t}: met where they work, not at a trade counter or about licences`, ids(t, "US", SIGNALS).includes("quiet_visit") && !["trade_counter", "google_call_check", "new_licence"].some((id) => ids(t, "US", SIGNALS).includes(id)));
+check("home trades keep the trade counter", ids("HVAC", "US", []).includes("trade_counter") && !ids("HVAC", "US", []).includes("quiet_visit"));
+check("a car garage isn't a garage door firm", readTrades("Garage").join() === "car_repair" && readTrades("Garage doors").join() === "garage" && readTrades("Garage door repair").join() === "garage" && readTrades("Wedding photographer").length === 0);
+check("only home trades are spoken to as trades", PLAYS.filter((p) => !p.fits.trades || p.fits.trades.includes("other")).every((p) => !/\btrades?\b|on a job|what the job is/i.test(p.draft({ business: "Acme" }))));
 check("a signal we don't have isn't assumed", !ids("HVAC", "US", []).includes("hiring_front_desk"));
 for (const c of ["FR", "unknown", ""]) check(`country '${c}' gets no play`, ids("HVAC", c, SIGNALS).length === 0);
 

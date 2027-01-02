@@ -1,4 +1,5 @@
 import { extractIdentifiers, extractName } from "@/server/core/extract";
+import { asksTheirName } from "@/server/core/for-whom";
 
 /**
  * Deterministic identifier harvesting: a name or number taken from what the
@@ -16,6 +17,10 @@ const is = (text: string, want: string | null) => {
   const got = extractName(text);
   check(`${JSON.stringify(text)} → ${want ?? "no name"}`, got === want, String(got));
 };
+
+console.log("\nA question about somebody else");
+for (const q of ["What's your dog's name?", "And what’s her name?", "Who is it for?", "Can I get your son's first name?"]) check(`theirs: '${q}'`, asksTheirName(q));
+for (const q of ["Can I get your name?", "What name should I put it under?", "And your last name?", "What's the best name for the booking?"]) check(`the caller's: '${q}'`, !asksTheirName(q));
 
 console.log("\nNames stated outright");
 is("My name's Dana Reyes.", "Dana Reyes");

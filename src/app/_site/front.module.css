@@ -11,7 +11,7 @@
 
 /* 1. Hero: directory yellow, a street of signs, one telephone on the roofs. */
 .front > .hero { position: relative; display: grid; gap: 28px; padding-top: 8px; padding-bottom: 0; background: var(--yolk); color: var(--ink); }
-.hero h1 { font-size: 19.5vw; font-stretch: 75%; }
+.hero h1 { overflow-wrap: normal; font-size: 19.5vw; font-stretch: 75%; }
 .say { max-width: 30em; font-size: 1.1875rem; line-height: 1.45; }
 .say p { margin: 0 0 22px; }
 .front .go { display: inline-block; padding: 17px 28px; background: var(--ink); color: var(--paper); font: 800 1.125rem/1 var(--body); text-decoration: none; transition: background 0.15s, translate 0.15s; }
@@ -29,10 +29,12 @@
   clip-path: polygon(0 3cqw, 72% 0, 100% 4cqw, 100% 100%, 0 100%);
   transition: height 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-.tower span { width: 72%; display: grid; place-items: center; writing-mode: vertical-rl; rotate: 180deg; font-size: calc(var(--size) * 1cqw); line-height: 1; text-transform: uppercase; white-space: nowrap; }
+.tower span { width: 72%; display: grid; place-items: center; writing-mode: vertical-rl; rotate: 180deg; font-size: calc(var(--size) * 1cqw); line-height: 1; text-transform: uppercase; }
 .tower:hover { filter: brightness(1.1); }
 .front .tower:focus-visible { outline: 4px solid var(--paper); outline-offset: -8px; }
 .tower[aria-pressed="true"] { --light: var(--ink); --dark: #000; --paint: var(--yolk); }
+/* One of Leadgen's lines in the call: the same tower, lying down. Before the colours, so they win. */
+.slab { --light: var(--red); --dark: #9c1a0c; --paint: var(--paper); }
 .pets { --light: #0d6f63; --dark: #064a41; }
 .salon { --light: var(--pink); --dark: #d65e8d; --paint: var(--ink); }
 /* These stand under the phone, so their signs hang lower. */
@@ -48,6 +50,7 @@
 .exchange b { display: block; margin-bottom: 6px; font-size: 0.9375rem; color: var(--yolk); }
 .exchange .picked { min-height: 0; font-size: clamp(2.5rem, 5vw, 4.5rem); line-height: 1; color: var(--yolk); text-transform: uppercase; }
 .exchange small { font-size: 0.9375rem; color: #bdb6c4; }
+.front .exchange a { color: var(--yolk); }
 
 /* 2. The missed calls: a sign painter's list, struck out in red pencil as it scrolls by. */
 .front > .sheet { padding-top: 40px; padding-bottom: 0; background: var(--ink); color: var(--paper); }
@@ -56,7 +59,7 @@
 .roll { margin: 0; padding: 0; list-style: none; container-type: inline-size; }
 .roll li { display: grid; gap: 4px; padding-block: 2.6cqw; }
 .roll time { font: 800 max(0.875rem, 1.9cqw)/1 var(--display); font-stretch: 75%; font-variant-numeric: tabular-nums; color: #bdb6c4; }
-.roll p { position: relative; justify-self: start; margin: 0; font-size: calc(var(--size) * 1.1cqw); line-height: 1; white-space: nowrap; text-transform: uppercase; }
+.roll p { position: relative; justify-self: start; margin: 0; font-size: calc(var(--size) * 1.1cqw); line-height: 1; text-transform: uppercase; }
 .pencil { position: absolute; inset: 0 -1.5%; width: 103%; height: 100%; overflow: visible; fill: none; stroke: #ff3b21; stroke-linecap: round; }
 .roll .pencil path { stroke-width: 9; }
 .roll .caught { margin: clamp(36px, 5vw, 72px) calc(-1 * clamp(18px, 4vw, 64px)) 0; padding: 7cqw clamp(18px, 4vw, 64px) 8cqw; background: var(--yolk); color: var(--ink); }
@@ -75,25 +78,43 @@
 .specimen li:nth-child(2) h2 { font-size: 23.6cqw; font-stretch: 150%; color: var(--blue); text-shadow: 0.03em 0.03em 0 var(--pink); }
 .specimen li:nth-child(3) h2 { font-size: 23.8cqw; font-stretch: 118%; color: var(--ink); text-shadow: 0.03em 0.03em 0 var(--red); }
 
-/* 4. Magazine spread: the call. */
-.front > .spread { position: relative; display: grid; gap: 30px; background: var(--paper); color: var(--ink); border-top: 14px solid var(--ink); }
-.spread h2 { color: var(--red); font-stretch: 50%; font-size: clamp(6rem, 23vw, 20rem); letter-spacing: 0.01em; }
-.spread .note { margin: 0; padding: 14px 16px; background: var(--yolk); font-weight: 600; max-width: 26em; }
-.talk { margin: 0; padding: 0; list-style: none; }
-.talk li { padding: 11px 0; border-top: 3px solid var(--ink); font-size: 1.125rem; line-height: 1.4; break-inside: avoid; }
-.talk b { display: block; font-size: 0.9375rem; }
-.talk .us { font-weight: 700; }
-.talk .us b { color: var(--red); }
+/* 4. The call: the phone stays put while the lines arrive from either side. */
+.front > .spread { display: grid; gap: 40px; background: var(--ink); color: var(--paper); overflow-x: clip; scroll-margin-top: 0; }
+.desk { display: grid; gap: 22px; align-content: start; }
+.desk .phone { --trim: var(--paper); position: static; width: min(100%, 300px); }
+.desk p { margin: 0; max-width: 32em; font-size: 0.9375rem; color: #bdb6c4; }
+.switch { display: flex; flex-wrap: wrap; gap: 6px; }
+:where(.switch button) { --light: var(--red); }
+.switch button { min-height: 44px; padding: 8px 13px; border: 0; background: var(--light); color: var(--paint, var(--paper)); font-size: 1.0625rem; text-transform: uppercase; cursor: pointer; }
+.switch button[aria-pressed="true"] { outline: 3px solid var(--yolk); outline-offset: 2px; }
+/* Pink on blue is too faint at this size. */
+.front .switch .tutor { --paint: var(--paper); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.talk { margin: 0; padding: 0; list-style: none; display: grid; gap: clamp(14px, 1.8vw, 26px); }
+.talk li { width: fit-content; max-width: 88%; font-size: clamp(1.25rem, 2.3vw, 2.125rem); line-height: 1.2; }
+.talk b { display: block; margin-bottom: 4px; font-size: 0.9375rem; color: var(--yolk); }
+.talk .slab {
+  justify-self: end; padding: 20px calc(22px + 1.6em) 24px 24px; color: var(--paint);
+  background: linear-gradient(90deg, var(--light) calc(100% - 1.1em), var(--dark) calc(100% - 1.1em));
+  clip-path: polygon(0 0, calc(100% - 1.1em) 0, 100% 0.7em, 100% 100%, 0 100%);
+}
+.talk .slab span { display: block; font: 800 1.06em/1.08 var(--display); font-stretch: 78%; }
+.talk .slab b { color: inherit; }
 
 /* 5. Photocopied flyer. */
 .front > .flyer { background: var(--pink); color: var(--ink); background-image: radial-gradient(#17131c26 24%, #0000 26%); background-size: 5px 5px; }
 .flyer h2 { font-size: clamp(4.5rem, 21vw, 20rem); font-stretch: 70%; rotate: -3deg; translate: -1% 0; }
 .flyer h2 span { display: block; }
 .flyer h2 span + span { text-align: right; }
-.flyer dl { margin: clamp(30px, 5vw, 64px) 0 0; display: grid; gap: 18px; }
-.flyer dl > div { padding: 20px 22px 24px; background: var(--ink); color: var(--paper); }
-.flyer dt { margin-bottom: 10px; font: 900 1.875rem/1 var(--display); font-stretch: 75%; text-transform: uppercase; color: var(--pink); }
-.flyer dd { margin: 0; }
+.flyer dl { margin: clamp(44px, 7vw, 110px) 0 0; container-type: inline-size; }
+.flyer dl > div { padding-block: clamp(20px, 3vw, 44px); }
+/* The echo of a page dragged across the photocopier's glass. */
+.flyer dt {
+  font: 900 calc(var(--size) * 1cqw)/0.86 var(--display); font-stretch: 75%; letter-spacing: -0.02em; text-transform: uppercase;
+  text-shadow: 0.028em 0.028em 0 var(--pink), 0.04em 0.04em 0 var(--ink), 0.068em 0.068em 0 var(--pink), 0.08em 0.08em 0 var(--ink), 0.108em 0.108em 0 var(--pink), 0.12em 0.12em 0 var(--ink);
+}
+.flyer dd { margin: clamp(22px, 2.4vw, 36px) 0 0; max-width: 38em; font-size: 1.125rem; font-weight: 500; }
+.flyer dl > div:nth-child(2) dd { margin-left: auto; }
 
 /* 6. Directory page. */
 .front > .directory { background: var(--yolk); color: var(--ink); }
@@ -106,7 +127,27 @@
 /* 7. The order form. */
 .front > .order { display: grid; gap: 34px; background: var(--blue); color: var(--paper); scroll-margin-top: 0; }
 .order > div p { margin: 22px 0 0; max-width: 28em; font-size: 1.1875rem; }
-.order form, .order [role="status"] { color: var(--ink); }
+/* A telephone message pad, with the sheets under it showing. */
+.pad { position: relative; z-index: 0; align-self: start; padding: 0 clamp(16px, 2.4vw, 34px) clamp(20px, 2.4vw, 34px); background: #ffc4da; color: var(--ink); }
+.pad::before, .pad::after { content: ""; position: absolute; inset: 0; z-index: -1; background: #ffc4da; rotate: 2.2deg; }
+.pad::before { background: #f09abd; rotate: -1.6deg; }
+.pad::after { background: inherit; rotate: 0deg; }
+.front .order .pad p { margin: 0; max-width: none; }
+.pad .padHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; padding: 26px 0 14px; border-bottom: 5px solid var(--red); color: var(--red); }
+.padHead span { font: 900 clamp(1.75rem, 3.6vw, 3.25rem)/0.9 var(--display); font-stretch: 75%; text-transform: uppercase; }
+.padHead small { font-size: 1rem; font-weight: 700; color: #9c1a0c; }
+.pad .ticks { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 12px 0; border-bottom: 1px solid var(--red); font-size: 0.9375rem; font-weight: 600; color: #9c1a0c; }
+.ticks span::before { content: ""; display: inline-block; width: 13px; height: 13px; margin-right: 7px; border: 2px solid; vertical-align: -2px; }
+.ticks [data-on]::before { background: linear-gradient(45deg, #0000 42%, var(--blue) 42% 58%, #0000 58%), linear-gradient(-45deg, #0000 42%, var(--blue) 42% 58%, #0000 58%); scale: 1.25; }
+.front .pad form { padding: 22px 0 0; border: 0; background: none; }
+.front .pad label { color: #9c1a0c; font-weight: 700; }
+.front .pad label i { color: inherit; }
+.front .pad :is(input, select, textarea) { border: 0; border-bottom: 2px solid var(--ink); background-color: #ffe1ec; font-size: 1.125rem; font-weight: 600; }
+.front .pad [aria-invalid="true"] { border: 3px solid var(--red); }
+.front .pad button { background: var(--ink); font-size: 1.125rem; }
+.front .pad button:hover { background: var(--red); }
+.front .pad form p { color: var(--ink); font-size: 0.9375rem; }
+.front .pad [role="status"] { margin-top: 22px; border: 0; background: #ffe1ec; }
 
 @media (min-width: 900px) {
   .front > .hero { grid-template-columns: 1fr 1.12fr; column-gap: 4vw; row-gap: 0; }
@@ -123,14 +164,17 @@
   .roll p { font-size: calc(var(--size) * 1cqw); }
   .specimen li { display: grid; grid-template-columns: 1fr 1fr; }
   .specimen h2 { grid-column: 1 / -1; }
-  .front > .spread { grid-template-columns: auto 1fr; column-gap: 5vw; }
-  .spread h2 { grid-row: 1 / 3; writing-mode: vertical-rl; rotate: 180deg; font-size: 15vw; }
-  .talk { columns: 2; column-gap: 32px; }
-  .flyer dl { grid-template-columns: repeat(3, 1fr); align-items: start; }
-  .flyer dl > div:nth-child(2) { margin-top: 44px; }
-  .flyer dl > div:nth-child(3) { margin-top: -22px; }
+  .front > .spread { grid-template-columns: minmax(300px, 1fr) 2.1fr; column-gap: 6vw; }
+  .desk { align-self: start; }
+  .talk { padding-block: 6vh 10vh; }
   .front > .order { grid-template-columns: 1fr 1.25fr; column-gap: 5vw; }
 }
+
+/* Only where the whole column fits, or its buttons would be out of reach. */
+@media (min-width: 900px) and (min-height: 780px) { .desk { position: sticky; top: 40px; } }
+
+/* Windows high contrast drops the colours that give these their shape. */
+@media (forced-colors: active) { .tower, .switch button, .front .go, .slab { border: 2px solid; clip-path: none; } }
 
 @media (prefers-reduced-motion: no-preference) {
   .tower { animation: rise 0.7s cubic-bezier(0.2, 1.1, 0.4, 1) calc(var(--i) * 55ms) backwards; }
@@ -151,6 +195,15 @@
   }
   @supports (animation-timeline: view()) {
     .pencil path { stroke-dasharray: 1; animation: mark linear both; animation-timeline: view(); animation-range: entry 60% cover 42%; }
+    /* Narrow to wide, like type being spaced out to fill the line. Only where the page can tie it to scrolling. */
+    .specimen h2 { animation: stretch linear both; animation-timeline: view(); animation-range: entry 0% cover 42%; }
+    @keyframes stretch { from { font-stretch: 50%; } }
+    .talk li { animation: arrive linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+    @keyframes arrive { from { translate: -40% 0; opacity: 0; } }
+    .talk .slab { animation-name: arrive-right; }
+    @keyframes arrive-right { from { translate: 60% 0; opacity: 0; } }
+    .flyer dt { animation: copy linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+    @keyframes copy { from { text-shadow: 0.1em 0.1em 0 var(--pink), 0.112em 0.112em 0 var(--ink), 0.21em 0.21em 0 var(--pink), 0.222em 0.222em 0 var(--ink), 0.32em 0.32em 0 var(--pink), 0.332em 0.332em 0 var(--ink); } }
     @keyframes mark { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
   }
 }
