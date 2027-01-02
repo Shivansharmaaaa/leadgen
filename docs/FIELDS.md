@@ -95,7 +95,7 @@ These are working drafts [O], not researched facts. Confirm every length and rul
 - **Venue or caterer:** Is my date free? How many guests fit? What does it cost? Can we visit?
 - **Self storage:** What size do I need? How much? What are the access hours? What is the minimum stay?
 
-Fictional test businesses for the garage, lettings, grooming and salon packs are in `scripts/seed-verticals.ts`, with test calls in `src/server/eval/scenarios.ts`. The calendar books every visit as 60 minutes today, so the lengths above are not used yet.
+Fictional test businesses for the garage, lettings, grooming and salon packs are in `scripts/seed-verticals.ts`, with test calls in `src/server/eval/scenarios.ts`. Each service can have its own length in the calendar (an hour if none is given), so the lengths above can be used once the owner confirms them.
 
 ## Legal points
 

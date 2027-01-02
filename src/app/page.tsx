@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { TRADES } from "@/server/features/demo-request";
+import Link from "next/link";
+import { Fragment } from "react";
 import { Call } from "./_site/Call";
-import { DemoForm } from "./_site/DemoForm";
 import { Frame } from "./_site/Frame";
+import { KINDS } from "./_site/kinds";
+import { Order } from "./_site/Order";
 import { PickedTrade } from "./_site/Picked";
 import { Roll } from "./_site/Roll";
 import { Street } from "./_site/Street";
@@ -11,12 +13,13 @@ import f from "./_site/front.module.css";
 export const metadata: Metadata = {
   title: "Leadgen: somebody to get the phone",
   description: "An AI front desk for businesses that are too busy to pick up. It answers calls, texts, emails and website chat, books people in, and hands over to a person when it should.",
+  alternates: { canonical: "/" },
 };
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ demo?: string | string[] }> }) {
   const { demo } = await searchParams;
   return (
-    <Frame wide>
+    <Frame wide ask="#demo">
       <div className={f.front}>
         <PickedTrade>
         <section className={f.hero}>
@@ -102,6 +105,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
               It&rsquo;s set up with your own services, prices and opening hours, so it isn&rsquo;t tied to one trade. But we&rsquo;ve tested it most on
               heating and plumbing calls. Other fields are newer, so tell us what you do and we&rsquo;ll test it on your kind of calls first.
             </p>
+            <p>See what it would do for {KINDS.map((k, i) => <Fragment key={k.slug}>{i > 0 && (i === KINDS.length - 1 ? " or " : ", ")}<Link href={`/for/${k.slug}`}>{k.name.toLowerCase()}</Link></Fragment>)}.</p>
           </details>
           <details>
             <summary>What if it gets something wrong?</summary>
@@ -110,6 +114,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
               It can only book times that are open in its calendar. You can read every conversation and take over from the inbox.
               Those checks won&rsquo;t catch everything, so read the inbox, especially at the start.
             </p>
+          </details>
+          <details>
+            <summary>What does it cost?</summary>
+            <p>We haven&rsquo;t set a price yet, because we&rsquo;re still looking for the first businesses to try it. Asking for a demo doesn&rsquo;t commit you to anything.</p>
           </details>
           <details>
             <summary>Do I keep my number?</summary>
@@ -121,27 +129,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
           <details>
             <summary>Does it work with my calendar or job software?</summary>
             <p>
-              Partly. You can see Leadgen&rsquo;s bookings in Google, Apple or Outlook calendar, and send them to other software through a webhook or Zapier.
-              It can&rsquo;t read your existing calendar, ServiceTitan or Jobber yet, so it doesn&rsquo;t know about jobs booked there.
+              Google and Outlook calendar: yes. Bookings go into your main calendar, and times you&rsquo;ve marked busy there aren&rsquo;t offered.
+              That part is new and we haven&rsquo;t run it for a real business yet, so we&rsquo;d check it with you first. Apple calendar can show the bookings, nothing more.
+              It can&rsquo;t read ServiceTitan or Jobber yet, so it won&rsquo;t know about jobs booked there. It can send bookings to other software through a webhook or Zapier.
             </p>
           </details>
           </div>
         </section>
 
-        <section id="demo" className={f.order}>
-          <div>
-            <h2>Hear it answer yours</h2>
-            <p>
-              Leadgen is new. So far we&rsquo;ve tested its phone calls in simulation, and we&rsquo;re looking for the first businesses to try it live with.
-              Tell us a little about yours and we&rsquo;ll set up a demo.
-            </p>
-          </div>
-          <div className={f.pad}>
-            <p className={f.padHead} aria-hidden="true"><span>Telephone message</span><small>To: Leadgen</small></p>
-            <p className={f.ticks} aria-hidden="true"><span>Telephoned</span><span>Will call again</span><span data-on>Wants a demo</span></p>
-            <DemoForm trades={TRADES} returned={typeof demo === "string" ? demo : undefined} />
-          </div>
-        </section>
+        <Order returned={typeof demo === "string" ? demo : undefined} />
       </div>
     </Frame>
   );

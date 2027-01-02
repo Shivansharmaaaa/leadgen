@@ -5,6 +5,9 @@ import { listDemoRequests, notifyDemoRequest } from "@/server/features/demo-requ
 import { resetRateLimits } from "@/server/features/webchat";
 import { resetEmailTransport } from "@/server/channels/email";
 import { POST } from "@/app/api/demo-request/route";
+import { callFor, KINDS } from "@/app/_site/kinds";
+import { TRADES } from "@/server/features/demo-request";
+import sitemap from "@/app/sitemap";
 import { testSlug } from "./test-tenant";
 
 /**
@@ -31,6 +34,16 @@ const post = (body: unknown, ip = "198.51.100.1") => POST(new Request("http://lo
 }));
 
 async function main() {
+  console.log("\nPages for kinds of business");
+  const words = KINDS.map((k) => JSON.stringify({ ...k, call: callFor(k) }));
+  check("each has its own address, title and description", ["slug", "title", "description", "headline"].every((key) => new Set(KINDS.map((k) => k[key as "slug"])).size === KINDS.length));
+  check("each form opens on a kind the form accepts", KINDS.every((k) => (TRADES as readonly string[]).includes(k.form)));
+  check("each call starts with the caller, and ends with Leadgen booking it", KINDS.every((k) => callFor(k).length % 2 === 0 && /booked/.test(callFor(k).at(-1)!)));
+  const claims = words.filter((w) => /\b(?:guarantee|never miss|trusted by|our customers|\d+ ?%|award|leading|24\/7)/i.test(w));
+  check("no promise, statistic or customer that doesn't exist", claims.length === 0, claims.map((w) => w.slice(0, 40)).join());
+  check("search descriptions fit", KINDS.every((k) => k.description.length <= 160), KINDS.filter((k) => k.description.length > 160).map((k) => k.slug).join());
+  check("all are in the sitemap", KINDS.every((k) => sitemap().some((x) => x.url.endsWith(`/for/${k.slug}`))));
+
   const slug = await testSlug("site-test");
   process.env.OPERATOR_TENANT_SLUG = slug;
   await db.delete(tenants).where(eq(tenants.slug, slug));
