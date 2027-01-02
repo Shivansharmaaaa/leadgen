@@ -20,7 +20,7 @@ export const SIGNS = {
   asked_price: { name: "Asked about price, never booked", weight: 75, halfLife: 30 },
   reorder: { name: "Due to order again", weight: 70, halfLife: 30 },
   due: { name: "Due again", weight: 60, halfLife: 90 },
-  enquired: { name: "Asked about a job, never booked", weight: 50, halfLife: 30 },
+  enquired: { name: "Asked, never booked", weight: 50, halfLife: 30 },
   second_order: { name: "Bought once, and it's past the usual time for a second order", weight: 50, halfLife: 30 },
   repeat_repairs: { name: "Needs repair after repair", weight: 45, halfLife: 180 },
   quiet: { name: "Regular customer who has gone quiet", weight: 40, halfLife: 60 },
@@ -49,8 +49,10 @@ export type Person = {
 
 const DAY = 86400_000;
 /** Work that comes round every year. "Drain cleaning" and a plain "service visit" don't. */
-const YEARLY = /\b(?:maintenance|tune[- ]?ups?|annual|yearly|inspections?|(?:gutter|chimney|duct) clean(?:ing|s)?)\b|\b(?:boiler|furnace|ac|a\/c|air con\w*|heat pump|hvac) (?:service|servicing|check)\b/i;
+const YEARLY = /\b(?:maintenance|tune[- ]?ups?|mots?|annual|yearly|inspections?|(?:gutter|chimney|duct) clean(?:ing|s)?)\b|\b(?:boiler|furnace|ac|a\/c|air con\w*|heat pump|hvac|car|vehicle|full|interim) (?:service|servicing|check)\b/i;
 const MACHINE = /\b(?:furnace|boiler|a\/?c|air con\w*|heat pump|water heater|condenser|system|unit|hvac)\b/i;
+/** "Same-day alterations" and "24 hour boarding" are quick, not broken. */
+const MENDED = /\b(?:repairs?|fix(?:ed)?|burst\w*|leak\w*|blocked|clogged|flood\w*|no (?:heat|hot water|power)|broken|breakdowns?|broke down|call[- ]?outs?)\b/i;
 const OLD_YEARS = 10;
 /** The end of a conversation, not a question left hanging. */
 const CLOSING = /^(?:(?:ok(?:ay)?|thanks?|thank you|cheers|great|perfect|no problem|bye|goodbye|will do|see you|no|nope|got it|sounds good|you too)\b[\s,.!]*)+(?:so much|very much|then|again|for (?:your|the) help|tomorrow|later|all good|that'?s all)?[\s.!]*$/i;
@@ -128,7 +130,7 @@ export function signsOf(p: Person): Sign[] {
     out.push({ id: "due", at: new Date(regular.at.getTime() + rhythm * DAY), detail: `${regular.service}, usually every ${Math.round(rhythm)} days` });
   }
 
-  const repairs = done.filter((v) => situationOf(v.service, null) === "urgent" && days(v.at, now) <= 540);
+  const repairs = done.filter((v) => MENDED.test(v.service) && situationOf(v.service, null) === "urgent" && days(v.at, now) <= 540);
   if (repairs.length >= 2) out.push({ id: "repeat_repairs", at: repairs.at(-1)!.at, detail: `${repairs.length} repairs in 18 months: worth offering a replacement` });
 
   const oldest = p.equipment.flatMap((e) => { const y = installedYear(e.value, e.at); return y && now.getUTCFullYear() - y >= OLD_YEARS ? [{ y, e }] : []; }).sort((a, b) => a.y - b.y)[0];

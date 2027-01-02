@@ -1,5 +1,5 @@
 import {
-  CHANNELS, CUES, EXCLUDE_LOCAL, KINDS, LISTENING, PLANNED, PLAYBOOK_VERSION, SEGMENTS, TRADES, URGENT, WORN, WORN_EXTRA,
+  CHANNELS, CUES, EXCLUDE_LOCAL, isRepair, KINDS, LISTENING, PLACES, PLANNED, PLAYBOOK_VERSION, segmentsFor, tradeOf, URGENT, WORN, WORN_EXTRA,
   type Angle, type Channel, type ChannelId, type Kind, type SegmentRule, type Trade,
 } from "./playbook";
 
@@ -157,12 +157,20 @@ export type Plan = {
   cautions: Caution[];
   notes: string[];
   listening: typeof LISTENING;
+  /** Free places and people to meet customers through. */
+  places: string[];
 };
 
 /** The one kind of job a description is about, or null when it names both or neither. */
 export function workKind(text: string): "urgent" | "planned" | null {
   const planned = PLANNED.test(text);
   return planned === URGENT.test(text) ? null : planned ? "planned" : "urgent";
+}
+
+/** Does this business mend or improve homes, so that breakdowns and bigger jobs are its buying moments? */
+export function mendsThings(b: Pick<Brief, "kind" | "sells" | "whoBuys">): boolean {
+  const trade = tradeOf(b.kind, b.sells);
+  return b.kind === "local_service" && !trade?.segments && (Boolean(trade) || isRepair(b.sells, b.whoBuys));
 }
 
 /** Moves the listed items to the front, in the order given; the rest keep their places. */
@@ -174,13 +182,13 @@ function frontload<T>(items: T[], first: string[], id: (t: T) => string): T[] {
 export function buildPlan(b: Brief, own?: Evidence | null): Plan {
   const worn = WORN.test(b.sells);
   const local = b.kind === "local_service";
-  const trade = local ? TRADES.find((t) => t.re.test(b.sells)) ?? null : null;
+  const trade = tradeOf(b.kind, b.sells), repair = mendsThings(b), rules = segmentsFor(b.kind, trade, repair);
   // What they say they sell decides: last year's repairs shouldn't steer a plan for replacements.
   // If that could be either, their completed jobs do, and then how they describe the buyer.
-  const cued = local ? [] : SEGMENTS[b.kind].map((s) => s.id).filter((id) => CUES[id]?.test(b.whoBuys));
-  const stated = local ? workKind(b.sells) : null, described = local ? workKind(b.whoBuys) : null;
-  const lead = stated ? [stated] : own?.segments.length ? own.segments : described ? [described] : cued;
-  const segments = frontload(SEGMENTS[b.kind], lead, (s) => s.id).map((s) => {
+  const cued = repair ? [] : rules.map((s) => s.id).filter((id) => CUES[id]?.test(b.whoBuys));
+  const stated = repair ? workKind(b.sells) : null, described = repair ? workKind(b.whoBuys) : null;
+  const lead = stated ? [stated] : repair && own?.segments.length ? own.segments : described ? [described] : cued;
+  const segments = frontload(rules, lead, (s) => s.id).map((s) => {
     const words = trade?.words[s.id] ?? s.words;
     const channels = frontload(s.channels, own?.works ?? [], (c) => c)
       .sort((x, y) => Number(own?.costly.includes(x) ?? false) - Number(own?.costly.includes(y) ?? false));
@@ -223,18 +231,18 @@ export function buildPlan(b: Brief, own?: Evidence | null): Plan {
   const first = queue.slice(0, count);
   if (count && perTest > b.monthlyBudget) {
     notes.push(own?.closeRate
-      ? `At this budget sales come slowly. About ${Math.round(own.closeRate * 100)}% of your enquiries become completed jobs, so until sales arrive, compare what an enquiry costs with what it is worth to you (see Your own jobs).`
-      : "At this budget sales come slowly. Until they arrive, compare the cost of each booked visit with the share of your visits that turn into jobs.");
+      ? `At this budget sales come slowly. About ${Math.round(own.closeRate * 100)}% of your enquiries become completed bookings, so until sales arrive, compare what an enquiry costs with what it is worth to you (see Your own bookings).`
+      : "At this budget sales come slowly. Until they arrive, compare the cost of each booked visit with the share of your visits that turn into sales.");
   }
   if (!b.site && b.kind === "online_store") notes.push("You have no website listed. Adverts need a page where people can buy, so set that up first.");
   else if (!b.site && first.some((t) => t.channelId === "google_search")) notes.push("You have no website listed. A search advert has to open a page, even a simple one with your phone number, area and prices.");
-  if (!b.videos && first.some((t) => t.channel.visual)) notes.push("You have no videos yet. A phone clip of the product or job in use is enough for a first test.");
+  if (!b.videos && first.some((t) => t.channel.visual)) notes.push("You have no videos yet. A phone clip of the product or your work is enough for a first test.");
   if (b.customerList) notes.push("Your customer list helps only where people agreed to be matched for advertising. See Customer lists below.");
 
   return {
     version: PLAYBOOK_VERSION, trade, segments, queue, worth, perTest,
     first: { tests: first, total, months: count ? Math.max(1, Math.ceil(total / b.monthlyBudget)) : 0 },
-    cautions: cautionsFor(b.sells), notes, listening: LISTENING,
+    cautions: cautionsFor(b.sells), notes, listening: LISTENING, places: trade?.places ?? PLACES[b.kind],
   };
 }
 
@@ -252,6 +260,9 @@ export function money(n: number, currency = "USD"): string {
 export function campaignBrief(b: Brief, plan: Plan, tests: { test: Test; budget: number }[], currency = "USD"): string {
   const { channel, channelId } = tests[0].test;
   const search = channelId === "google_search", localWork = b.kind !== "online_store";
+  // A driving school must not leave out "course".
+  const sold = [b.sells, ...Object.values(plan.trade?.words ?? {}).flat()].join(" ").toLowerCase();
+  const leaveOut = [...EXCLUDE_LOCAL.filter((w) => !new RegExp(`\\b${w}\\b`, "i").test(sold)), ...(plan.trade?.exclude ?? [])];
   return [
     `CAMPAIGN BRIEF: ${channel.name}`,
     `Product: ${b.sells}`,
@@ -262,8 +273,8 @@ export function campaignBrief(b: Brief, plan: Plan, tests: { test: Test; budget:
       ? "Audience: anyone searching these words in the area above, adults 18 and over. Don't add sensitive traits."
       : "Audience: keep it broad, adults 18 and over, in the area above. Don't add sensitive traits."]),
     `Aim for: sales, not clicks. ${channel.signal}`,
-    ...(search && b.kind === "local_service" ? ["Calls: show your phone number, and run it only in the hours you take on jobs."] : []),
-    ...(search && localWork ? [`Leave out searches with: ${[...EXCLUDE_LOCAL, ...(plan.trade?.exclude ?? [])].join(", ")}. Check the search terms report each week and add more.`] : []),
+    ...(search && b.kind === "local_service" ? ["Calls: show your phone number, and run it only in the hours someone can answer."] : []),
+    ...(search && localWork ? [`Leave out searches with: ${leaveOut.join(", ")}. Check the search terms report each week and add more.`] : []),
     ...(tests.length > 1 ? ["Budget: give each test its own budget, so the platform can't starve one."] : []),
     ...(channelId === "meta_broad" ? [`Meta may say "learning limited". That is expected at this size.`] : []),
     `Stop rule: stop a test after ${money(plan.perTest, currency)} with no sale. Allow for late sales first.`,
@@ -279,7 +290,7 @@ export function campaignBrief(b: Brief, plan: Plan, tests: { test: Test; budget:
         `${channel.visual ? "Show" : "Say, here and on the page"}: ${t.angle.show}`,
         `Answer these doubts: ${t.segment.objections.join(" / ")}`,
         // Alone, "reviews" or "near me" would buy everyone's searches.
-        search && !plan.trade ? `Searches to try: “${b.sells.toLowerCase()}” together with each of: ${t.segment.words.join(", ")}`
+        search && !plan.trade?.words[t.segment.id] ? `Searches to try: “${b.sells.toLowerCase()}” together with each of: ${t.segment.words.join(", ")}`
           : `${search ? "Searches to try" : "Words to try"}: ${t.segment.words.join(", ")}`,
         ...(channel.visual ? [`Creator to look for: ${t.segment.creator}`] : []),
       ]),
