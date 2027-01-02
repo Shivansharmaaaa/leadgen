@@ -1,6 +1,7 @@
 import type { TenantSettings } from "@/server/db";
 import { speak, voiceUp } from "@/server/voice/voices";
-import { encodeUlaw, PHONE_RATE, readWav, resample } from "./audio";
+import { wavPieces } from "@/server/voice/pcm";
+import { encodeUlaw, PHONE_RATE, resample } from "./audio";
 
 /** The speech services the browser demo also uses (api/voice/stt, api/voice/tts). */
 const sttUrl = () => process.env.STT_URL ?? "http://127.0.0.1:8789";
@@ -21,14 +22,13 @@ export async function transcribe(pcm: Int16Array, ending = false): Promise<Heard
   return { text: String(heard.text ?? "").trim(), ...(typeof heard.finished === "number" ? { finished: heard.finished } : {}) };
 }
 
-/** One sentence as 8 kHz mu-law, in the voice this business chose. */
-export async function synthesize(
+/** One sentence as 8 kHz mu-law, in the voice this business chose, in pieces as it is made. */
+export async function* synthesize(
   text: string, opts: { voice?: TenantSettings | null; speed?: number; exaggeration?: number; signal?: AbortSignal },
-): Promise<Buffer> {
-  const res = await speak(opts.voice, text, opts);
-  if (!res.ok) throw new Error(`TTS answered ${res.status}`);
-  const { pcm, rate } = readWav(Buffer.from(await res.arrayBuffer()));
-  return encodeUlaw(resample(pcm, rate, PHONE_RATE));
+): AsyncGenerator<Buffer> {
+  const res = await speak(opts.voice, text, { ...opts, stream: true });
+  if (!res.ok || !res.body) throw new Error(`TTS answered ${res.status}`);
+  for await (const pcm of wavPieces(res.body, PHONE_RATE)) yield encodeUlaw(pcm);
 }
 
 /** Null unless both services answer. A chosen voice whose engine is down gives way to the usual one: a call is never lost over it. */

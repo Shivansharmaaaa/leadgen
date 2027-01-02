@@ -2,12 +2,13 @@
 .env
 .env.*
 !.env.example
-data/
-models/
-finetune/
-moshi/
-stt/
-tts/
-dbms-review1/
-reports/
+# The leading slash matters: "tts/" alone also leaves out src/app/api/voice/tts.
+/data/
+/models/
+/finetune/
+/moshi/
+/stt/
+/tts/
+/dbms-review1/
+/reports/
 tsconfig.tsbuildinfo

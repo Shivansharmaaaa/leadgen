@@ -33,9 +33,10 @@ export async function POST(req: Request) {
   if (!text?.trim()) return new Response("text required", { status: 400 });
 
   try {
-    const res = await speak(await chosenBy(tenant), text, { speed: pace, exaggeration: feeling });
+    const res = await speak(await chosenBy(tenant), text, { speed: pace, exaggeration: feeling, stream: true, signal: req.signal });
     if (!res.ok) return new Response("tts failed", { status: 502 });
-    return new Response(await res.arrayBuffer(), {
+    // Passed on as it arrives, so it can start playing before the sentence is finished.
+    return new Response(res.body, {
       headers: { "content-type": "audio/wav", "cache-control": "no-store", "x-generation-ms": res.headers.get("x-generation-ms") ?? "" },
     });
   } catch {

@@ -3,6 +3,7 @@ import { db, calls, type tenants, type TenantSettings } from "@/server/db";
 import { prepareTurn, recordInterrupted, type PlannedSentence } from "@/server/voice/turn";
 import { decodeUlaw, FRAME_BYTES, ULAW_SILENCE } from "./audio";
 import { silenceNeededMs } from "@/app/voice/turn-taking";
+import { readAhead } from "@/server/voice/pcm";
 import { synthesize, transcribe, type Heard } from "./engines";
 import { AGENT_HUNG_UP, openingLine, SAY_AGAIN } from "./link";
 import { Vad } from "./vad";
@@ -16,7 +17,10 @@ const MAX_TRANSCRIBE_MS = 1_500;
 /** Quiet on both sides before the agent checks the caller is there, and again before it hangs up. */
 const IDLE_MS = 8_000;
 
-type Line = { text: string; ms: number; startedAt: number; played: boolean; hold: boolean };
+/** `ms`: sent so far. `whole`: all of it has been. `cut`: the caller spoke over it, so the rest isn't sent. */
+type Line = { text: string; ms: number; startedAt: number; played: boolean; hold: boolean; whole: boolean; cut: boolean };
+/** Roughly how long a letter takes to say, for a line whose end hasn't been made yet. */
+const MS_PER_LETTER = 65;
 
 type Turn = {
   text: string;
@@ -130,6 +134,7 @@ export class PhoneCall {
       if (turn.sent) turn.settled = turn.settled.then(() => this.remember(turn, heard));
     }
     if (this.unplayed.length && !this.unplayed.some((u) => u.line.hold)) {
+      for (const { line } of this.unplayed) line.cut = true;
       this.unplayed = [];
       this.o.send({ event: "clear", streamSid: this.o.streamSid });
     }
@@ -246,21 +251,20 @@ export class PhoneCall {
     const plan = opts.planned?.opener ? undefined : opts.planned?.delivery;
     const speed = plan && Math.abs(plan.rate - 1) >= 0.03 ? Math.round(this.o.speed * plan.rate * 100) / 100 : undefined;
     const signal = turn?.abort.signal;
-    const audio = synthesize(text, { voice: this.o.voice, speed, exaggeration: plan?.exaggeration, signal });
-    audio.catch(() => {}); // Reported below, once it is this line's turn.
+    const audio = readAhead(synthesize(text, { voice: this.o.voice, speed, exaggeration: plan?.exaggeration, signal }));
     if (turn) turn.queued++;
 
     this.playing = this.playing.then(async () => {
       try {
-        const ulaw = await audio;
+        await audio.first;
         if (this.closed || signal?.aborted) return;
-        const line: Line = { text, ms: 0, startedAt: Date.now(), played: false, hold };
-        if (turn) {
+        const line: Line = { text, ms: 0, startedAt: Date.now(), played: false, hold, whole: false, cut: false };
+        await this.transmit(line, audio, plan?.pauseBeforeMs ?? 0, plan?.pauseAfterMs ?? 0, () => {
+          if (!turn) return;
           if (!turn.sent) this.logLatency(turn);
           turn.sent = true;
           turn.lines.push(line);
-        }
-        this.transmit(line, ulaw, plan?.pauseBeforeMs ?? 0, plan?.pauseAfterMs ?? 0);
+        }, signal);
         // Nothing queues behind a held line, so nothing has to be cleared from behind it.
         if (hold) await this.drained();
       } catch (err) {
@@ -271,19 +275,41 @@ export class PhoneCall {
     });
   }
 
-  private transmit(line: Line, ulaw: Buffer, beforeMs: number, afterMs: number) {
-    const silence = (ms: number) => Buffer.alloc(ms * 8, ULAW_SILENCE);
-    const audio = Buffer.concat([silence(beforeMs), ulaw, silence(afterMs)]);
-    line.ms = audio.length / 8;
+  /** Sends a line as it is made, in whole frames, with a mark after the last. */
+  private async transmit(
+    line: Line, pieces: AsyncIterable<Buffer>, beforeMs: number, afterMs: number, begun: () => void, signal?: AbortSignal,
+  ) {
     const { streamSid } = this.o;
-    for (let at = 0; at < audio.length; at += FRAME_BYTES) {
-      const frame = Buffer.alloc(FRAME_BYTES, ULAW_SILENCE);
-      audio.copy(frame, 0, at, at + FRAME_BYTES);
-      this.o.send({ event: "media", streamSid, media: { payload: frame.toString("base64") } });
+    const silence = (ms: number) => Buffer.alloc(ms * 8, ULAW_SILENCE);
+    let held = silence(beforeMs);
+    let mark = "";
+    const send = (audio: Buffer, all: boolean) => {
+      held = Buffer.concat([held, audio]);
+      for (; held.length >= FRAME_BYTES || (all && held.length); held = held.subarray(FRAME_BYTES)) {
+        const frame = Buffer.alloc(FRAME_BYTES, ULAW_SILENCE);
+        held.copy(frame, 0, 0, FRAME_BYTES);
+        line.ms += FRAME_BYTES / 8;
+        this.o.send({ event: "media", streamSid, media: { payload: frame.toString("base64") } });
+      }
+    };
+    try {
+      for await (const piece of pieces) {
+        // Checked before every piece: the caller may have spoken since the last.
+        if (this.closed || line.cut || signal?.aborted) return;
+        if (!mark) {
+          mark = `line-${++this.marks}`;
+          line.startedAt = Date.now();
+          this.unplayed.push({ mark, line });
+          begun();
+        }
+        send(piece, false);
+      }
+      if (mark && !this.closed && !line.cut && !signal?.aborted) send(silence(afterMs), true);
+    } finally {
+      line.whole = true;
+      // Also when it stopped halfway: without its mark it would count as still playing.
+      if (mark && !this.closed && !line.cut) this.o.send({ event: "mark", streamSid, mark: { name: mark } });
     }
-    const mark = `line-${++this.marks}`;
-    this.unplayed.push({ mark, line });
-    this.o.send({ event: "mark", streamSid, mark: { name: mark } });
   }
 
   /** Until Twilio has played everything, or should have. */
@@ -343,7 +369,8 @@ function heardSoFar(turn: Turn): string {
     if (line.played) return line.text;
     if (i > 0 && !turn.lines[i - 1].played) return "";
     const words = line.text.split(" ");
-    const n = Math.ceil(words.length * Math.min(1, (Date.now() - line.startedAt) / line.ms));
+    const ms = line.whole && !line.cut ? line.ms : Math.max(line.ms, line.text.length * MS_PER_LETTER);
+    const n = Math.ceil(words.length * Math.min(1, (Date.now() - line.startedAt) / ms));
     return n < words.length ? `${words.slice(0, Math.max(1, n)).join(" ")}…` : line.text;
   }).filter(Boolean).join(" ");
 }

@@ -14,21 +14,28 @@ function check(label: string, ok: boolean, detail = "") {
 }
 const wav = () => { const b = Buffer.alloc(44 + 320); b.write("RIFF", 0); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(320, 40); return b; };
 async function engine(speed: number, embed: () => [number, string] = () => [500, ""]) {
-  const asked: { voice?: string; speaker?: number[] }[] = [];
+  const asked: { voice?: string; speaker?: number[]; stream?: boolean }[] = [];
+  const pieces = { slow: false, stopped: 0 };
   const server = createServer(async (req, res) => {
     const parts: Buffer[] = []; for await (const c of req) parts.push(c as Buffer);
     if (req.url === "/health") return void res.end(JSON.stringify({ ok: true, speed }));
     if (req.url === "/embed") { const [code, body] = embed(); res.statusCode = code; return void res.end(body); }
-    asked.push(JSON.parse(Buffer.concat(parts).toString())); res.end(wav());
+    asked.push(JSON.parse(Buffer.concat(parts).toString()));
+    if (!pieces.slow) return void res.end(wav());
+    res.on("close", () => { if (!res.writableFinished) pieces.stopped++; });
+    res.write(wav()); for (let i = 0; i < 20 && !res.destroyed; i++) { await new Promise((r) => setTimeout(r, 50)); res.write(Buffer.alloc(320)); }
+    res.end();
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  return { asked, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, stop: () => new Promise((r) => { server.closeAllConnections(); server.close(r); }) };
+  return { asked, pieces, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, stop: () => new Promise((r) => { server.closeAllConnections(); server.close(r); }) };
 }
 
 async function main() {
   const numbers = Array.from({ length: 192 }, (_, i) => i / 1000);
   let answer: [number, string] = [200, JSON.stringify({ speaker: numbers })];
   const kokoro = await engine(0.96), zonos = await engine(1, () => answer);
+  // Nobody is signed in here, and a password in .env would close the route.
+  delete process.env.ADMIN_PASSWORD;
   process.env.TTS_URL = kokoro.url; process.env.ZONOS_URL = zonos.url; process.env.STT_URL = kokoro.url;
   const { enginesUp } = await import("@/server/voice/phone/engines");
   const made = await db.insert(tenants).values(["a", "b"].map((n) => ({ name: `Voice ${n}`, slug: `voices-${n}-${randomUUID().slice(0, 8)}` }))).returning();
@@ -43,6 +50,19 @@ async function main() {
     check("and it speaks", zonos.asked.at(-1)?.voice === "imogen");
     check("one that doesn't exist is refused", !(await setVoice(a, "zonos:../../etc")).ok);
     check("so is 'own' before there is one", !(await setVoice(a, "own")).ok);
+
+    console.log("\nPlayed as it is made");
+    const { POST: page } = await import("@/app/api/voice/tts/route");
+    zonos.pieces.slow = true;
+    const began = Date.now(), stop = new AbortController();
+    const res = await page(new Request("http://localhost/api/voice/tts", { method: "POST", body: JSON.stringify({ text: "Hello.", tenant: made[0].slug }), signal: stop.signal }));
+    const reader = res.body!.getReader(), first = await reader.read();
+    check("the page gets the first sound before the rest exists", res.ok && (first.value?.length ?? 0) > 44 && Date.now() - began < 600, `${Date.now() - began} ms`);
+    check("the engine is asked for it that way", zonos.asked.at(-1)?.stream === true && zonos.asked.at(-1)?.voice === "imogen");
+    stop.abort(); await reader.cancel().catch(() => {});
+    for (let i = 0; i < 40 && !zonos.pieces.stopped; i++) await new Promise((r) => setTimeout(r, 25));
+    check("spoken over: the engine stops making it", zonos.pieces.stopped === 1);
+    zonos.pieces.slow = false;
 
     console.log("\nTheir own voice");
     const own = await voiceFrom(new Uint8Array([1, 2, 3]));

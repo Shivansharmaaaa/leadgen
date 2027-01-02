@@ -752,6 +752,64 @@ export const prospectOutcomes = pgTable("prospect_outcomes", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("prospect_outcomes_prospect_idx").on(t.prospectId, t.id)]);
 
+/** What a prospect wrote back, read by marketing/replies.ts. The reasons, counted, are the objection list. */
+export const prospectReplies = pgTable("prospect_replies", {
+  id: serial("id").primaryKey(),
+  prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }),
+  /** The mail's own id, so the same reply is never counted twice. */
+  messageId: text("message_id").unique(),
+  /** Their words, without the quoted email. */
+  text: text("text").notNull(),
+  reason: text("reason").notNull(),
+  /** The product they use, or who to ask for. */
+  detail: text("detail"),
+  stop: boolean("stop").notNull().default(false),
+  /** rule | model | guess | person */
+  decidedBy: text("decided_by").notNull(),
+  followUpAt: timestamp("follow_up_at", { withTimezone: true }),
+  /** The approach they were answering, as "id@version". */
+  play: text("play"),
+  /** What a person wrote back, if anything: an answer that led to a demo is worth using again. */
+  answer: text("answer"),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("prospect_replies_prospect_idx").on(t.prospectId, t.id)]);
+
+/** Another wording for one part of an outreach email. Used only after a person approved it. See marketing/experiments.ts. */
+export const messageVariants = pgTable("message_variants", {
+  id: serial("id").primaryKey(),
+  /** A play's id, without the version. */
+  play: text("play").notNull(),
+  /** subject | opening | offer | ask */
+  part: text("part").notNull(),
+  text: text("text").notNull(),
+  /** The objection it was written to answer, and the trade that raised it. */
+  answers: text("answers"),
+  trade: text("trade"),
+  /** model | person */
+  by: text("by").notNull(),
+  /** draft | live | retired */
+  status: text("status").notNull().default("draft"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("message_variants_unique_idx").on(t.play, t.part, t.text)]);
+
+/** Who was written to and who was left alone, decided by chance, once per business and never changed. */
+export const prospectCohorts = pgTable("prospect_cohorts", {
+  prospectId: uuid("prospect_id").primaryKey().references(() => prospects.id, { onDelete: "cascade" }),
+  /** outreach | holdout. A holdout is never written to. */
+  cohort: text("cohort").notNull(),
+  /** The trade, as a key of TRADES, or "other". */
+  segment: text("segment").notNull(),
+  /** "id@version". Null for a holdout. */
+  play: text("play"),
+  /** The part being tested when they were added. Null when nothing was. */
+  part: text("part"),
+  /** Null = the original wording. */
+  variantId: integer("variant_id").references(() => messageVariants.id),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /**
  * Places Google returned that still need researching. Only the place ID is
  * kept: Google's terms forbid storing the name, phone, rating or website.
