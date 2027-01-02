@@ -1,4 +1,4 @@
-import { pageOperator } from "@/server/auth/viewer";
+import { pageOperator } from "@/server/auth/owner";
 import VoiceDemo from "./VoiceDemo";
 
 export const dynamic = "force-dynamic";

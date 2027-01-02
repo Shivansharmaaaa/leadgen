@@ -5,7 +5,7 @@ import { PLAYS } from "@/server/marketing/plays";
 import { SIGNAL_KIND_KEYS, SIGNAL_KINDS, TRADES, TRADE_KEYS } from "@/server/marketing/signals";
 import { httpUrl } from "@/server/marketing/sources";
 import { loadProspects, playSignals, type Prospect } from "@/server/marketing/store";
-import { pageOperator } from "@/server/auth/viewer";
+import { pageOperator } from "@/server/auth/owner";
 import { saveOutcome } from "./actions";
 import { PlayPanel } from "./PlayPanel";
 import { SignalForm } from "./SignalForm";

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { COUNTRIES, TRADES } from "@/server/features/onboarding";
 import { DEMO_DAYS, listDemos, TURNS_PER_DEMO } from "@/server/features/demo-kit";
-import { pageOperator } from "@/server/auth/viewer";
+import { pageOperator } from "@/server/auth/owner";
 import { Demos } from "./Demos";
 
 export const dynamic = "force-dynamic";

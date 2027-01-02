@@ -90,18 +90,6 @@ export async function requireBusiness(needed: Role): Promise<Business> {
   return b;
 }
 
-/** For a page that belongs to no one business: prospects, demos, setup, the voice demo. */
-export async function pageOperator(path: string): Promise<void> {
-  const viewer = await getViewer();
-  if (!viewer) redirect(`/login?operator=1&next=${encodeURIComponent(path)}`);
-  if (viewer.kind !== "operator") redirect("/dashboard");
-}
-
-/** The same for an API: what to answer instead, or null to carry on. */
-export async function refuseUnlessOperator(): Promise<Response | null> {
-  return (await getViewer())?.kind === "operator" ? null : Response.json({ error: "sign in required" }, { status: 401 });
-}
-
 /** For a page: sends them where they can do something about it. Null only when the operator has no business yet. */
 export async function pageBusiness(path: string, needed: Role = "staff"): Promise<Business | null> {
   const read = await requestJar();

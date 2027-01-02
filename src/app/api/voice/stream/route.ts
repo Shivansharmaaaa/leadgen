@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, tenants } from "@/server/db";
 import { prepareTurn } from "@/server/voice/turn";
-import { refuseUnlessOperator } from "@/server/auth/viewer";
+import { refuseUnlessOperator } from "@/server/auth/owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

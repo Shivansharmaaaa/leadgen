@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { COUNTRIES, TRADES } from "@/server/features/onboarding";
-import { pageOperator } from "@/server/auth/viewer";
+import { pageOperator } from "@/server/auth/owner";
 import { Wizard } from "./Wizard";
 
 export const dynamic = "force-dynamic";

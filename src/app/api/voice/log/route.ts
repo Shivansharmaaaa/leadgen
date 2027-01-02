@@ -1,5 +1,5 @@
 import { appendFile, mkdir } from "node:fs/promises";
-import { refuseUnlessOperator } from "@/server/auth/viewer";
+import { refuseUnlessOperator } from "@/server/auth/owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

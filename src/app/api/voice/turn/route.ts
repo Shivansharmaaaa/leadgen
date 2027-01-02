@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, tenants } from "@/server/db";
 import { handleInbound } from "@/server/core/ingest";
-import { refuseUnlessOperator } from "@/server/auth/viewer";
+import { refuseUnlessOperator } from "@/server/auth/owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

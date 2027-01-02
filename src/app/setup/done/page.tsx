@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { goLiveStatus } from "@/server/features/onboarding";
-import { pageOperator } from "@/server/auth/viewer";
+import { pageOperator } from "@/server/auth/owner";
 import { switchBusiness } from "@/app/account/actions";
 
 export const dynamic = "force-dynamic";
