@@ -114,11 +114,11 @@ async function main() {
       !(await db.query.channelAccounts.findFirst({ where: eq(channelAccounts.tenantId, id) })) &&
       !(await db.query.locations.findFirst({ where: eq(locations.tenantId, id) })));
     check("the token is stored only as a hash", !JSON.stringify(tenant).includes(token) && /^[0-9a-f]{64}$/.test(settings.demo!.tokenHash) && token.length === 43);
-    check("the owner's tenant is still their own", (await getTenant())?.id === owner.id);
+    check("the owner's tenant is still their own", (await getTenant(base))?.id === owner.id);
     const listed = (await (await businesses()).json()) as { businesses: { slug: string }[] };
     check("it isn't offered on /voice", !listed.businesses.some((b) => b.slug === tenant.slug));
     check("the owner's tenant isn't listed as a demo, and can't be deleted as one",
-      !(await listDemos()).some((d) => d.id === owner.id) && !(await deleteDemo(owner.id)) && Boolean(await getTenant()));
+      !(await listDemos()).some((d) => d.id === owner.id) && !(await deleteDemo(owner.id)) && Boolean(await getTenant(base)));
     const lead = await leadIntake(new Request(`http://localhost/api/leads?tenant=${tenant.slug}`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tenant: tenant.slug, name: "A", phone: "5125550101" }),
     }));
@@ -329,7 +329,7 @@ async function main() {
     }
     check("nothing of it is left in any table", tables.length > 10 && left.length === 0, `${tables.length} tables checked${left.length ? `, left in ${left.join()}` : ""}`);
     check("its link is dead", (await ask(token, "hi")).status === 404);
-    check("the other demos and the owner's tenant are still there", (await listDemos()).some((d) => d.id === bare.id) && Boolean(await getTenant()));
+    check("the other demos and the owner's tenant are still there", (await listDemos()).some((d) => d.id === bare.id) && Boolean(await getTenant(base)));
   } finally {
     smtp.close();
     await db.delete(tenants).where(mine);

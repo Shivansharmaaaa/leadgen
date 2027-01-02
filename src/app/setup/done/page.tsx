@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { goLiveStatus } from "@/server/features/onboarding";
-import { currentTenantSlug } from "@/server/settings";
+import { switchBusiness } from "@/app/account/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,7 @@ export default async function SetupDonePage({ searchParams }: { searchParams: Pr
     return <main style={{ maxWidth: 600, margin: "0 auto", padding: 64 }}><h1>No such business</h1>
       <p><Link href="/setup" style={{ color: "var(--accent)" }}>Set one up</Link></p></main>;
   }
-  const { tenant, items, isDashboard } = status;
+  const { tenant, items } = status;
   const name = tenant.settings?.businessName ?? tenant.name;
   const app = (process.env.APP_URL ?? "http://localhost:3100").replace(/\/$/, "");
   const missing = items.filter((i) => !i.done).length;
@@ -38,12 +38,14 @@ export default async function SetupDonePage({ searchParams }: { searchParams: Pr
         </ul>
       </Section>
 
-      {!isDashboard && (
-        <Section title="Show it on the dashboard"
-          hint={`One deployment runs one business. The dashboard, inbox, settings and results show "${currentTenantSlug()}" until you set these in the environment and restart. DEFAULT_TENANT sends calls to the deployment's own number here too, unless that number is registered to another business.`}>
-          <code style={code}>{`TENANT_SLUG=${tenant.slug}\nDEFAULT_TENANT=${tenant.slug}`}</code>
-        </Section>
-      )}
+      <Section title="Open its dashboard" hint="The dashboard, inbox, settings and results then show this business. You can switch back at the top of each page.">
+        <form action={switchBusiness}>
+          <input type="hidden" name="business" value={tenant.slug} />
+          <button style={{ padding: "10px 16px", borderRadius: 8, fontWeight: 600, fontSize: 14, border: "1px solid var(--border)", background: "none", color: "var(--text)", cursor: "pointer" }}>Open the dashboard</button>
+        </form>
+        <p style={{ color: "var(--muted)", fontSize: 13 }}>Calls to this deployment&apos;s own number go to the business named in DEFAULT_TENANT. To send them here, unless that number is registered to another business:</p>
+        <code style={code}>{`DEFAULT_TENANT=${tenant.slug}`}</code>
+      </Section>
 
       <Section title="Website chat" hint="Paste this before </body> on their site, then add the site's address under Website chat in Settings.">
         <code style={code}>{`<script src="${app}/widget.js" data-tenant="${tenant.slug}" data-name="${attr(name)}" async></script>`}</code>

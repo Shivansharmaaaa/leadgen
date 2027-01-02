@@ -1,23 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireOwner } from "@/server/auth/owner";
+import { requireBusiness } from "@/server/auth/viewer";
 import { buildPlan, type BriefErrors } from "@/server/audience/plan";
 import { exportAudience, FORMATS, recordAdConsent, SEEDS, type Export, type Format, type Seed } from "@/server/audience/seeds";
 import { importOrders, MAX_BYTES } from "@/server/audience/orders";
 import { getBrief, parseCsv, saveBrief, saveResults } from "@/server/audience/store";
 import { canSuggest, suggestWording, type Ideas } from "@/server/audience/suggest";
-import { getTenant } from "@/server/settings";
 
 /** What was typed comes back with an error, because React empties a form once its action has run. */
 export type FormState = { error?: string; saved?: string; values?: Record<string, string> } | undefined;
 export type BriefState = { errors?: BriefErrors; saved?: string; values?: Record<string, string> } | undefined;
 
 async function tenantOrThrow() {
-  await requireOwner();
-  const tenant = await getTenant();
-  if (!tenant) throw new Error("tenant not found — run npm run seed");
-  return tenant;
+  return (await requireBusiness("owner")).tenant;
 }
 
 const fields = (form: FormData) => Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v)]));

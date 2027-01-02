@@ -2,6 +2,10 @@ import { cookies } from "next/headers";
 import { SESSION_COOKIE, verifySession } from "./session";
 
 /**
+ * The operator only (ADMIN_PASSWORD), for what belongs to no one business:
+ * prospects, demos and setting up a business. Anything about one business
+ * uses requireBusiness in viewer.ts.
+ *
  * For server actions. The middleware already guards the page they post to;
  * this is the second lock, so an action stays protected even if a route is
  * ever moved out from under the matcher.

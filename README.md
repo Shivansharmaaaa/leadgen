@@ -114,7 +114,7 @@ sign-in), and each piece has its own test suite that runs without a model
 | **Businesses to pitch** | `/prospects` | Ranks businesses that could become Leadgen customers, suggests an approach, and learns from recorded outcomes. `npm run prospects:import` loads the find-customers CSV. It never contacts anyone. Playbook: [`docs/OUTREACH_PLAYBOOK.md`](docs/OUTREACH_PLAYBOOK.md). |
 | **Private demos** | `/demos` | Makes a private link (`/try/…`) where one business can chat with the AI set up as their own, from facts they publish. Labelled as a demo; prices, hours and phone numbers they never published are taken out by rule; nothing is booked, sent or alerted. Links last 14 days and 150 questions, and can be turned off or deleted. |
 | **Public site** | `/`, `/privacy` | What Leadgen does, for a business owner, with a demo request form. Requests are saved first, then emailed to you if SMTP is set. Nothing automatic contacts the person. |
-| **Owner sign-in** | `/login` | `/dashboard`, `/inbox`, `/settings`, `/setup`, `/results`, `/audience`, `/prospects`, `/demos`, the `/voice` demo and their APIs need `ADMIN_PASSWORD`. Open in development; refused in production until it is set. |
+| **Sign-in and accounts** | `/login`, `/settings` → Who can sign in | Each person has their own email and password and sees only the businesses they were invited to. Owners can do everything for theirs; staff get the dashboard, inbox and results. An owner makes a one-use link and sends it themself. `ADMIN_PASSWORD` is the operator's sign-in: every business, a switcher, new-password links, and the pages that belong to no one business (`/setup`, `/prospects`, `/demos`, `/voice`). Open in development; refused in production until `ADMIN_PASSWORD` is set. |
 
 ### Connecting Google Calendar
 
@@ -144,7 +144,7 @@ flagged on the dashboard and texted to the team. Only the main calendar is used.
 
 ```bash
 # .env
-ADMIN_PASSWORD=...          # required in production
+ADMIN_PASSWORD=...          # the operator's sign-in, required in production
 SUPPRESSION_SECRET=...      # set once, never change (keys the erasure do-not-contact list)
 SMTP_HOST=... EMAIL_FROM=... # email out; EMAIL_INBOUND_TOKEN=... for email in
 TWILIO_ACCOUNT_SID=... TWILIO_AUTH_TOKEN=...   # texts, alerts, calls
@@ -189,6 +189,7 @@ the morning summary and the nightly retrain go out.
 | `npm run webchat:test` | Chat API, polling, rate limits, CORS |
 | `npm run webhooks:test` | Signing, the private-network guard, delivery to a real receiver |
 | `npm run email:test` | Email in and out through a real SMTP conversation |
+| `npm run accounts:test` | People's own sign-ins: invitations, guessing, and that nobody sees or changes a business they weren't given |
 | `npm run auth:test` / `settings:test` | Sign-in, middleware, and every settings rule |
 | `npm run calendar-sync:test` | Google Calendar both ways against a mock Google: connecting, busy times, retries, outages, lost access |
 | `npm run erasure:test` / `campaigns:test` / `outcomes:test` / `digest:test` | Erasure, campaigns with holdouts, closing jobs, the morning summary |
@@ -221,8 +222,7 @@ book anyway. The return is in the *persuadables*, so outreach ranks by
 holdout is also the client's ROI proof, reported with a 95% confidence
 interval that says "not yet proven" when it crosses zero.
 
-**Not built yet:** per-user accounts across several businesses (one owner
-password per deployment for now), calendar sync with Outlook, ServiceTitan and
+**Not built yet:** calendar sync with Outlook, ServiceTitan and
 Jobber (the webhooks and the read-only calendar feed bridge it until then), and billing.
 
 ## Things deliberately NOT built

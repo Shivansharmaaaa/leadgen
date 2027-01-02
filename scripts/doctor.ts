@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db, staff } from "@/server/db";
-import { getTenant } from "@/server/settings";
+import { currentTenantSlug, getTenant } from "@/server/settings";
 import { calendarStatus } from "@/server/integrations/calendar-sync";
 import { googleConfig } from "@/server/integrations/google";
 import { overdueJobs } from "@/server/queries/health";
@@ -35,7 +35,7 @@ async function main() {
     "Optional: lets owners connect their calendar at /settings. TOKEN_ENCRYPTION_KEY needs 32 characters or more. Steps are in the README.");
   add(env("APP_URL") ? true : "warn", "Links in alerts and the summary (APP_URL)", "Set APP_URL to where the app is reachable.");
 
-  const tenant = await getTenant();
+  const tenant = await getTenant(currentTenantSlug());
   if (!tenant) {
     add(false, "A business to manage", "Run npm run seed (or set TENANT_SLUG).");
   } else {

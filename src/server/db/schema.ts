@@ -802,3 +802,44 @@ export const calendarLinks = pgTable("calendar_links", {
   flagDetail: jsonb("flag_detail").$type<{ from?: string; to?: string; overlaps?: boolean }>(),
   flaggedAt: timestamp("flagged_at", { withTimezone: true }),
 }, (t) => [index("calendar_links_tenant_idx").on(t.tenantId), index("calendar_links_appointment_idx").on(t.appointmentId)]);
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Sign-in accounts. Unlike everything above, a person is not inside one
+ * tenant: what they may see is their rows in account_access, and nothing else.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const accounts = pgTable("accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Lower case. */
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  /** Tries since the last success; see checkPassword. */
+  failedLogins: integer("failed_logins").notNull().default(0),
+  failedAt: timestamp("failed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const accountAccess = pgTable("account_access", {
+  accountId: uuid("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  role: text("role").$type<"owner" | "staff">().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.accountId, t.tenantId] }), index("account_access_tenant_idx").on(t.tenantId)]);
+
+/** Only a hash of the cookie is kept, so reading this table signs nobody in. */
+export const accountSessions = pgTable("account_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  accountId: uuid("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (t) => [index("account_sessions_account_idx").on(t.accountId)]);
+
+/** A one-use link: an invitation to a business, or (accountId set, no tenant) a new password. */
+export const accountInvites = pgTable("account_invites", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tokenHash: text("token_hash").notNull().unique(),
+  email: text("email").notNull(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  role: text("role").$type<"owner" | "staff">(),
+  accountId: uuid("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (t) => [uniqueIndex("account_invites_tenant_email_idx").on(t.tenantId, t.email), index("account_invites_account_idx").on(t.accountId)]);

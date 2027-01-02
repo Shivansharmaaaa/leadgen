@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { db, staff } from "@/server/db";
-import { getTenant, loadWorking } from "@/server/settings";
+import { listPeople } from "@/server/auth/accounts";
+import { AccountBar } from "@/app/account/AccountBar";
+import { pageBusiness } from "@/server/auth/viewer";
+import { People } from "./People";
+import { loadWorking } from "@/server/settings";
 import { WEBHOOK_EVENTS } from "@/server/features/webhooks";
 import { recommendedConsentWording } from "@/server/features/lead-intake";
 import { loadPrices } from "@/server/features/prices";
@@ -16,12 +20,14 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ google?: string }> }) {
   const { google } = await searchParams;
-  const tenant = await getTenant();
-  if (!tenant) {
+  const b = await pageBusiness("/settings", "owner");
+  if (!b) {
     return <main style={{ maxWidth: 600, margin: "0 auto", padding: 64 }}><h1>No tenant found</h1>
       <p style={{ color: "var(--muted)" }}>Run <code>npm run seed</code>.</p></main>;
   }
+  const { tenant, viewer } = b;
   const s = tenant.settings ?? {};
+  const access = await listPeople(tenant.id);
   const prices = (await loadPrices(tenant.id))!;
   const working = await loadWorking(tenant.id);
   const team = await db.query.staff.findMany({ where: eq(staff.tenantId, tenant.id) });
@@ -31,6 +37,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <main style={{ maxWidth: 900, margin: "0 auto", padding: "40px 24px 100px" }}>
+      <AccountBar viewer={viewer} current={tenant.slug} />
       <Link href="/dashboard" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← dashboard</Link>
       <h1 style={{ fontSize: 26, margin: "8px 0 28px" }}>Settings</h1>
 
@@ -84,6 +91,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <StaffForm />
           </div>
         </div>
+      </Section>
+
+      <Section id="people" title="Who can sign in" hint="Each person has their own email and password, and sees only the businesses they were invited to. Team, above, is who gets texts; it doesn't let anyone sign in.">
+        <People people={access.people} waiting={access.waiting} me={viewer.kind === "account" ? viewer.id : null} canReset={viewer.kind === "operator"} />
       </Section>
 
       <Section title="Lead intake" hint="Leads from forms and marketplaces get a reply in seconds. Texting needs the form's consent wording to name your business; the dashboard tells you if it doesn't.">
@@ -164,11 +175,6 @@ content-type: application/json
         <WebhookForm events={WEBHOOK_EVENTS} />
       </Section>
 
-      {process.env.ADMIN_PASSWORD && (
-        <form action="/api/auth/logout" method="post">
-          <button style={{ background: "none", border: "1px solid var(--border)", color: "var(--muted)", borderRadius: 8, padding: "6px 12px", cursor: "pointer" }}>Sign out</button>
-        </form>
-      )}
     </main>
   );
 }

@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, verifySession } from "@/server/auth/session";
-import { getTenant } from "@/server/settings";
+import { businessFor } from "@/server/auth/viewer";
 import { CONNECT_COOKIE, connectCookieOptions, googleConfig } from "@/server/integrations/google";
 import { finishGoogleConnect, syncCalendar } from "@/server/integrations/calendar-sync";
 
@@ -12,13 +11,11 @@ const FIRST_SYNC_MS = 6_000;
 
 /** GET /settings/google/callback: Google sends the owner back here. */
 export async function GET(req: NextRequest) {
-  // Middleware guards /settings; this is the second lock, as in server actions.
-  const password = process.env.ADMIN_PASSWORD;
-  if (password ? !(await verifySession(req.cookies.get(SESSION_COOKIE)?.value, password)) : process.env.NODE_ENV === "production") {
-    return new NextResponse("sign in required", { status: 401 });
-  }
-  const tenant = await getTenant();
-  if (!tenant) return new NextResponse("no such business", { status: 404 });
+  // The attempt is tied to the business that started it, so switching to
+  // another one half way is refused below.
+  const business = await businessFor("owner", (name) => req.cookies.get(name)?.value);
+  if (!business) return new NextResponse("sign in required", { status: 401 });
+  const { tenant } = business;
 
   const q = req.nextUrl.searchParams;
   const result = await finishGoogleConnect({

@@ -1,8 +1,9 @@
+import { acceptInvite, invite } from "@/server/auth/accounts";
 import { readFileSync } from "node:fs";
 import { eq, like } from "drizzle-orm";
 import { formatInTimeZone } from "date-fns-tz";
 import { NextRequest } from "next/server";
-import { db, tenants, channelAccounts, knowledgeFacts, locations, staff } from "@/server/db";
+import { accounts, db, tenants, channelAccounts, knowledgeFacts, locations, staff } from "@/server/db";
 import { middleware, config } from "@/middleware";
 import { GET as businesses } from "@/app/api/voice/businesses/route";
 import { executeTool } from "@/server/agent/tools";
@@ -214,8 +215,8 @@ async function main() {
 
     console.log("\nGo-live checklist follows real state");
     const done = async (label: string) => (await goLiveStatus(made.slug))!.items.find((i) => i.label === label)!.done;
-    check("phone, email, CRM, website and dashboard start undone",
-      !(await done("Phone number")) && !(await done("Email")) && !(await done("CRM")) && !(await done("Website allowed to show the chat")) && !(await done("This business on the dashboard")));
+    check("phone, email, CRM, website and sign-in start undone",
+      !(await done("Phone number")) && !(await done("Email")) && !(await done("CRM")) && !(await done("Website allowed to show the chat")) && !(await done("Someone who can sign in")));
     check("prices and on call start done", (await done("Prices the assistant can quote")) && (await done("Someone to get urgent messages")));
     await setWebchatOrigins(tenant.id, "https://example.com");
     // A bare public address: saving it needs no DNS, so this passes offline.
@@ -223,8 +224,12 @@ async function main() {
     check("connecting the CRM and website ticks them", (await done("CRM")) && (await done("Website allowed to show the chat")));
     await db.insert(channelAccounts).values({ tenantId: tenant.id, channel: "voice", externalAccountId: `+1999${process.pid}` });
     check("a number without Twilio is still not ready", !(await done("Phone number")));
-    Object.assign(env, { TWILIO_ACCOUNT_SID: "ACtest", TWILIO_AUTH_TOKEN: "test", TENANT_SLUG: made.slug });
-    check("with Twilio set it is, and TENANT_SLUG ticks the dashboard", (await done("Phone number")) && (await done("This business on the dashboard")));
+    Object.assign(env, { TWILIO_ACCOUNT_SID: "ACtest", TWILIO_AUTH_TOKEN: "test" });
+    check("with Twilio set it is", await done("Phone number"));
+    const link = await invite(tenant.id, `owner@${base}.example`, "owner");
+    const joined = link.ok && await acceptInvite(link.token, "correct horse battery");
+    check("an owner who has joined ticks sign-in", joined && joined.ok && (await done("Someone who can sign in")));
+    await db.delete(accounts).where(eq(accounts.email, `owner@${base}.example`));
     delete env.TWILIO_ACCOUNT_SID; delete env.TWILIO_AUTH_TOKEN; delete env.TENANT_SLUG;
     check("an unknown business is null", (await goLiveStatus(`${base}-nope`)) === null);
 

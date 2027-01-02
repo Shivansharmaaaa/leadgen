@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isProtected, SESSION_COOKIE, verifySession } from "@/server/auth/session";
+import { isOperatorOnly, isProtected, SESSION_COOKIE, verifySession } from "@/server/auth/session";
 
 /**
  * Guards the owner-facing surfaces (dashboard, inbox, settings, inbox API).
@@ -9,6 +9,12 @@ import { isProtected, SESSION_COOKIE, verifySession } from "@/server/auth/sessio
  * Twilio's voice webhook), the chat widget, /api/health and /login. The
  * /voice demo and /api/voice/* are guarded like the dashboard: open in
  * development without a password, behind sign-in once one is set.
+ *
+ * Two kinds of sign-in. The operator's (ADMIN_PASSWORD) is checked here and
+ * opens everything. A person's own account lives in the database, which this
+ * can't read, so its cookie only gets past this door: the page, action or
+ * route then checks it, and which business it may see (auth/viewer.ts). It
+ * never opens what belongs to no one business.
  *
  * Without ADMIN_PASSWORD: open in development, refused in production — a
  * deployment that forgot the password must fail closed, not open.
@@ -34,6 +40,15 @@ export async function middleware(req: NextRequest) {
 
   if (await verifySession(req.cookies.get(SESSION_COOKIE)?.value, password)) return NextResponse.next();
 
+  const account = /^[\w-]{43}$/.test(req.cookies.get("lg_account")?.value ?? "");
+  if (account && !isOperatorOnly(pathname)) return NextResponse.next();
+  if (account && !pathname.startsWith("/api/")) {
+    const home = req.nextUrl.clone();
+    home.pathname = "/dashboard";
+    home.search = "";
+    return NextResponse.redirect(home);
+  }
+
   if (pathname.startsWith("/api/")) return NextResponse.json({ error: "sign in required" }, { status: 401 });
   const login = req.nextUrl.clone();
   login.pathname = "/login";
@@ -43,7 +58,7 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/dashboard/:path*", "/inbox/:path*", "/settings/:path*", "/setup/:path*", "/results/:path*", "/prospects/:path*", "/audience/:path*", "/demos/:path*", "/voice/:path*",
+    "/dashboard/:path*", "/inbox/:path*", "/settings/:path*", "/setup/:path*", "/results/:path*", "/prospects/:path*", "/audience/:path*", "/demos/:path*", "/voice/:path*", "/account/:path*",
     "/api/inbox/:path*", "/api/voice/:path*",
   ],
 };

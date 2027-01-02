@@ -8,7 +8,8 @@ import { MAX_BYTES, ORDERS_HEADER } from "@/server/audience/orders";
 import { readyToBuy, SIGNS, type Ready } from "@/server/audience/ready";
 import { CSV_HEADER, getAdvice, getBrief, loadResults } from "@/server/audience/store";
 import { canSuggest } from "@/server/audience/suggest";
-import { getTenant } from "@/server/settings";
+import { AccountBar } from "@/app/account/AccountBar";
+import { pageBusiness } from "@/server/auth/viewer";
 import { BriefForm, CopyBrief, ListForms, OrdersForm, ResultForms, Suggestions } from "./forms";
 
 export const dynamic = "force-dynamic";
@@ -19,11 +20,12 @@ const LATE = 21 * 86400_000;
 const options = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 
 export default async function AudiencePage() {
-  const tenant = await getTenant();
-  if (!tenant) {
+  const b = await pageBusiness("/audience", "owner");
+  if (!b) {
     return <main style={{ maxWidth: 600, margin: "0 auto", padding: 64 }}><h1>No tenant found</h1>
       <p style={{ color: "var(--muted)" }}>Run <code>npm run seed</code>.</p></main>;
   }
+  const { tenant } = b;
   const currency = tenant.settings?.currency ?? "USD";
   const businessName = tenant.settings?.businessName ?? tenant.name;
   const brief = await getBrief(tenant.id);
@@ -39,6 +41,7 @@ export default async function AudiencePage() {
 
   return (
     <main style={{ maxWidth: 900, margin: "0 auto", padding: "40px 20px 100px", overflowWrap: "anywhere" }}>
+      <AccountBar viewer={b.viewer} current={tenant.slug} />
       <Link href="/dashboard" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← dashboard</Link>
       <h1 style={{ fontSize: 26, margin: "8px 0 2px" }}>Find your customers</h1>
       <p style={{ color: "var(--muted)", margin: "0 0 28px", fontSize: 14 }}>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getInbox } from "@/server/queries/dashboard";
-import { currentTenantSlug } from "@/server/settings";
+import { AccountBar } from "@/app/account/AccountBar";
+import { pageBusiness } from "@/server/auth/viewer";
 import { TakeoverButton, ReplyBox, HeldDraft, EraseButton } from "./ThreadControls";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,8 @@ const CHANNEL_ICON: Record<string, string> = {
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ c?: string; view?: string }> }) {
   const { c, view } = await searchParams;
-  const data = await getInbox(currentTenantSlug(), c, view === "attention" ? "attention" : "all");
+  const b = await pageBusiness(c ? `/inbox?c=${encodeURIComponent(c)}` : "/inbox");
+  const data = b && await getInbox(b.tenant.slug, c, view === "attention" ? "attention" : "all");
   if (!data) {
     return (
       <main style={{ maxWidth: 600, margin: "0 auto", padding: 64 }}>
@@ -24,7 +26,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
 
   return (
     <main style={{ maxWidth: 1000, margin: "0 auto", padding: "40px 24px 100px" }}>
-      <Link href="/" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← home</Link>
+      <AccountBar viewer={b.viewer} current={b.tenant.slug} />
+      <Link href="/dashboard" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← dashboard</Link>
       <h1 style={{ fontSize: 26, margin: "8px 0 2px" }}>Inbox</h1>
       <p style={{ color: "var(--muted)", marginTop: 0, fontSize: 14 }}>
         Every channel, one thread per person. {data.threads.length} conversations.
@@ -68,7 +71,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
               )}
               {contact?.smsConsent && <Badge tone="ok">SMS consent</Badge>}
               {contact?.doNotContact && <Badge tone="danger">do not contact</Badge>}
-              {contact && <EraseButton contactId={contact.id} name={contact.displayName ?? contact.primaryPhone ?? contact.primaryEmail ?? "this person"} />}
+              {contact && b.role === "owner" && <EraseButton contactId={contact.id} name={contact.displayName ?? contact.primaryPhone ?? contact.primaryEmail ?? "this person"} />}
 
               <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--muted)" }}>
                 {conversation.lastMessageAt.toLocaleString("en-US", {

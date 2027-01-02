@@ -3,7 +3,8 @@ import Link from "next/link";
 import { getDashboard } from "@/server/queries/dashboard";
 import { SOURCE_LABEL } from "@/server/queries/source-roi";
 import { formatAmount } from "@/server/features/quotes";
-import { currentTenantSlug } from "@/server/settings";
+import { AccountBar } from "@/app/account/AccountBar";
+import { pageBusiness } from "@/server/auth/viewer";
 import { calendarFlags, calendarStatus } from "@/server/integrations/calendar-sync";
 import { CalendarChanges } from "./CalendarChanges";
 import { CampaignButton } from "./CampaignButton";
@@ -14,9 +15,11 @@ import { closeJob, markLead, markQuote, switchQuoteFollowUps } from "./actions";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ quote?: string }> }) {
-  const data = await getDashboard(currentTenantSlug(), 30);
+  const b = await pageBusiness("/dashboard");
+  const data = b && await getDashboard(b.tenant.slug, 30);
   if (!data) return <Empty />;
 
+  const owner = b.role === "owner", operator = b.viewer.kind === "operator";
   const h = data.headline;
   const money = (n: number, currency = data.tenant.settings?.currency ?? "USD") =>
     new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
@@ -31,6 +34,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   return (
     <main style={{ maxWidth: 1100, margin: "0 auto", padding: "40px 24px 100px" }}>
+      <AccountBar viewer={b.viewer} current={b.tenant.slug} />
       <Header title={data.tenant.name} subtitle={`Last ${data.days} days`} />
       <CalendarChanges flags={await calendarFlags(data.tenant.id)} status={await calendarStatus(data.tenant.id)} tz={data.tenant.timezone} />
       {data.overdue.count > 0 && (
@@ -42,11 +46,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       )}
       <nav style={{ display: "flex", gap: 16, flexWrap: "wrap", margin: "-20px 0 28px", fontSize: 13 }}>
         <Link href="/inbox" style={{ color: "var(--accent)" }}>Inbox</Link>
-        <Link href="/settings" style={{ color: "var(--accent)" }}>Settings</Link>
+        {owner && <Link href="/settings" style={{ color: "var(--accent)" }}>Settings</Link>}
         <Link href="/results" style={{ color: "var(--accent)" }}>Results</Link>
-        <Link href="/audience" style={{ color: "var(--accent)" }}>Find customers</Link>
-        <Link href="/prospects" style={{ color: "var(--accent)" }}>Businesses to pitch</Link>
-        <Link href="/setup" style={{ color: "var(--accent)" }}>Set up a business</Link>
+        {owner && <Link href="/audience" style={{ color: "var(--accent)" }}>Find customers</Link>}
+        {operator && <Link href="/prospects" style={{ color: "var(--accent)" }}>Businesses to pitch</Link>}
+        {operator && <Link href="/setup" style={{ color: "var(--accent)" }}>Set up a business</Link>}
       </nav>
 
       <Section title={`Today, ${local(new Date(), { weekday: "long", month: "long", day: "numeric" })}`}>
@@ -125,7 +129,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             ? <QuoteForm key={editing.id} id={editing.id} currency={editing.currency} now={data.quotes.nowLocal} customers={[]}
                 editing={{ customer: editing.customer, service: editing.service, amount: editing.amount, sentAt: editing.sentLocal, validUntil: editing.validUntil ?? "", note: editing.note ?? "" }} />
             : <QuoteForm key="new" id={randomUUID()} currency={data.quotes.currency} now={data.quotes.nowLocal} customers={data.quotes.customers} />}
-          <form action={switchQuoteFollowUps} style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 14, fontSize: 13, color: "var(--muted)" }}>
+          {owner && <form action={switchQuoteFollowUps} style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 14, fontSize: 13, color: "var(--muted)" }}>
             <input type="hidden" name="on" value={data.quotes.followUps ? "no" : "yes"} />
             <span style={{ flex: "1 1 320px" }}>
               <strong style={{ color: data.quotes.followUps ? "var(--accent)" : "var(--text)" }}>Follow-ups are {data.quotes.followUps ? "on" : "off"}.</strong>{" "}
@@ -135,7 +139,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <div className={rowButtons}>
               <RowButton name="switch" value="1" colour={data.quotes.followUps ? "var(--muted)" : "var(--accent)"} label="quote follow-ups">{data.quotes.followUps ? "Turn off" : "Turn on"}</RowButton>
             </div>
-          </form>
+          </form>}
         </Section>
       </div>
 
@@ -307,7 +311,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       {data.reactivation.length > 0 && (
         <Section title="Worth calling back"
                  hint="Ranked by expected INCREMENTAL value — how much calling changes the outcome, times what their booking is worth. Not by who is likeliest to book anyway.">
-          <CampaignButton timeZone={data.timezone} contactable={data.reactivation.filter((r) => r.contactableVia.some((v) => v === "sms" || v === "email") && r.segment !== "do_not_disturb").length} />
+          {owner && <CampaignButton timeZone={data.timezone} contactable={data.reactivation.filter((r) => r.contactableVia.some((v) => v === "sms" || v === "email") && r.segment !== "do_not_disturb").length} />}
           <Table
             head={["Exp. value", "Segment", "Name", "Service", "Dormant", "Reachable on"]}
             rows={data.reactivation.map((r) => [

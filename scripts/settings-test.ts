@@ -345,7 +345,7 @@ async function prices(base: string) {
     console.log("\nSettings actions");
     const source = readFileSync("src/app/settings/actions.ts", "utf8");
     check("every one checks the owner itself", source.match(/export async function/g)?.length === source.match(/= await tenantOrThrow\(\)/g)?.length &&
-      /async function tenantOrThrow\(\) \{\s+await requireOwner\(\);/.test(source));
+      /async function tenantOrThrow\(\) \{\s+return \(await requireBusiness\("owner"\)\)\.tenant;/.test(source));
   } finally {
     await db.delete(tenants).where(mine);
   }

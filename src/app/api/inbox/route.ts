@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { desc, eq, and } from "drizzle-orm";
 import { db, conversations, messages, contacts, staff, events } from "@/server/db";
 import { getAdapter } from "@/server/channels/registry";
@@ -6,7 +6,7 @@ import { deliver } from "@/server/core/ingest";
 import type { Channel } from "@/server/core/types";
 import { screenOutbound } from "@/server/core/guardrails";
 import { recordOutreachOutcome } from "@/server/learning/incrementality";
-import { requireOwner } from "@/server/auth/owner";
+import { enough, getViewer, roleIn } from "@/server/auth/viewer";
 import { claimHeldFollowUp } from "@/server/features/quotes";
 import { eraseContact } from "@/server/features/erasure";
 
@@ -30,18 +30,25 @@ type Action =
   | { action: "erase_contact"; contactId: string };
 
 export async function POST(req: Request) {
-  // The middleware guards this path; checked again here so the API that
-  // texts customers as the business never depends on one matcher alone.
-  try {
-    await requireOwner();
-  } catch {
-    return NextResponse.json({ error: "sign in required" }, { status: 401 });
-  }
+  // The middleware only looks at the cookie; this is where a person's account
+  // is checked, and that the record they named is in a business of theirs.
+  const jar = new NextRequest(req.url, { headers: req.headers }).cookies;
+  const viewer = await getViewer((name) => jar.get(name)?.value);
+  if (!viewer) return NextResponse.json({ error: "sign in required" }, { status: 401 });
   let payload: Action;
   try {
     payload = await req.json();
   } catch {
     return NextResponse.json({ error: "invalid JSON" }, { status: 400 });
+  }
+
+  if (!payload || !ACTIONS.has(payload.action)) return NextResponse.json({ error: "unknown action" }, { status: 400 });
+
+  // The same answer for a record that isn't there and one that isn't theirs.
+  const tenantId = await businessOf(payload);
+  const needed = payload.action === "erase_contact" ? "owner" : "staff";
+  if (!tenantId || !enough(await roleIn(viewer, tenantId), needed)) {
+    return NextResponse.json({ error: "Not found, or not yours to change." }, { status: 404 });
   }
 
   switch (payload.action) {
@@ -59,10 +66,33 @@ export async function POST(req: Request) {
       // Scoped to the tenant that owns the contact; the report says what went.
       const contact = await db.query.contacts.findFirst({ where: eq(contacts.id, payload.contactId) });
       if (!contact) return NextResponse.json({ error: "no such contact" }, { status: 404 });
-      return NextResponse.json(await eraseContact(contact.tenantId, contact.id, "owner via inbox"));
+      return NextResponse.json(await eraseContact(contact.tenantId, contact.id, `${viewer.label} via inbox`));
     }
     default:
       return NextResponse.json({ error: "unknown action" }, { status: 400 });
+  }
+}
+
+const ACTIONS = new Set<string>(["takeover", "release", "reply", "approve_draft", "discard_draft", "erase_contact"] satisfies Action["action"][]);
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * Whose record this action will touch. Chosen by the action, not by which ids
+ * were sent: a request naming a thread of theirs beside somebody else's
+ * message must be judged on the one that is used.
+ */
+async function businessOf(p: Action): Promise<string | null> {
+  const find = async (id: unknown, get: (id: string) => Promise<{ tenantId: string } | undefined>) =>
+    typeof id === "string" && UUID.test(id) ? (await get(id))?.tenantId ?? null : null;
+  switch (p.action) {
+    case "takeover": case "release": case "reply":
+      return find(p.conversationId, (id) => db.query.conversations.findFirst({ where: eq(conversations.id, id) }));
+    case "approve_draft": case "discard_draft":
+      return find(p.messageId, (id) => db.query.messages.findFirst({ where: eq(messages.id, id) }));
+    case "erase_contact":
+      return find(p.contactId, (id) => db.query.contacts.findFirst({ where: eq(contacts.id, id) }));
+    default:
+      return null;
   }
 }
 

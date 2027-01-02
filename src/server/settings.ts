@@ -15,12 +15,13 @@ import { assertPublicHttps, WEBHOOK_EVENTS } from "@/server/features/webhooks";
 
 export type Result<T = undefined> = { ok: true; value?: T } | { ok: false; error: string; value?: undefined };
 
-/** The tenant the single-owner UI manages; one deployment, one business for now. */
+/** The business the operator sees until they choose another. */
 export function currentTenantSlug(): string {
   return process.env.TENANT_SLUG ?? "northside-hvac";
 }
 
-export async function getTenant(slug = currentTenantSlug()) {
+/** Takes a slug on purpose: what the person asking may see comes from auth/viewer.ts. */
+export async function getTenant(slug: string) {
   return db.query.tenants.findFirst({ where: eq(tenants.slug, slug) });
 }
 

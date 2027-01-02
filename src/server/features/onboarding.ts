@@ -10,7 +10,7 @@ import { twilioConfigured } from "@/server/channels/twilio";
 import {
   WAYS_FACT, WAY_KEYS, checkHours, longestOpening, readAddress, readAtOnce, readList, readMinutes, readNotDone, sortHours, squash, tooLong, waysValue, type Way,
 } from "@/server/core/ways";
-import { currentTenantSlug } from "@/server/settings";
+import { listPeople } from "@/server/auth/accounts";
 
 /**
  * Setting up a new business from /setup, during a pitch.
@@ -371,7 +371,7 @@ export async function goLiveStatus(slug: string) {
     db.query.knowledgeFacts.findMany({ where: eq(knowledgeFacts.tenantId, tenant.id) }),
   ]);
   const s = tenant.settings ?? {};
-  const isDashboard = currentTenantSlug() === slug;
+  const owners = (await listPeople(tenant.id)).people.filter((p) => p.role === "owner").length;
 
   // The same routing as tenantForNumber: a registered number wins, then the
   // deployment's own number goes to DEFAULT_TENANT.
@@ -392,8 +392,8 @@ export async function goLiveStatus(slug: string) {
       detail: prices ? `${prices} confirmed.` : "None yet, so it will offer to check with the team instead of quoting." },
     { label: "Someone to get urgent messages", done: Boolean(onCall),
       detail: onCall ? `${onCall.name}. Texts need the phone number below to be working.` : "Add a mobile and tick On call in Settings." },
-    { label: "This business on the dashboard", done: isDashboard,
-      detail: isDashboard ? "Dashboard, inbox and settings show this business." : `They show "${currentTenantSlug()}" now. Set TENANT_SLUG, below.` },
+    { label: "Someone who can sign in", done: owners > 0,
+      detail: owners ? `${owners} owner${owners === 1 ? "" : "s"} can sign in and see only this business.` : "Open its dashboard, then Settings, Who can sign in, and make a link for its owner." },
     { label: "Phone number", done: Boolean(number) && twilioConfigured(),
       detail: !twilioConfigured() ? "Twilio isn't set up: TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are missing."
         : number ? `${number} is answered as this business.`
@@ -408,5 +408,5 @@ export async function goLiveStatus(slug: string) {
     { label: "CRM", done: hooks.length > 0,
       detail: hooks.length ? `${hooks.length} endpoint${hooks.length === 1 ? "" : "s"} connected.` : "Optional: add an endpoint under Send to your CRM in Settings." },
   ];
-  return { tenant, items, isDashboard };
+  return { tenant, items };
 }

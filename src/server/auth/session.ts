@@ -1,5 +1,5 @@
 /**
- * Owner sign-in: one password per deployment, a signed session cookie.
+ * Operator sign-in: one password per deployment, a signed session cookie.
  *
  * The dashboard and inbox show every customer's name, number and messages,
  * and the inbox API sends texts as the business and releases drafts the
@@ -9,7 +9,7 @@
  * (changing the password signs everyone out), checked by middleware.
  *
  * Web Crypto only, so the same code runs in the Edge middleware and in Node.
- * Per-user accounts and tenant mapping come later; this closes the hole now.
+ * People's own accounts are in accounts.ts, and what they may see in viewer.ts.
  */
 
 export const SESSION_COOKIE = "lg_session";
@@ -67,8 +67,13 @@ export async function passwordMatches(given: string, expected: string): Promise<
  * speech server for whoever opens it, and writes to the database.
  */
 export function isProtected(pathname: string): boolean {
-  return /^\/(?:dashboard|inbox|settings|setup|results|prospects|audience|demos|voice)(?:\/|$)/.test(pathname) ||
+  return /^\/(?:dashboard|inbox|settings|setup|results|prospects|audience|demos|voice|account)(?:\/|$)/.test(pathname) ||
     /^\/api\/(?:inbox|voice)(?:\/|$)/.test(pathname);
+}
+
+/** Belongs to no one business, so a person's own account never opens it. */
+export function isOperatorOnly(pathname: string): boolean {
+  return /^\/(?:api\/voice|voice|setup|prospects|demos)(?:\/|$)/.test(pathname);
 }
 
 /** Where to go after signing in: a path on this site only, never "//evil.com". */

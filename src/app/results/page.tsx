@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getResults, type CampaignResult } from "@/server/queries/results";
 import { SOURCE_LABEL } from "@/server/queries/source-roi";
-import { currentTenantSlug } from "@/server/settings";
+import { AccountBar } from "@/app/account/AccountBar";
+import { pageBusiness } from "@/server/auth/viewer";
 import { PrintButton } from "./PrintButton";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,8 @@ const PRINT = `@media print {
 }`;
 
 export default async function ResultsPage() {
-  const r = await getResults(currentTenantSlug(), 30);
+  const b = await pageBusiness("/results");
+  const r = b && await getResults(b.tenant.slug, 30);
   if (!r) {
     return <main style={{ maxWidth: 600, margin: "0 auto", padding: 64 }}><h1>No business found</h1>
       <p><Link href="/setup" style={{ color: "var(--accent)" }}>Set one up</Link></p></main>;
@@ -27,6 +29,7 @@ export default async function ResultsPage() {
   return (
     <main style={{ maxWidth: 900, margin: "0 auto", padding: "40px 20px 100px" }}>
       <style>{PRINT}</style>
+      <AccountBar viewer={b.viewer} current={b.tenant.slug} />
       <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <Link href="/dashboard" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← dashboard</Link>
         <PrintButton />

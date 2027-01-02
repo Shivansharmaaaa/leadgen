@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { requireOwner } from "@/server/auth/owner";
+import { cancelInvite, invite, newPasswordLink, removeAccess } from "@/server/auth/accounts";
+import { getViewer, requireBusiness } from "@/server/auth/viewer";
 import {
-  addWebhook, disableIntake, getTenant, removeStaff, removeWebhook, rotateCalendarToken, rotateIntakeKey, setBookingsAtOnce, setAddress, setNotOffered, setSourceSpend, setWays, setWebchatOrigins,
+  addWebhook, disableIntake, removeStaff, removeWebhook, rotateCalendarToken, rotateIntakeKey, setBookingsAtOnce, setAddress, setNotOffered, setSourceSpend, setWays, setWebchatOrigins,
   updateBusiness, upsertStaff,
 } from "@/server/settings";
 import type { BusinessHours } from "@/server/db";
@@ -22,10 +23,7 @@ export type ActionState = { error?: string; saved?: string; reveal?: string } | 
 export type FormState = ActionState | { errors: Record<string, string>; saved?: undefined };
 
 async function tenantOrThrow() {
-  await requireOwner();
-  const tenant = await getTenant();
-  if (!tenant) throw new Error("tenant not found — run npm run seed");
-  return tenant;
+  return (await requireBusiness("owner")).tenant;
 }
 
 const done = (saved: string, reveal?: string): ActionState => {
@@ -171,4 +169,35 @@ export async function savePriceEdit(edit: PriceEdit): Promise<{ ok: true; list: 
 export async function latestPrices(): Promise<PriceList> {
   const t = await tenantOrThrow();
   return (await loadPrices(t.id))!;
+}
+
+/* ── Who can sign in ────────────────────────────────────────────────────── */
+
+const joinLink = (token: string) => `${(process.env.APP_URL ?? "http://localhost:3100").replace(/\/$/, "")}/join/${token}`;
+
+export async function invitePerson(_: ActionState, form: FormData): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const r = await invite(t.id, String(form.get("email") ?? ""), String(form.get("role") ?? ""));
+  return r.ok ? done(`Send this link to ${r.email} yourself. It works once, for 7 days, and isn't shown again. Anyone who has it can use it.`, joinLink(r.token)) : { error: r.error };
+}
+
+export async function cancelInvitation(form: FormData): Promise<void> {
+  const t = await tenantOrThrow();
+  await cancelInvite(t.id, String(form.get("id")));
+  revalidatePath("/settings");
+}
+
+export async function removePerson(_: ActionState, form: FormData): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const viewer = await getViewer();
+  const r = await removeAccess(t.id, String(form.get("id")), viewer?.kind === "operator");
+  return r.ok ? done("Removed.") : { error: r.error };
+}
+
+/** The operator's alone: the person making the link could use it, and that account may open other businesses too. */
+export async function newPassword(_: ActionState, form: FormData): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  if ((await getViewer())?.kind !== "operator") return { error: "Only the operator can do this." };
+  const r = await newPasswordLink(t.id, String(form.get("id")));
+  return r.ok ? { saved: `Check it really is ${r.email} asking, then send them this. It works once, for a day.`, reveal: joinLink(r.token) } : { error: r.error };
 }
