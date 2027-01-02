@@ -843,3 +843,28 @@ export const accountInvites = pgTable("account_invites", {
   accountId: uuid("account_id").references(() => accounts.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 }, (t) => [uniqueIndex("account_invites_tenant_email_idx").on(t.tenantId, t.email), index("account_invites_account_idx").on(t.accountId)]);
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Billing. A copy of what Stripe says, never the other way round: no card
+ * details, and nothing here turns the assistant on or off.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const billing = pgTable("billing", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  /** Made with a live key. A customer from Stripe's test mode doesn't exist in live mode, or the reverse. */
+  live: boolean("live").notNull(),
+  customerId: text("customer_id").unique(),
+  subscriptionId: text("subscription_id"),
+  /** Stripe's own word: active, trialing, past_due, unpaid, paused, incomplete, canceled. Null before the first. */
+  status: text("status"),
+  quantity: integer("quantity"),
+  unitAmount: integer("unit_amount"),
+  currency: text("currency"),
+  /** When the period, or the free trial, ends. */
+  periodEnd: timestamp("period_end", { withTimezone: true }),
+  /** Set once the owner has cancelled: it runs until then. */
+  endsAt: timestamp("ends_at", { withTimezone: true }),
+  /** More than one means they are paying twice, and a person has to sort it out. */
+  liveSubscriptions: integer("live_subscriptions").notNull().default(0),
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+});

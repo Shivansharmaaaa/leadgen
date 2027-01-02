@@ -115,6 +115,25 @@ sign-in), and each piece has its own test suite that runs without a model
 | **Private demos** | `/demos` | Makes a private link (`/try/…`) where one business can chat with the AI set up as their own, from facts they publish. Labelled as a demo; prices, hours and phone numbers they never published are taken out by rule; nothing is booked, sent or alerted. Links last 14 days and 150 questions, and can be turned off or deleted. |
 | **Public site** | `/`, `/privacy` | What Leadgen does, for a business owner, with a demo request form. Requests are saved first, then emailed to you if SMTP is set. Nothing automatic contacts the person. |
 | **Sign-in and accounts** | `/login`, `/settings` → Who can sign in | Each person has their own email and password and sees only the businesses they were invited to. Owners can do everything for theirs; staff get the dashboard, inbox and results. An owner makes a one-use link and sends it themself. `ADMIN_PASSWORD` is the operator's sign-in: every business, a switcher, new-password links, and the pages that belong to no one business (`/setup`, `/prospects`, `/demos`, `/voice`). Open in development; refused in production until `ADMIN_PASSWORD` is set. |
+| **Billing** | `/billing` | Owners pay a monthly price for each location on Stripe's own pages, see what they pay and when, and change their card or cancel. Off until Stripe is set up (below). The last 30 days' conversations and calls are shown but not charged for. A failed payment shows a notice; the assistant keeps answering. |
+
+### Taking payments
+
+Someone with a Stripe account does this once per deployment. Do it all in
+Stripe's test mode first, then again with the live key.
+
+1. Create a product with one **monthly, flat** price for each currency you sell
+   in. Each price is for one location. Put their ids in `STRIPE_PRICE_USD`,
+   `STRIPE_PRICE_CAD` and `STRIPE_PRICE_GBP`; leave out any you don't use.
+2. Put the secret key in `STRIPE_SECRET_KEY`.
+3. Add a webhook to `APP_URL` + `/api/webhooks/stripe` for
+   `checkout.session.completed`, `customer.subscription.*` and `invoice.*`, and
+   put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+4. Turn on the customer portal, with changing quantities turned off. Choose
+   what Stripe does after a card fails, and how tax is charged.
+5. Optional: `BILLING_TRIAL_DAYS` gives each business free days, once.
+
+`npm run doctor` says whether it is in test mode or live.
 
 ### Connecting Google Calendar
 
@@ -189,6 +208,7 @@ the morning summary and the nightly retrain go out.
 | `npm run webchat:test` | Chat API, polling, rate limits, CORS |
 | `npm run webhooks:test` | Signing, the private-network guard, delivery to a real receiver |
 | `npm run email:test` | Email in and out through a real SMTP conversation |
+| `npm run billing:test` | Payments against a mock Stripe: nobody is charged twice or a price they weren't shown, and what we say matches Stripe |
 | `npm run accounts:test` | People's own sign-ins: invitations, guessing, and that nobody sees or changes a business they weren't given |
 | `npm run auth:test` / `settings:test` | Sign-in, middleware, and every settings rule |
 | `npm run calendar-sync:test` | Google Calendar both ways against a mock Google: connecting, busy times, retries, outages, lost access |
@@ -223,7 +243,7 @@ holdout is also the client's ROI proof, reported with a 95% confidence
 interval that says "not yet proven" when it crosses zero.
 
 **Not built yet:** calendar sync with Outlook, ServiceTitan and
-Jobber (the webhooks and the read-only calendar feed bridge it until then), and billing.
+Jobber (the webhooks and the read-only calendar feed bridge it until then), and charging by use.
 
 ## Things deliberately NOT built
 

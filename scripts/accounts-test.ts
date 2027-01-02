@@ -129,7 +129,7 @@ async function main() {
     console.log("\nAt the door");
     const go = (path: string, c: Cookies) => middleware(new NextRequest(`http://app.local${path}`, { headers: header(c) }));
     const through = (r: Response) => r.headers.get("x-middleware-next") === "1";
-    const own = await Promise.all(["/dashboard", "/inbox", "/settings", "/results", "/audience", "/account", "/api/inbox"].map((p) => go(p, ann.cookie)));
+    const own = await Promise.all(["/dashboard", "/inbox", "/settings", "/results", "/audience", "/account", "/billing", "/api/inbox"].map((p) => go(p, ann.cookie)));
     check("an account reaches the business pages", own.every(through));
     const shut = await Promise.all(["/prospects", "/demos", "/setup", "/setup/done", "/voice"].map((p) => go(p, ann.cookie)));
     check("but never the operator's", shut.every((r) => r.status === 307 && r.headers.get("location")!.endsWith("/dashboard")));
@@ -187,7 +187,7 @@ async function main() {
     console.log("\nEvery page and action asks");
     const files = (readdirSync("src/app", { recursive: true }) as string[]).map((f) => f.replaceAll("\\", "/"));
     const read = (f: string) => readFileSync(`src/app/${f}`, "utf8");
-    const pages = files.filter((f) => /^(dashboard|inbox|settings|results|audience)\/(.*\/)?page\.tsx$/.test(f));
+    const pages = files.filter((f) => /^(dashboard|inbox|settings|results|audience|billing)\/(.*\/)?page\.tsx$/.test(f));
     check("owner pages", pages.length >= 5 && pages.every((f) => /await pageBusiness\(/.test(read(f))), pages.filter((f) => !/await pageBusiness\(/.test(read(f))).join());
     const open = files.filter((f) => /\.tsx?$/.test(f) && /^["']use server["']/m.test(read(f))).flatMap((f) =>
       read(f).split(/(?=^export async function )/m).slice(1)
@@ -195,7 +195,7 @@ async function main() {
     check("server actions, except opening an invitation", open.join() === "join/[token]/actions.ts:join", open.join());
     const loose = files.filter((f) => /\.tsx?$/.test(f) && /currentTenantSlug/.test(read(f)));
     check("no page picks the business from the environment", loose.length === 0, loose.join());
-    check("only the owner sees Settings and the customer finder", ["settings", "audience"].every((d) => /pageBusiness\("[^"]+", "owner"\)/.test(read(`${d}/page.tsx`)) && /requireBusiness\("owner"\)/.test(read(`${d}/actions.ts`))));
+    check("only the owner sees Settings, billing and the customer finder", ["settings", "audience", "billing"].every((d) => /pageBusiness\("[^"]+", "owner"\)/.test(read(`${d}/page.tsx`)) && /requireBusiness\("owner"\)/.test(read(`${d}/actions.ts`))));
   } finally {
     await db.delete(tenants).where(like(tenants.slug, `${base}-%`));
     await db.delete(accounts).where(like(accounts.email, `%@${domain}`));

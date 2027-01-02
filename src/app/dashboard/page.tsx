@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { getDashboard } from "@/server/queries/dashboard";
 import { SOURCE_LABEL } from "@/server/queries/source-roi";
+import { paymentProblem } from "@/server/features/billing";
+import { stripeConfig } from "@/server/integrations/stripe";
 import { formatAmount } from "@/server/features/quotes";
 import { AccountBar } from "@/app/account/AccountBar";
 import { pageBusiness } from "@/server/auth/viewer";
@@ -37,6 +39,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <AccountBar viewer={b.viewer} current={b.tenant.slug} />
       <Header title={data.tenant.name} subtitle={`Last ${data.days} days`} />
       <CalendarChanges flags={await calendarFlags(data.tenant.id)} status={await calendarStatus(data.tenant.id)} tz={data.tenant.timezone} />
+      {owner && await paymentProblem(data.tenant.id) && (
+        <div role="alert" style={{ padding: "12px 16px", marginBottom: 24, borderRadius: "var(--radius)", border: "1px solid var(--danger)", color: "var(--danger)", fontSize: 14 }}>
+          Your last payment didn&apos;t go through. The assistant is still answering. <Link href="/billing" style={{ color: "inherit" }}>Update your card</Link>
+        </div>
+      )}
       {data.overdue.count > 0 && (
         <div role="alert" style={{ padding: "12px 16px", marginBottom: 24, borderRadius: "var(--radius)",
                                    border: "1px solid var(--danger)", color: "var(--danger)", fontSize: 14 }}>
@@ -48,6 +55,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Link href="/inbox" style={{ color: "var(--accent)" }}>Inbox</Link>
         {owner && <Link href="/settings" style={{ color: "var(--accent)" }}>Settings</Link>}
         <Link href="/results" style={{ color: "var(--accent)" }}>Results</Link>
+        {owner && stripeConfig() && <Link href="/billing" style={{ color: "var(--accent)" }}>Billing</Link>}
         {owner && <Link href="/audience" style={{ color: "var(--accent)" }}>Find customers</Link>}
         {operator && <Link href="/prospects" style={{ color: "var(--accent)" }}>Businesses to pitch</Link>}
         {operator && <Link href="/setup" style={{ color: "var(--accent)" }}>Set up a business</Link>}

@@ -32,6 +32,7 @@
     "auth:test": "tsx scripts/auth-test.ts",
     "settings:test": "tsx --env-file=.env scripts/settings-test.ts",
     "inbox:test": "tsx --env-file=.env scripts/inbox-test.ts",
+    "billing:test": "tsx --env-file=.env scripts/billing-test.ts",
     "accounts:test": "tsx --env-file=.env scripts/accounts-test.ts",
     "email:test": "tsx --env-file=.env scripts/email-test.ts",
     "erasure:test": "tsx --env-file=.env scripts/erasure-test.ts",

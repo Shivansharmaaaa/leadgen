@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db, staff } from "@/server/db";
 import { currentTenantSlug, getTenant } from "@/server/settings";
 import { calendarStatus } from "@/server/integrations/calendar-sync";
+import { stripeConfig } from "@/server/integrations/stripe";
 import { googleConfig } from "@/server/integrations/google";
 import { overdueJobs } from "@/server/queries/health";
 
@@ -33,6 +34,8 @@ async function main() {
     "Point your provider's inbound parse at /api/webhooks/email?token=<EMAIL_INBOUND_TOKEN>.");
   add(googleConfig() ? true : "warn", "Google Calendar (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_ENCRYPTION_KEY)",
     "Optional: lets owners connect their calendar at /settings. TOKEN_ENCRYPTION_KEY needs 32 characters or more. Steps are in the README.");
+  add(stripeConfig() ? true : "warn", "Payments (STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_USD / CAD / GBP)",
+    stripeConfig() ? `${stripeConfig()!.live ? "LIVE: real money" : "Test mode"}.` : "Optional: lets owners pay at /billing. Steps are in the README.");
   add(env("APP_URL") ? true : "warn", "Links in alerts and the summary (APP_URL)", "Set APP_URL to where the app is reachable.");
 
   const tenant = await getTenant(currentTenantSlug());
