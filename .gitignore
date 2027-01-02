@@ -30,3 +30,7 @@ finetune/.venv/
 # Second checkout used by the collab-sync skill, and temp folders from imports:test
 .collab/
 scripts/.imports-*/
+# ZONOS3 voice: its environment, its model, and samples
+tts/zonos/.venv/
+tts/zonos/model/
+tts/zonos/voices/

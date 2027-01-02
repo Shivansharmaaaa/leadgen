@@ -48,6 +48,10 @@ export const tenants = pgTable("tenants", {
 export type TenantSettings = {
   businessName?: string;
   agentName?: string;
+  /** One of voice/voices.ts ("zonos:imogen"), or "own". Unset: the server's usual voice. */
+  voice?: string;
+  /** Made from a recording of somebody who agreed. Personal data: it goes when they delete it or the business goes. */
+  ownVoice?: { speaker: number[]; agreedAt: string; agreedBy: string | null };
   tone?: "warm" | "professional" | "casual";
   /** Hard guard: agent may never quote outside this range. */
   priceFloor?: number;

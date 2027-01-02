@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db, calls, type tenants } from "@/server/db";
+import { db, calls, type tenants, type TenantSettings } from "@/server/db";
 import { prepareTurn, recordInterrupted, type PlannedSentence } from "@/server/voice/turn";
 import { decodeUlaw, FRAME_BYTES, ULAW_SILENCE } from "./audio";
 import { silenceNeededMs } from "@/app/voice/turn-taking";
@@ -66,6 +66,8 @@ export class PhoneCall {
     from: string;
     /** The TTS engine's default speed. */
     speed: number;
+    /** Whose chosen voice to use, or null for the usual one. */
+    voice?: TenantSettings | null;
     send: (message: Record<string, unknown>) => void;
     /** Closes the stream; Twilio then goes back to the webhook for what to do next. */
     close: () => void;
@@ -244,7 +246,7 @@ export class PhoneCall {
     const plan = opts.planned?.opener ? undefined : opts.planned?.delivery;
     const speed = plan && Math.abs(plan.rate - 1) >= 0.03 ? Math.round(this.o.speed * plan.rate * 100) / 100 : undefined;
     const signal = turn?.abort.signal;
-    const audio = synthesize(text, { speed, exaggeration: plan?.exaggeration, signal });
+    const audio = synthesize(text, { voice: this.o.voice, speed, exaggeration: plan?.exaggeration, signal });
     audio.catch(() => {}); // Reported below, once it is this line's turn.
     if (turn) turn.queued++;
 

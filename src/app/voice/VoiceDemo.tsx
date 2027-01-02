@@ -259,17 +259,20 @@ export default function VoicePage() {
 
   // A silent fallback to the browser voice is indistinguishable from "it just
   // sounds bad", so say which voice is actually in use.
-  useEffect(() => {
-    fetch("/api/voice/tts")
+  const checkVoice = useCallback(() => {
+    fetch(`/api/voice/tts?tenant=${encodeURIComponent(businessRef.current)}`)
       .then((r) => r.json())
       .then((d) => {
         setTtsReady(Boolean(d?.ok));
         if (typeof d?.speed === "number") engineSpeed.current = d.speed;
       })
       .catch(() => setTtsReady(false));
+  }, []);
+  useEffect(() => {
+    checkVoice();
     sttUp.current = fetch("/api/voice/stt").then((r) => r.json()).then((d) => Boolean(d?.ok)).catch(() => false);
     void sttUp.current.then((up) => { setSttReady(up); if (up) setSupported(true); });
-  }, []);
+  }, [checkVoice]);
 
 
   /**
@@ -337,7 +340,7 @@ export default function VoicePage() {
       const res = await fetch("/api/voice/tts", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text, ...(speed ? { speed } : {}), ...(exaggeration ? { exaggeration } : {}) }),
+        body: JSON.stringify({ text, tenant: businessRef.current, ...(speed ? { speed } : {}), ...(exaggeration ? { exaggeration } : {}) }),
       });
       if (!res.ok) return null;
       return await res.arrayBuffer();
@@ -1253,6 +1256,7 @@ export default function VoicePage() {
     speculatedFor.current = null;
     sessionIdRef.current = `browser_${Math.random().toString(36).slice(2, 10)}`;
     businessRef.current = slug;
+    checkVoice(); // each business has its own voice
     setBusiness(slug);
     setTurns([]);
     setCallInterest("");
@@ -1291,7 +1295,7 @@ export default function VoicePage() {
       )}
       {ttsReady === false && (
         <Banner tone="warn">
-          Kokoro voice service is not running — falling back to the browser&apos;s robotic
+          The voice service is not running — falling back to the browser&apos;s robotic
           voice. Start it with <code>npm run tts</code>, then reload.
         </Banner>
       )}
@@ -1314,7 +1318,7 @@ export default function VoicePage() {
           marginTop: 16, padding: "8px 14px", fontSize: 12, borderRadius: 10,
           border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent)",
         }}>
-          ♪ Kokoro voice active (Apple GPU)
+          ♪ Speaking in this business&apos;s chosen voice
         </div>
       )}
       {meta.provider && !meta.productionGrade && (
