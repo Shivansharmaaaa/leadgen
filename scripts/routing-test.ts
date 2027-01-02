@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
-import { db, knowledgeFacts, tenants } from "@/server/db";
+import { db, knowledgeFacts, locations, tenants } from "@/server/db";
 import { pickedSlot, offersCallback } from "@/server/agent/voice-turn";
 import { resolveFastPath } from "@/server/agent/fast-path";
+import { whereAnswer, type Place } from "@/server/agent/where";
 import { routeTurn } from "@/server/agent/router";
 import { namedDay, schedulingInPlay } from "@/server/agent/scheduling";
 import { isAiCaller, readAgreement, readNotOffered } from "@/server/core/scope";
@@ -132,6 +133,33 @@ async function main() {
       "How much is a drain cleaning and a tap repair?", "How much is a boiler?", "How much is a consultation?", "Do I need a drain cleaning?", "I already paid the drain cleaning fee."]) {
       check(`left to the model: '${q}'`, (await said(q)) === null, String(await said(q)));
     }
+
+    console.log("\nWhere the business is, and which places it covers, come from its stored location");
+    const northside: Place = { addressLine1: "1480 Dorchester Ave", city: "Boston", region: "MA", serviceArea: ["Boston", "Quincy", "Braintree"] };
+    await db.insert(locations).values({ tenantId: tenant.id, name: "Main", ...northside });
+    await db.insert(knowledgeFacts).values({ tenantId: tenant.id, category: "products", key: "Brands", value: "we service Trane and Lennox" });
+    const based = "We're based in Boston, Massachusetts, and we cover Boston, Quincy and Braintree.";
+    const unsure = (place: string) => `I can't say for certain about ${place}, so the team will confirm that with you.`;
+    for (const q of ["In which state are you in?", "What state are you in", "Where are you guys located?", "Okay. Where are you from?", "Can you tell me where you're based?", "Are you local?",
+      "How far do you travel?", "What areas do you cover?", "Do you cover my area?", "Are you in Massachusetts?", "Are you in Texas?", "Do you cover Massachusetts?"]) check(`'${q}'`, (await said(q)) === based, String(await said(q)));
+    for (const [q, a] of [
+      ["What's your address?", "We're at 1480 Dorchester Avenue, Boston, Massachusetts."], ["Do you cover Quincy?", "Yes, we cover Quincy."], ["can you come to quincy", "Yes, we cover Quincy."],
+      ["Do you come out to Braintree, Massachusetts?", "Yes, we cover Braintree."], ["I'm in Quincy, do you come out there?", "Yes, we cover Quincy."],
+      ["Do you cover Salem?", unsure("Salem")], ["Do you service South Boston?", unsure("South Boston")], ["Do you cover Quincy, Illinois?", unsure("Quincy, Illinois")], ["Do you cover 02301?", unsure("02301")],
+    ]) check(`'${q}' → ${a}`, (await said(q)) === a, String(await said(q)));
+    for (const q of ["Where are you?", "Where is the technician?", "Are you in today?", "Are you in the office tomorrow?", "What's my address?", "What address do you have for me?", "What's your email address?",
+      "What's the address?", "My address is 12 Elm Street.", "Do you service Trane?", "Do you service heat pumps?", "Do you service AC?", "Do you cover Sundays?", "Do you work in December?", "Do you cover parts and labour?",
+      "Do you come to my house?", "Can you come to Quincy tomorrow?", "Can you come to the house?", "How far out are you booking?", "Where is the noise coming from?", "I'm from Salem.", "I'm in Quincy and my furnace is broken.",
+      "Are you located in the same building as the bank?", "Where are you based? My furnace is broken.", "Do you cover Quincy and Salem?", "What area of the house do you need to see?", "Do you serve Spanish speakers?"]) {
+      check(`left to the model: '${q}'`, (await said(q)) === null, String(await said(q)));
+    }
+    const bare: Place = { addressLine1: null, city: null, region: null, serviceArea: [] };
+    check("no address stored: says what is known, invents none", whereAnswer("What's your address?", [{ ...bare, city: "Austin", region: "TX" }]) ===
+      "We're based in Austin, Texas. I don't have a street address here, so the team will confirm it with you.");
+    check("only an area stored, typed 'Austin, TX, Round Rock'", whereAnswer("Where are you based?", [{ ...bare, serviceArea: ["Austin", "TX", "Round Rock"] }]) ===
+      "We cover Austin and Round Rock. I don't have an office address here, but the team will confirm it if you need it.");
+    check("nothing stored", whereAnswer("Where are you based?", []) === "I don't have our location here, so the team will confirm that with you.");
+    check("'Do you cover Austin?' when the area is 'within 20 miles of Austin' goes to the model", whereAnswer("Do you cover Austin?", [{ ...bare, serviceArea: ["within 20 miles of Austin"] }]) === null);
 
     console.log("\nWork the business says it doesn't do");
     const firm = (offered: string, not: string, terms: string[] = []) => (q: string) =>

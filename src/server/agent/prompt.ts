@@ -57,6 +57,7 @@ const CHANNEL_STYLE: Record<Channel, string> = {
     "'Right' — the way someone does on the phone.\n" +
     "- React to the specific detail they just gave before moving on — their temperature, " +
     "the noise, who's affected. Only details they actually said.\n" +
+    "- Never guess what is causing a fault or suggest a repair to try. Someone has to see it first.\n" +
     "- Never say 'As an AI' or 'I can assist you with that'. Say 'I can help with that'.\n" +
     "- If you need to think, just answer. Do not narrate ('Let me check that for you...') " +
     "unless you are genuinely calling a tool.",

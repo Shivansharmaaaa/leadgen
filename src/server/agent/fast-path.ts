@@ -1,5 +1,6 @@
 import { eq, and } from "drizzle-orm";
-import { db, knowledgeFacts } from "@/server/db";
+import { db, knowledgeFacts, locations } from "@/server/db";
+import { whereAnswer } from "./where";
 
 /**
  * Canned replies, in two forms.
@@ -390,6 +391,16 @@ export async function resolveFastPath(
       // "$1,200 - $2,500" is read aloud as a minus.
       if (own) return { kind: "full", text: asSentence(`${own.key} is ${own.value.replace(/\s+[-–]\s+(?=[$£€]?\d)/g, " to ")}`), factKey: `pricing/${own.key}` };
     }
+  }
+
+  // Cheap test first: most turns name neither "you" nor an address, and need no lookup.
+  if (/\b(?:you|your|you're|y'?all|address|company|business)\b/i.test(t) && t.split(/\s+/).length <= 16) {
+    const [places, facts] = await Promise.all([
+      db.query.locations.findMany({ where: eq(locations.tenantId, tenantId) }),
+      db.query.knowledgeFacts.findMany({ where: eq(knowledgeFacts.tenantId, tenantId) }),
+    ]);
+    const where = whereAnswer(t, places, facts);
+    if (where) return { kind: "full", text: where, factKey: "location" };
   }
 
   // "Can you guarantee I'll get PR?" The honest answer is no, so the opener

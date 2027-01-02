@@ -68,6 +68,22 @@ async function main() {
     check("the agent never grades the caller out loud", screenSentence("This response doesn't seem related to heating or cooling services.", false) === null &&
       screenSentence("Since this isn't relevant to our conversation, let's try again.", false) === null);
     check("an ordinary sentence with 'this' is kept", screenSentence("This is a common problem with older furnaces.", false) !== null);
+
+    const { NO_GUESS, NO_DIY } = await import("@/server/agent/no-diagnosis");
+    const bang = "My furnace is making a banging noise.";
+    for (const [s, out] of [
+      ["It could be the ignition system or a heat exchanger.", NO_GUESS], ["Sounds like a loose part.", NO_GUESS], ["It's probably the blower motor.", NO_GUESS], ["You might have a clogged filter.", NO_GUESS],
+      ["Banging often means the burners are dirty.", NO_GUESS], ["If it's making that noise, it could be the igniter.", NO_GUESS],
+      ["That might be the igniter, so let's get someone out tomorrow at 10.", `${NO_GUESS} Let's get someone out tomorrow at 10.`],
+      ["Try resetting the breaker.", NO_DIY], ["You can try changing the air filter.", NO_DIY], ["Have you tried relighting the pilot light?", NO_DIY],
+    ]) check(`no diagnosis by phone: '${s}'`, screenSentence(s, false, bang) === out, String(screenSentence(s, false, bang)));
+    for (const s of ["The technician will check the ignition system and heat exchanger.", "A technician can tell you whether it's the igniter.", "You can have a technician check the blower motor.", "It could be Tuesday or Wednesday.",
+      "There may be a charge for refrigerant.", "Cleaning the coils is part of our maintenance plan.", "We can come Tuesday at 10 to look at the blower.", "Is it making the noise when it starts up?", "Is the thermostat set to heat?",
+      "You can turn off the water at the main until we get there.", "That could be a cracked heat exchanger, which can leak carbon monoxide, so turn it off.", "It sounds like your furnace needs a look.", "You can change your appointment any time."]) {
+      check(`said as written: '${s}'`, screenSentence(s, false, bang) === s, String(screenSentence(s, false, bang)));
+    }
+    check("the caller's own words are not a guess", screenSentence("Sounds like the capacitor needs replacing.", false, "Another firm said it's the capacitor.") === "Sounds like the capacitor needs replacing.");
+
     check("pop-star talk gets the short redirect", !screenScope("I think Justin Bieber is one of the coolest hip-hop artists", "Test").inScope);
     check("a real job that mentions music is still in scope", screenScope("the movie room in my house has no heat", "Test").inScope);
 
@@ -75,12 +91,12 @@ async function main() {
       { tenantId: tenant.id, category: "services", key: "Offered", value: "furnace repair" },
       { tenantId: tenant.id, category: "services", key: "Not offered", value: "plumbing, roofing" },
     ]);
-    const asked = async (body: string) => {
+    const asked = async (body: string, reply = "Let's look at that leak.") => {
       const [contact] = await db.insert(contacts).values({ tenantId: tenant.id, displayName: "Sam Carter" }).returning();
       const [conversation] = await db.insert(conversations).values({ tenantId: tenant.id, contactId: contact.id, channel: "voice", externalThreadId: body }).returning();
       await db.insert(messages).values({ tenantId: tenant.id, conversationId: conversation.id, direction: "inbound", channel: "voice", authorType: "contact", body });
       ScriptedProvider.reset();
-      ScriptedProvider.enqueue("Let's look at that leak.");
+      ScriptedProvider.enqueue(reply);
       const requests: { system: string; context?: string; tools: { name: string }[] }[] = [];
       const complete = ScriptedProvider.prototype.complete;
       ScriptedProvider.prototype.complete = async function (req) { requests.push(req); return complete.call(this, req); };
@@ -92,6 +108,12 @@ async function main() {
       }
       return { said: said.join(" "), requests, tags: (await db.query.contacts.findFirst({ where: eq(contacts.id, contact.id) }))!.tags };
     };
+    const guessed = await asked(bang, "It could be the ignition system. Or it might be the heat exchanger. Would you like someone to come out?");
+    check("a reply that guesses twice declines once and keeps its question", guessed.said.endsWith(`${NO_GUESS} Would you like someone to come out?`) && !/ignition|exchanger/.test(guessed.said), guessed.said);
+    const small = await asked("Yeah.", "It could be the heat exchanger. What can I help with?");
+    check("small talk is screened too", small.said.endsWith(`${NO_GUESS} What can I help with?`), small.said);
+    const place = await asked("In which state are you in?");
+    check("where the business is needs no model call", place.requests.length === 0 && !/\bI'm in\b/.test(place.said), place.said);
     const no = await asked("Do you do plumbing?");
     check("work the business doesn't do is declined with no model call", no.requests.length === 0 && /don't handle plumbing\. We do handle furnace repair\./.test(no.said), no.said);
     const maybe = await asked("My furnace is leaking water, can you service plumbing too?");

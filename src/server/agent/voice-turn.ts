@@ -16,6 +16,7 @@ import { qualifyFromTranscript } from "./post-turn";
 import { screenScope, readNotOffered, isAiCaller, overBudget, MAX_AI_TURNS, readAgreement } from "@/server/core/scope";
 import { resolveFastPath, cleanContinuation } from "./fast-path";
 import { routeTurn } from "./router";
+import { withoutDiagnosis, NO_GUESS, NO_DIY } from "./no-diagnosis";
 import { outboundNote, type OutboundCall } from "./outbound";
 import { stripStageDirections, SPOKEN_TIME, spokenTimes } from "@/server/voice/delivery";
 import { FAULT, slotOffered, schedulingInPlay as inPlay, namedDay, openSlotsNote } from "./scheduling";
@@ -286,9 +287,10 @@ const BOOKING_CLAIM = /\b(?:(?:i|we)(?:'ve| have)\s+(?:got\s+you\s+|now\s+)?(?:b
  * calls are stopped here instead: a booking claimed but not made is never
  * said, and the intensifiers Gate 2 holds a reply for are dropped from the
  * sentence rather than letting the whole reply be held ("We can definitely
- * send someone" → "We can send someone").
+ * send someone" → "We can send someone"). Guesses at the cause of a fault are
+ * replaced too; `heard` is what the caller has said, so their own words stand.
  */
-export function screenSentence(raw: string, booked: boolean): string | null {
+export function screenSentence(raw: string, booked: boolean, heard = ""): string | null {
   // "[laughs]", "(sighs)", "*chuckles*": Kokoro and Twilio <Say> read them aloud.
   const sentence = stripStageDirections(raw);
   if (!booked && BOOKING_CLAIM.test(sentence)) return null;
@@ -300,7 +302,15 @@ export function screenSentence(raw: string, booked: boolean): string | null {
     /\s*(?:with\s+)?(?:(?:our\s+)?(?:technician|tech|engineer|mr\.?|ms\.?|mrs\.?|dr\.?)\s+)?\[[^\]]*\]/gi, "",
   );
   // The same softening Gate 2's text path uses, so the two cannot drift.
-  return softenIntensifiers(filled) || null;
+  return withoutDiagnosis(softenIntensifiers(filled), heard) || null;
+}
+
+/** Records a sentence as said. The line that stands in for a guess is said once, however many guesses a reply makes. */
+function unrepeated(sentence: string | null, said: string[]): string | null {
+  const line = [NO_GUESS, NO_DIY].find((l) => sentence?.startsWith(l) && said.some((s) => s.startsWith(l)));
+  const out = (line ? sentence!.slice(line.length).trim() : sentence) || null;
+  if (out) said.push(out);
+  return out;
 }
 
 /** Split a token stream into speakable sentences as soon as each completes. */
@@ -402,6 +412,7 @@ export async function* runVoiceTurn(opts: {
     .find(Boolean);
   const schedulingInPlay = inPlay(ordered) || Boolean(outboundCall);
   const latestText = latestInbound?.body ?? "";
+  const callerSaid = ordered.filter((m) => m.direction === "inbound").map((m) => m.body).join(" ");
   let activeTools = toolsFor({
     hasName: Boolean(contact.displayName),
     hasPhone: Boolean(contact.primaryPhone),
@@ -668,6 +679,9 @@ export async function* runVoiceTurn(opts: {
     const sentencer = makeSentencer({ hadPrefix: Boolean(spokenPrefix) });
     let chatText = "";
     let chatIn = 0, chatOut = 0;
+    const chatSaid: string[] = [];
+    // `true`: a booking made earlier may be mentioned in small talk.
+    const say = (s: string) => unrepeated(screenSentence(s, true, callerSaid), chatSaid);
 
     try {
       if (chatProvider.stream) {
@@ -688,7 +702,8 @@ export async function* runVoiceTurn(opts: {
           firstWordMs ??= Date.now() - started;
           chatText += step.value;
           for (const sent of sentencer.push(step.value)) {
-            yield { type: "sentence", text: sent, msSinceStart: Date.now() - started };
+            const text = say(sent);
+            if (text) yield { type: "sentence", text, msSinceStart: Date.now() - started };
           }
         }
       } else {
@@ -699,9 +714,15 @@ export async function* runVoiceTurn(opts: {
         chatIn += turn.usage.inputTokens;
         chatOut += turn.usage.outputTokens;
         firstWordMs ??= Date.now() - started;
+        for (const sent of sentencer.push(turn.text)) {
+          const text = say(sent);
+          if (text) yield { type: "sentence", text, msSinceStart: Date.now() - started };
+        }
       }
       const rest = sentencer.flush();
-      if (rest) yield { type: "sentence", text: rest, msSinceStart: Date.now() - started };
+      const last = rest && say(rest);
+      if (last) yield { type: "sentence", text: last, msSinceStart: Date.now() - started };
+      chatText = chatSaid.join(" ");
     } catch {
       if (opts.signal?.aborted) return;
       chatText = "";
@@ -853,9 +874,7 @@ export async function* runVoiceTurn(opts: {
   const generated: string[] = [];
   const speak = (sentence: string): string | null => {
     generated.push(sentence);
-    const out = screenSentence(sentence, madeBooking());
-    if (out) said.push(out);
-    return out;
+    return unrepeated(screenSentence(sentence, madeBooking(), callerSaid), said);
   };
 
   /** The 3B asks to book and leaves the time out. The caller chose one, so it is filled in, never guessed. */
@@ -1053,7 +1072,7 @@ export async function* runVoiceTurn(opts: {
     }
 
     const lines = fullText.split(/(?<=[.!?])\s+/).filter(Boolean)
-      .map((s) => screenSentence(s, false)).filter((s): s is string => Boolean(s));
+      .map((s) => screenSentence(s, false, callerSaid)).filter((s): s is string => Boolean(s));
     if (lines.length === 0) lines.push("Sorry, could you say that again?");
     fullText = lines.join(" ");
 
