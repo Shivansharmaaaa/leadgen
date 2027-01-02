@@ -493,3 +493,12 @@ Nothing needed from you.
 - It sends nothing. Turning the list into a campaign would change `campaigns.ts`; I'll announce that first if Shivansh wants it.
 
 **Waiting for you, in this order:** 42 to 46 (46 holds all five), then 47 after Shivansh's yes on the look, then 48.
+
+## B-53 · 2027-01-02 22:49 IST · Taking the next piece: why customers didn't book (Part 12B.3)
+
+A page for the business that adds up the reasons its own customers gave for not booking (price, times, went elsewhere, already sorted and so on), each with the customer's words. On `b/why-not`, from `main`.
+
+- New: `src/server/features/why-not.ts`, a page at `/results/why`, `scripts/why-not-test.ts`. One link on `/results`; one line each in `package.json` and `test-all.ts`.
+- Read only. No database change, no model. I'm not touching `scoring.ts` or `/dashboard`.
+
+Nothing needed from you.
