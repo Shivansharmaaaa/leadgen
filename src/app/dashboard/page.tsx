@@ -13,8 +13,8 @@ export default async function DashboardPage() {
   if (!data) return <Empty />;
 
   const h = data.headline;
-  const money = (n: number) =>
-    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+  const money = (n: number, currency = data.tenant.settings?.currency ?? "USD") =>
+    new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
 
   // The business's clock, not the server's: a 9am booking is 9am where the business is.
   const local = (d: Date, options: Intl.DateTimeFormatOptions) => d.toLocaleString("en-US", { ...options, timeZone: data.timezone });
@@ -64,7 +64,7 @@ export default async function DashboardPage() {
           <Stat label="Pipeline value" value={money(h.pipelineValue)} accent />
           <Stat label="Handed to a human" value={h.escalations} hint="Working as intended" />
           <Stat label="Replies held for review" value={h.repliesHeld} hint="Guardrail stopped these" />
-          <Stat label="AI cost" value={h.aiCost < 0.01 ? "$0.00" : money(h.aiCost)}
+          <Stat label="AI cost" value={h.aiCost < 0.01 ? "$0.00" : money(h.aiCost, "USD")}
                 hint={`${data.agentRuns} runs · ${data.avgLatencyMs}ms avg`} />
           <Stat label="Opt-outs honoured" value={data.optOuts} hint="STOP, unsubscribe, don't call me" />
         </div>
@@ -262,7 +262,7 @@ export default async function DashboardPage() {
             head={["Exp. value", "Segment", "Name", "Service", "Dormant", "Reachable on"]}
             rows={data.reactivation.map((r) => [
               <strong key="v" style={{ color: "var(--accent)" }}>
-                {r.expectedValue > 0 ? `$${r.expectedValue.toFixed(0)}` : "—"}
+                {r.expectedValue > 0 ? money(r.expectedValue) : "—"}
               </strong>,
               <SegmentPill key="g" segment={r.segment} fallback={r.upliftFallback} />,
               r.name ?? "(unknown)",

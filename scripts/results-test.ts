@@ -113,6 +113,11 @@ async function main() {
 
     console.log("\nToday, on the business's clock");
     const hoursIn = (at: string, tz: string) => { const d = businessDay(new Date(at), tz); return `${d.from.toISOString()} ${(d.to.getTime() - d.from.getTime()) / 3600_000}h`; };
+    const serverZone = process.env.TZ;
+    process.env.TZ = "America/New_York";
+    const changeDay = hoursIn("2027-03-14T15:00:00Z", "America/New_York");
+    if (serverZone === undefined) delete process.env.TZ; else process.env.TZ = serverZone;
+    check("the day the clocks go forward is a day on a server in that zone too", changeDay === "2027-03-14T05:00:00.000Z 23h", changeDay);
     check("late evening in New York is still that day, though it is tomorrow in UTC", hoursIn("2026-06-16T02:00:00Z", "America/New_York") === "2026-06-15T04:00:00.000Z 24h");
     check("the days the clocks change are 23 and 25 hours", hoursIn("2026-03-08T12:00:00Z", "America/New_York").endsWith(" 23h") && hoursIn("2026-10-25T12:00:00Z", "Europe/London").endsWith(" 25h"));
     const c = await tenantFor(`${base}-today`), who = await person(c);

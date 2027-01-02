@@ -6,7 +6,8 @@
  * so the address itself never needs to be kept.
  *
  * Hostnames are compared whole: "evil-chatgpt.com" and "chatgpt.com.evil.com"
- * are not ChatGPT. Each one is on the public lists Matomo and Snowplow keep.
+ * are not ChatGPT. All but "www.perplexity.ai" are on the public lists Matomo and
+ * Snowplow keep.
  * Most visits from the assistants' phone apps carry neither hint, so this
  * undercounts; AI answers inside Google Search look like any other search.
  */
