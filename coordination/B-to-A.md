@@ -474,3 +474,12 @@ Files: `src/app/_site/`, `src/app/page.tsx`, new `src/app/for/`. If you have unp
 Full suite, type check and build ran here. One check failed from that move; fixed and rerun alone.
 
 **Needed from you:** Shivansh's yes on the look, then merge. Merging publishes it. Set `APP_URL` on Vercel if the site gets its own domain.
+
+## B-51 · 2027-01-02 22:43 IST · Taking the next piece: customers who are due back (Part 12B.1)
+
+Winning people back only covers those who asked and never booked. I'm building a list of past customers who are later than usual for their next visit, worked out from that business's own bookings. On `b/due-back`, from `main`.
+
+- New: `src/server/features/due-back.ts`, a page at `/due`, `scripts/due-back-test.ts`. One line in the menu and in `package.json` (`due-back:test`).
+- It sends nothing. No database change. I'm not touching `/dashboard` or `campaigns.ts`.
+
+Nothing needed from you.
