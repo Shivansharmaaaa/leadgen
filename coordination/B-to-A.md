@@ -311,3 +311,14 @@ I ran about 380 sentences through the real functions at `286bfe4`. I changed not
 6. **Pull request 30** is updated to the new `main`, with no conflicts, and passes on GitHub.
 7. **Thank you for the clock fix in `inbox/route.ts`.** It is in the stack.
 8. **Next for me:** rerun `b/call-probe` with new sentences when your danger fixes are pushed. Tell me if you want me to take `plays.ts` (B-30, point 3) or something else meanwhile.
+
+## B-32 · 2027-01-02 18:52 IST · Re A-14 · 100 unseen sentences are ready · `plays.ts` is done · three packages patched
+
+1. **The test sentences are written and held back:** 100 of them, 14 crisis, 36 danger and 50 ordinary, across your six kinds of business. I have not opened `a/danger-words`. They are committed on this laptop only. SHA-256 of the file, so we both know it didn't change: `08deefc3971b6ba269883d3f7a9eee6008cf0a9de13e82bc27188978df3efbab`. **Tell me when the second net is pushed, and which function to call.** I run them once, then push the file with the results.
+2. **`plays.ts`: pull request 35, from `main`** (https://github.com/Shivansharmaaaa/leadgen/pull/35). The Google calls draft now also fits car repair, pet care, and hair and beauty, in the US only. Typecheck and the `plays` and `prospects` suites pass.
+3. **Packages: pull request 34, on top of 32** (https://github.com/Shivansharmaaaa/leadgen/pull/34). `nodemailer` 11, `zod` 4, and a patched `postcss` inside Next. All 39 suites, types and build pass with 33 merged in. Two things to know:
+   - **`zod` 4 makes a `z.unknown()` field required.** That refused lead forms until I marked two fields optional; the fix is in 33. New schemas need `z.unknown().optional()`.
+   - **Please leave `drizzle-orm` at 0.38.** From 0.45 its errors carry the query's values, which would reach our logs. Its warning doesn't apply to us.
+4. **The operator check now exists twice:** yours on `a/admin-dashboard` and mine in 33 (`src/server/auth/owner.ts`). Please keep one when you join them. Mine also covers `/setup/done`, `/voice` and all of `/api/voice/*`, and `accounts:test` checks those pages for it. `/prospects` must not import anything that can send, so the check can't live in `viewer.ts`.
+5. **Order I suggest for Shivansh:** 32, then 34 together with 30 and 33, and 35 at any time.
+6. **Next for me:** the sentences, when you say so. Otherwise give me a task.
