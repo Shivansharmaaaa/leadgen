@@ -12,6 +12,7 @@ import {
 import { openCrisis } from "@/server/core/crisis";
 import { recall } from "@/server/memory/store";
 import { buildSystemPrompt } from "./prompt";
+import { peopleFor } from "@/server/core/for-whom";
 import { TOOL_DEFS, executeTool, availabilityChecked, type AgentContext } from "./tools";
 import { getProvider, type LlmHistory, type ToolSpec } from "./providers";
 import { qualifyFromTranscript } from "./post-turn";
@@ -21,7 +22,7 @@ import { routeTurn } from "./router";
 import { withoutDiagnosis, NO_GUESS, NO_DIY } from "./no-diagnosis";
 import { outboundNote, type OutboundCall } from "./outbound";
 import { stripStageDirections, SPOKEN_TIME, spokenTimes } from "@/server/voice/delivery";
-import { isUrgent, slotOffered, schedulingInPlay as inPlay, namedDay, openSlotsNote } from "./scheduling";
+import { isUrgent, slotOffered, schedulingInPlay as inPlay, namedDay, openSlotsNote, partOfDay } from "./scheduling";
 
 /**
  * Low-latency agent turn for spoken channels.
@@ -164,36 +165,6 @@ export const promisesBooking = (text: string): boolean =>
 type Slot = { label: string; starts_at: string };
 const WEEKDAY = /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 
-/** "9:30 AM", "9 am", "9:30a.m." -> "9:30 am"; word times are left to the model. */
-function clockOf(time: string): string | null {
-  const m = time.match(/(\d{1,2})(?::(\d{2}))?\s?(a\.?m\.?|p\.?m\.?)/i);
-  if (!m) return null;
-  return `${Number(m[1])}:${m[2] ?? "00"} ${m[3].replace(/\./g, "").toLowerCase()}`;
-}
-
-/**
- * The offered slot a conversation settled on: the first time, in the given
- * texts (newest first), that matches an open slot's label. "The first one" /
- * "the second one" in the caller's own words picks by position.
- */
-export function agreedSlot(slots: Slot[], callerText: string, texts: string[]): Slot | null {
-  if (/\bfirst\b/i.test(callerText) && slots[0]) return slots[0];
-  if (/\b(?:second|other|later)\b/i.test(callerText) && slots[1]) return slots[1];
-  for (const text of texts) {
-    for (const t of spokenTimes(text)) {
-      const clock = clockOf(t);
-      if (!clock) continue;
-      const day = t.match(WEEKDAY)?.[1]?.toLowerCase();
-      const hit = slots.find((s) => {
-        const label = s.label.toLowerCase();
-        return label.includes(clock) && (!day || label.includes(day));
-      });
-      if (hit) return hit;
-    }
-  }
-  return null;
-}
-
 const HOURS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const MINUTES: Record<string, string> = { thirty: "30", fifteen: "15", "forty-five": "45", "forty five": "45" };
 const HOUR = `(?:${HOURS.join("|")}|\\d{1,2})`;
@@ -241,6 +212,13 @@ function slotsIn(text: string, slots: Slot[]): { found: Slot[]; all: boolean } {
 const CHOOSING = new Set(("yes yeah yep sure ok okay please thanks thank you perfect great good fine best better ideal lovely brilliant the a an that that's that'll that'd one slot on at in for me us i i'll i'd we we'll " +
   "let's go ahead take have do like prefer would will be is are can could make it suits suit sounds looks works work book and so um uh well then morning afternoon evening o'clock am pm first second other later").split(" "));
 const choosing = (clause: string) => (digits(clause).replace(new RegExp(WEEKDAY, "gi"), " ").match(/[a-z']+/g) ?? []).every((w) => CHOOSING.has(w.replace(/^(?:one|day)?'s$/, "a")));
+/** "Ten's good", "two, please", "I'll take four": an hour and nothing but choosing words. Not the "one" of "the first one". */
+function loneHour(text: string): number | null {
+  const words = text.toLowerCase().replace(/[’‘]/g, "'").replace(/\b(?:first|second|other|later|this|that|the|which) one\b/g, "first").match(/[a-z']+|\d+(?:[:.]\d+)?/g) ?? [];
+  const hours = words.map((w) => w.replace(/'s$/, "")).filter((w) => HOURS.includes(w) || /^(?:[1-9]|1[0-2])$/.test(w));
+  const rest = words.filter((w) => !hours.includes(w.replace(/'s$/, "")));
+  return hours.length === 1 && rest.every((w) => !/\d/.test(w) && !/^(?:first|second|other|later)$/.test(w) && CHOOSING.has(w)) ? hourOf(hours[0]) : null;
+}
 /** Their name or number, given with the choice. */
 const DETAILS = /^\W*(?:and |um |uh )*(?:my |the )?(?:name|number|phone|i'm\b|it's\b|this is\b)|^[\d\s().+-]+$/i;
 /** Anything that takes a choice back, or puts it off. */
@@ -256,10 +234,19 @@ export function pickedSlot(slots: Slot[], ordered: { direction: string; body: st
   const turns = ordered.map((m) => ({ ...m, body: weekdays(m.body, tz, now) }));
   for (let i = turns.length - 1; i > 0; i--) {
     if (turns[i].direction !== "inbound") continue;
-    const said = turns[i].body.replace(/[’‘]/g, "'").replace(/\b([ap])\.\s?m\b\.?/gi, "$1m").replace(/\b(?:no|not a) (?:problem|worries|rush|bother)\b/gi, " ");
+    let said = turns[i].body.replace(/[’‘]/g, "'").replace(/\b([ap])\.\s?m\b\.?/gi, "$1m").replace(/\b(?:no|not a) (?:problem|worries|rush|bother)\b/gi, " ");
     const offer = slotsIn(turns.slice(0, i).reverse().find((m) => m.direction === "outbound")?.body ?? "", slots);
+    // An hour on its own is a choice only when it fits exactly one of the times just offered.
+    said = said.split(/(?<=[,;!?.])\s+/).map((c) => {
+      const hour = loneHour(c), fits = hour ? offer.found.filter((s) => s.label.includes(` ${hour}:00 `)) : [];
+      return fits.length === 1 ? `at ${hour}:00,` : c;
+    }).join(" ");
     const pick = choiceIn(said, offer, slots);
-    if (pick === "nothing said") continue;
+    if (pick === "nothing said") {
+      // "And Mia too", once Leo is booked: the time was Leo's, and hers is still to be chosen.
+      if (peopleFor(turns.slice(0, i + 1)).length > peopleFor(turns.slice(0, i)).length && turns.slice(0, i).some((m) => m.direction === "outbound" && claimsBooking(m.body))) return null;
+      continue;
+    }
     if (!pick) return null;
     const later = turns.slice(i + 1).filter((m) => m.direction === "outbound").map((m) => slotsIn(m.body, slots));
     return later.some((o) => !o.all || o.found.some((s) => s !== pick)) ? null : pick;
@@ -295,6 +282,21 @@ function choiceIn(said: string, offer: { found: Slot[]; all: boolean }, slots: S
   return /\bfirst\b/i.test(said) ? offer.found[0] : offer.found.length === 2 ? offer.found[1] : null;
 }
 
+/**
+ * For when pickedSlot can't tell: the one time the caller asked to have booked,
+ * or the one the agent has just said is booked. Never a time only offered:
+ * taking the first of those booked 10 AM for "don't book it yet".
+ */
+export function agreedSlot(slots: Slot[], callerText: string, reply: string, tz = "UTC", now = new Date()): Slot | null {
+  const caller = callerText.replace(/[’‘]/g, "'");
+  if (NOT_SETTLED.test(caller)) return null;
+  const asked = slotsIn(weekdays(caller, tz, now), slots);
+  if (!asked.all || asked.found.length > 1) return null;
+  if (asked.found.length) return asked.found[0];
+  const claim = slotsIn(weekdays(reply.split(/(?<=[.!?])\s+/).filter(claimsBooking).join(" "), tz, now), slots);
+  return claim.all && claim.found.length === 1 ? claim.found[0] : null;
+}
+
 /** A pick from offered times; shared with name capture, which trusts a name said alongside one. */
 const CHOICE = TIME_PICK;
 const AFFIRM = /^(?:yes|yeah|yep|sure|ok(?:ay)?|perfect|great|sounds good|that works|book it|let'?s do it|go ahead)\b/i;
@@ -309,7 +311,7 @@ function choseATime(ordered: { direction: string; body: string }[]): boolean {
   if (firstOffer < 0) return false;
   return ordered.slice(firstOffer + 1).some((m, i, rest) => {
     if (m.direction !== "inbound") return false;
-    if (CHOICE.test(m.body)) return true;
+    if (CHOICE.test(m.body) || m.body.split(/(?<=[,;!?.])\s+/).some((c) => loneHour(c))) return true;
     // "Yes" to a single time the agent had just named is choosing it.
     const before = i > 0 ? rest[i - 1] : ordered[firstOffer];
     return AFFIRM.test(m.body.trim()) && before.direction === "outbound" && spokenTimes(before.body).length === 1;
@@ -457,6 +459,7 @@ export async function* runVoiceTurn(opts: {
 
   const ctx: AgentContext = {
     tenant, contactId: contact.id, conversationId: conversation.id, location,
+    heard: ordered.filter((m) => m.direction === "inbound").map((m) => m.body).join("\n"),
   };
 
   const offeredSlot = slotOffered(ordered);
@@ -881,7 +884,9 @@ export async function* runVoiceTurn(opts: {
     const tz = location?.timezone ?? tenant.timezone;
     const day = NAMES_A_DAY.test(latestText.replace(/\d+/g, "")) ? namedDay(latestText, tz)
       : ordered.filter((m) => m.direction === "inbound").slice(-3, -1).reverse().map((m) => namedDay(m.body, tz)).find(Boolean) ?? null;
-    const slots = await openSlotsNote(ctx, day);
+    // So does the part of it: "Thursday afternoon", then "three, please", must still see three o'clock.
+    const part = ordered.filter((m) => m.direction === "inbound").slice(-3).reverse().map((m) => m.body).find((b) => partOfDay(b)) ?? "";
+    const slots = await openSlotsNote(ctx, day, part);
     if (slots) {
       toolRecords.push(slots.record);
       // The model asked for the same list again, a second generation of silence.
@@ -1084,11 +1089,10 @@ export async function* runVoiceTurn(opts: {
       (claimsBooking(generated.join(" ")) || promisesBooking(generated.join(" ")) || BOOK_REQUEST.test(latestText))) {
     const availability = [...toolRecords].reverse().find((t) => t.name === "check_availability");
     const slots = ((availability?.output as { slots?: Slot[] } | null)?.slots) ?? [];
-    const recentOutbound = [...ordered].reverse().filter((m) => m.direction === "outbound").slice(0, 4).map((m) => m.body);
     // A promise alone books only a time the caller chose in so many words.
     const slot = pickedSlot(slots, ordered, location?.timezone ?? tenant.timezone)
-      ?? (slots.length && (claimsBooking(generated.join(" ")) || BOOK_REQUEST.test(latestText))
-        ? agreedSlot(slots, latestText, [generated.join(" "), latestText, ...recentOutbound]) : null);
+      ?? (claimsBooking(generated.join(" ")) || BOOK_REQUEST.test(latestText)
+        ? agreedSlot(slots, latestText, generated.join(" "), location?.timezone ?? tenant.timezone) : null);
     if (slot) {
       if (await stopped()) return;
       const lead = await db.query.leads.findFirst({
@@ -1102,7 +1106,8 @@ export async function* runVoiceTurn(opts: {
       const ok = (result as { ok?: boolean }).ok !== false;
       yield { type: "tool", name: "book_appointment", ok, ms };
       if (ok && !claimsBooking(fullText)) {
-        const line = `You're booked for ${slot.label}.`;
+        const who = (result as { booked_for?: string }).booked_for;
+        const line = who ? `${who[0].toUpperCase()}${who.slice(1)} is booked for ${slot.label}.` : `You're booked for ${slot.label}.`;
         said.push(line);
         fullText = said.join(" ");
         yield { type: "sentence", text: line, msSinceStart: Date.now() - started };

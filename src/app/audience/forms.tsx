@@ -62,7 +62,7 @@ export function BriefForm({ brief, kinds, currency }: { brief: Brief | null; kin
     <form action={action} key={JSON.stringify(state?.values ?? brief)} style={{ display: "grid", gap: 14 }}>
       <div style={row}>
         <Field name="kind" text="Kind of business" error={e.kind}>{(p) => <select {...p} defaultValue={v("kind") || "local_service"}>{pick(kinds)}</select>}</Field>
-        <Field name="sells" text="What you sell" error={e.sells}>{(p) => <input {...p} defaultValue={v("sells")} placeholder="Emergency plumbing, or linen shirts" maxLength={120} required />}</Field>
+        <Field name="sells" text="What you sell" error={e.sells}>{(p) => <input {...p} defaultValue={v("sells")} placeholder="Dog grooming, emergency plumbing or linen shirts" maxLength={120} required />}</Field>
       </div>
       <div style={row}>
         <Field name="price" text={`Typical sale (${currency})`} error={e.price}>{(p) => <input {...p} inputMode="decimal" defaultValue={v("price")} required />}</Field>

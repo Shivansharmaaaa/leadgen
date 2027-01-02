@@ -36,6 +36,8 @@ async function main() {
   check("yearly work a year on", ids({ visits: [visit(350, "completed", "Furnace tune-up")] }) === "due");
   check("a customer's own rhythm", ids({ visits: [visit(200, "completed", "Office clean"), visit(150, "completed", "Office clean"), visit(100, "completed", "Office clean"), visit(48, "completed", "Office clean")] }) === "due");
   check("repair after repair", ids({ visits: [visit(200, "completed", "Burst pipe repair"), visit(40, "completed", "Leak repair")] }) === "repeat_repairs");
+  check("quick work isn't a breakdown", ids({ visits: [visit(200, "completed", "24 hour dog boarding"), visit(40, "completed", "Same-day dog boarding")] }) === "");
+  check("a car's yearly test comes round too", ids({ visits: [visit(350, "completed", "MOT")] }) === "due");
   check("old equipment", ids({ equipment: [{ value: "Carrier furnace, installed 2011", at: ago(300) }] }) === "ageing");
 
   console.log("\nAnd what isn't one");

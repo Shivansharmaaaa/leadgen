@@ -52,7 +52,7 @@ const NAME_IMPLICIT = /\b(?:[Tt]his is|[Ii]t's|[Ii]t is|I'm|I am)\s+([A-Z][a-z'-
 /** "My dog's name is Biscuit", "her name is Emma": who the call is about, not who is calling. */
 const SOMEONE_ELSE = /\b(?:his|her|their|its|(?:my|our|the)\s+(?:[\w-]+\s+){0,2}?(?!name)[\w-]+?'?s)\s+(?:(?:first|last|full|middle)\s+)?name(?:'s| is| was)?\s+[A-Za-z][\w'-]*/gi;
 const TITLE = /\b(?:Dr|Mr|Mrs|Ms|Miss|Prof)\b\.?\s+(?=[A-Z])/g;
-const NOT_A_NAME = new Set([
+export const NOT_A_NAME = new Set([
   "and", "a", "an", "the", "just", "not", "no", "so", "very", "really", "still", "also", "here", "there",
   "calling", "looking", "trying", "wondering", "having", "getting", "going", "speaking", "interested",
   "fine", "good", "great", "okay", "ok", "sure", "sorry", "home", "available", "urgent", "about", "from",
@@ -162,7 +162,7 @@ function firstAndLast(text: string, asked: boolean): string | null {
 const TRAIL_OUT = /[\s,.!?]*\b(?:it'?s|its|it is|and|yeah|yes|that'?s|(?:my\s+)?(?:last|first|sur) ?name(?:'s| is)?)[\s,.!?]*$/i;
 
 /** The answer to "can I get your name?": a name on its own, perhaps with their number after it. */
-function bareName(text: string): string | null {
+export function bareName(text: string): string | null {
   const cut = text
     // A number after the name: extractIdentifiers takes that part.
     .replace(/\d[\s\S]*$/, "")

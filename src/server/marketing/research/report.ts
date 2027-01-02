@@ -1,5 +1,5 @@
 import { contactRoute, type Route } from "../contact";
-import { readSignals, SIGNAL_KEYS, type Signals } from "../signals";
+import { readSignals, readTrades, SIGNAL_KEYS, TRADES, type Signals } from "../signals";
 import { clean, type Link } from "./html";
 import { showPhone, tradeLabel, type Fact, type Facts } from "./extract";
 
@@ -26,15 +26,21 @@ export function signalsOf(f: Facts): Signals {
   return out;
 }
 
-export function scoreFacts(f: Facts): { fit: Score; pain: Score } {
+/** `listed` is the kind of business the researcher recorded: a field we have no words for is still a field. */
+export function scoreFacts(f: Facts, listed?: string | null): { fit: Score; pain: Score } {
   const s = signalsOf(f);
   const p = (got: boolean, of: number, yes: string, no: string): Point => ({ points: got ? of : 0, of, reason: got ? yes : no });
   const size = f.teamSize?.value;
+  // A field we do have words for, and didn't find on its site, stays unproven.
+  const other = readTrades(listed ?? null).length ? "" : clean(listed ?? "", 60).replace(/^unknown$/i, "");
+  const field = f.notContractor ? null : tradeLabel(f) ?? (other || null);
+  // Only a home trade might serve builders and offices alone.
+  const homeTrade = f.trades.some((t) => TRADES[t.value].home);
   const fit = [
-    p(f.trades.length > 0, 2, `target trade (${tradeLabel(f)})`, f.notContractor ? "serves or lists trades, doesn't do the work" : "trade unknown"),
+    p(Boolean(field), 2, f.trades.length ? `takes calls for its work (${field})` : `recorded as ${field}, which its site wasn't checked for`, f.notContractor ? "serves or lists such businesses, doesn't do the work" : "kind of business unknown"),
     p(s.independent === true, 1, "independent by its own account", s.independent === false ? "part of a larger group" : "ownership unknown"),
     p(size !== undefined && size >= 2 && size <= 30, 1, `team of ${size}`, size === undefined ? "team size unknown" : `team of ${size} is outside 2-30`),
-    p(Boolean(f.homeowners), 1, "serves homeowners", "homeowners not mentioned"),
+    p(Boolean(f.homeowners) || (Boolean(field) && !homeTrade), 1, f.homeowners ? "serves people at home" : "its kind of business serves the public", "people at home not mentioned"),
   ];
   const pain = [
     { points: 0, of: 2, reason: "reviews about missed calls not checked: its own site is no source for those" },
@@ -92,10 +98,10 @@ const list = (score: Score) => score.reasons.map((r) => `${r.reason} ${r.points}
 
 /** Worded so readSignals() in ../signals.ts reads back exactly signalsOf(). The test holds it to that. */
 function paragraph(f: Facts, known: Known, pages: number): string {
-  const s = signalsOf(f), { fit, pain } = scoreFacts(f);
+  const s = signalsOf(f), { fit, pain } = scoreFacts(f, known.trade);
   const place = [known.city || f.city?.value, f.country && COUNTRY[f.country.value]].filter(Boolean).join(", ");
   const about = [
-    `${tradeLabel(f) ?? (f.notContractor ? "Not a contractor" : "Trade unknown")}${place ? ` in ${place}` : ", place unknown"}.`,
+    `${tradeLabel(f) ?? (f.notContractor ? "Doesn't do the work itself" : clean(known.trade ?? "", 60) || "Kind of business unknown")}${place ? ` in ${place}` : ", place unknown"}.`,
     f.services.length ? `Services: ${f.services.map((x) => x.value).join(", ")}.` : "",
     f.independent ? "Says it is family-owned or independent." : "",
     f.group ? "Looks like a member of a larger group." : "",
@@ -126,7 +132,7 @@ export function evidenceLines(f: Facts): { label: string; url: string; snippet: 
   add("booking tool", f.booking); add("booking offered", f.bookingClaim); add("chat tool", f.chat); add("chat offered", f.chatClaim);
   add("hiring for the front desk", f.hiring); add("call to book", f.callToBook); add("independent", f.independent); add("group", f.group);
   for (const t of f.trades) add(`trade ${t.value}`, t);
-  add("not a contractor", f.notContractor); add("homeowners", f.homeowners); add("team size", f.teamSize); add("hours", f.hours);
+  add("doesn't do the work", f.notContractor); add("homeowners", f.homeowners); add("team size", f.teamSize); add("hours", f.hours);
   add("locations", f.locations); add("address", f.addresses); add("city", f.city); add("country", f.country); add("phone", f.phone); add("email", f.email);
   add("contact form", f.contactForm); add("no solicitation", f.noSolicitation); add("company", f.company); add("sole trader or partnership", f.unincorporated); add("name", f.name);
   for (const s of f.services) add(`service: ${s.value}`, s);
@@ -150,7 +156,7 @@ export function toRow(found: Facts, website: string, pages: number, known: Known
   const { basis, why } = lawfulBasis(found);
   const canada = found.country ? found.country.value === "CA" : /^(?:ca|canada)$/i.test(known.country ?? "") || /\.ca$/i.test(new URL(website).hostname);
   const f = canada && found.email ? withoutEmail(found) : found;
-  const { fit, pain } = scoreFacts(f), date = now.toISOString().slice(0, 10);
+  const { fit, pain } = scoreFacts(f, known.trade), date = now.toISOString().slice(0, 10);
   const name = clean(known.business || f.name?.value || new URL(website).hostname.replace(/^www\./, ""), 100);
   const lines = evidenceLines(f), text = paragraph(f, known, pages);
 

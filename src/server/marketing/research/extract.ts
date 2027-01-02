@@ -19,7 +19,7 @@ export type SitePage = Page & { kind: PageKind };
 export type Facts = {
   name: Fact<string> | null;
   trades: Fact<TradeKey>[];
-  /** Sells to trades, lists them or trains them, rather than doing the work. */
+  /** Sells to such businesses, lists them or trains them, rather than doing the work. */
   notContractor: Fact | null;
   services: Fact<string>[];
   homeowners: Fact | null;
@@ -83,7 +83,7 @@ const plain: Test = (m, t) => !NEGATED.test(before(t, m.index, 60));
 
 /* ── structured data ────────────────────────────────────────────────────── */
 
-const BUSINESS = /^(?:LocalBusiness|HomeAndConstructionBusiness|Plumber|HVACBusiness|Electrician|RoofingContractor|GeneralContractor|ProfessionalService|EmergencyService)$/;
+const BUSINESS = /^(?:LocalBusiness|HomeAndConstructionBusiness|Plumber|HVACBusiness|Electrician|RoofingContractor|GeneralContractor|ProfessionalService|EmergencyService|AutoRepair|AutoBodyShop|AutomotiveBusiness|RealEstateAgent|HairSalon|BeautySalon|NailSalon|HealthAndBeautyBusiness|MovingCompany)$/;
 const str = (v: unknown, max = 200) => (typeof v === "string" || typeof v === "number" ? clean(entities(String(v).slice(0, 5000)), max) : "");
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 const typesOf = (d: Record<string, unknown>) => list(d["@type"]).map((t) => str(t).replace(/^https?:\/\/schema\.org\//, ""));
@@ -102,9 +102,15 @@ const TRADE_WORDS: Record<TradeKey, { re: RegExp; type: string }> = {
   electrical: { re: /\belectricians?\b|\belectrical (?:contract|servic|repair|install|work|compan)|\brewir(?:e|ing)\b/i, type: "Electrician" },
   roofing: { re: /\broof(?:er|ers|ing)\b|\broof (?:repair|replace|install)/i, type: "RoofingContractor" },
   garage: { re: /\bgarage doors?\b/i, type: "" },
+  car_repair: { re: /\b(?:car|auto|vehicle|brake|engine) repairs?\b|\b(?:car|vehicle) servicing\b|\bauto body\b|\bMOT (?:tests?|testing|cent(?:re|er)|station)\b|\b(?:car|auto) mechanics?\b/i, type: "AutoRepair" },
+  lettings: { re: /\b(?:letting|estate) agen(?:ts?|cy)\b|\bproperty management (?:company|services?)\b|\brealtors?\b|\breal estate (?:agents?|agency|brokers?|brokerage)\b/i, type: "RealEstateAgent" },
+  pets: { re: /\b(?:dog|pet|cat) (?:groom(?:ers?|ing)|boarding|sitt(?:ers?|ing)|walk(?:ers?|ing)|day ?care)\b|\bkennels\b|\bcattery\b/i, type: "" },
+  salon: { re: /\b(?:hair|beauty|nail) (?:salons?|studios?|bars?)\b|\bhairdress(?:ers?|ing)\b|\bhair ?stylists?\b|\bbarber(?: ?shop|s)?\b/i, type: "HairSalon" },
+  removals: { re: /\b(?:house|home|office|domestic) removals\b|\bremovals (?:company|firm|services?)\b|\bmoving (?:company|companies)\b|\b(?:local|professional|long[- ]distance) movers\b/i, type: "MovingCompany" },
+  cleaning: { re: /\b(?:house|home|domestic|office|commercial|carpet|window|end of tenancy|move[- ]out) clean(?:ers?|ing)\b|\bmaid services?\b|\blandscap(?:ers?|ing)\b|\blawn (?:care|mowing)\b|\bgardeners\b/i, type: "" },
 };
-const NOT_CONTRACTOR = /\b(?:marketing|advertising|seo|web ?design|software|apps?|answering service|leads?|lead generation|websites?) (?:agency |company |services? |solutions? |platform )?(?:for|to help)\s(?:[\w&,-]{1,20}\s){0,5}(?:plumb|hvac|electric|roof|contractors|trades|garage|home service)|\b(?:wholesale|distributors?|supply house|trade counter)\b|\b(?:compare|get) (?:free )?quotes from (?:local|trusted|vetted|several|multiple|up to)|\bfind (?:a|an|the best|local|trusted|vetted) (?:[\w-]{1,15}\s){0,3}(?:plumb|electric|roof|contractor|trades)|\b(?:plumbing|hvac|electrical|roofing|trade) (?:school|training|courses?|magazine|news)\b|\bmanufacturers? of\b/i;
-const SERVICES = ["drain cleaning", "leak detection", "leak repair", "water heater", "sewer line", "repiping", "sump pump", "toilet repair", "water softener", "bathroom remodel",
+const NOT_CONTRACTOR = /\b(?:marketing|advertising|seo|web ?design|software|apps?|answering service|leads?|lead generation|websites?) (?:agency |company |services? |solutions? |platform )?(?:for|to help)\s(?:[\w&,-]{1,20}\s){0,5}(?:plumb|hvac|electric|roof|contractors|trades|garage|home service|salons|barbers|groomers|movers|estate agents|letting agents|realtors|cleaners|small business)|\b(?:wholesale|distributors?|supply house|trade counter)\b|\b(?:compare|get) (?:free )?quotes from (?:local|trusted|vetted|several|multiple|up to)|\bfind (?:a|an|the best|local|trusted|vetted) (?:[\w-]{1,15}\s){0,3}(?:plumb|electric|roof|contractor|trades)|\b(?:plumbing|hvac|electrical|roofing|trade) (?:school|training|courses?|magazine|news)\b|\bmanufacturers? of\b/i;
+const SERVICES = ["brake repair", "oil change", "wheel alignment", "tenant find", "property management", "nail trim", "dog boarding", "balayage", "hair extensions", "packing service", "deep cleaning", "lawn mowing", "drain cleaning", "leak detection", "leak repair", "water heater", "sewer line", "repiping", "sump pump", "toilet repair", "water softener", "bathroom remodel",
   "ac repair", "air conditioning repair", "ac installation", "furnace repair", "furnace installation", "heat pump", "duct cleaning", "boiler repair", "boiler installation", "boiler service", "central heating", "power flushing",
   "rewiring", "panel upgrade", "ev charger", "generator", "lighting installation", "fuse board", "roof repair", "roof replacement", "gutter", "garage door repair", "garage door installation", "spring replacement"];
 

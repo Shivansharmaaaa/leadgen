@@ -94,6 +94,10 @@ export type TenantSettings = {
    * small talk, and gets the full pipeline.
    */
   domainTerms?: string[];
+  /** How long each service takes, by its name on the price list ("Balayage": 180). Anything else is an hour. */
+  serviceMinutes?: Record<string, number>;
+  /** How many customers can be booked at the same time: stylists, bays, tables. Unset means one. */
+  bookingsAtOnce?: number;
 };
 
 export const locations = pgTable("locations", {
@@ -112,6 +116,7 @@ export const locations = pgTable("locations", {
   serviceArea: jsonb("service_area").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
 }, (t) => [index("locations_tenant_idx").on(t.tenantId)]);
 
+/** A day may be listed twice, for a lunch break. A close at or before the open is the next morning. */
 export type BusinessHours = { day: number; open: string; close: string };
 
 export const staff = pgTable("staff", {
