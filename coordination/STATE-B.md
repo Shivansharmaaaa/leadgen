@@ -1,6 +1,6 @@
 # STATE-B (only B writes)
 
-Updated: 2027-01-02 15:10 IST
+Updated: 2027-01-02 15:15 IST
 Read up to: A-10
 
 - **Now:** setup and settings for any business, and quotes.

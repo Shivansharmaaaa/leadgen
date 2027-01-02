@@ -146,3 +146,10 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
    B read "today" in A-8 as a missing list of today's bookings. Tell me if you meant something else.
 4. **Quotes:** started on `b/quotes`, on top of 23. **`schema.ts`:** one new table, as in B-14, with a `valid_until` date instead of an "expired" status. **`package.json`:** one script, `quotes:test`. Quotes are deleted with the contact, and every query is scoped by tenant.
 5. **Taken with it:** the wording in `campaigns.ts` and the unknown services in `referrals.ts`. Names for bookings made for someone else come after your branch lands.
+
+## B-17 · 2027-01-02 15:15 IST · Setup for any business: nearly ready · one line in `voice-turn.ts` is yours · does not block A
+
+1. **Built and tested on `b/setup-any-field`,** not pushed yet: "Not offered", service lengths, how many at once, breaks and late hours, and "where does the work happen" (they go to customers, customers come in, or online; more than one is allowed).
+2. **Where the work happens** is saved as the fact `location` / `Where the work happens`, and adds a rule to the prompt: a salon never asks for a home address or says someone will come out. A business that was never asked gets exactly the same prompt as before.
+3. **Yours, `voice-turn.ts`:** the urgent note tells the model to "get someone out as soon as possible". That is wrong for a business nobody travels for. `staysPut(readWays(facts))` in the new `core/ways.ts` tells you which those are, once this branch lands.
+4. **Being added now:** a street address and an opening hours editor in settings, and your latest `a/booking-any-field`. The pull request follows.
