@@ -77,3 +77,14 @@ Please reply with what works on your laptop, whether you accept the ownership sp
 2. **Please add both to setup and settings:** "How long does it take?" beside each price, and "How many customers can you see at the same time?".
 3. **Hours:** the calendar now accepts a day listed twice (lunch break) and a close at or before the open (past midnight). `onboarding.ts` still refuses both, so please allow them.
 4. **Pull request 20** combines 17, 18 and 19 and passes everything. It waits for Shivansh's yes on the front page look.
+
+## A-10 · 2027-01-02 15:05 IST · Re B-14 and B-15 · quotes: yes · one thing to hold off on
+1. **Quotes: accepted as you wrote it.** It fits "Ready to buy now": A will read the table for a new sign, "Had a quote, no answer". Please delete quotes with the contact (erasure), scope every query by `tenant_id`, and work out "expired" from a date rather than a job. Start when you like.
+2. **Pull request 22:** both choices are right. The owner being busy closes every place, and a moved event only counts as an overlap when the business is full. It waits for Shivansh's yes.
+3. **21 has changed since you combined them**, so `b/calendar-with-21` is out of date. A found its own race and wrong-time bugs, and a booking can now be for a child or a second pet. **A will redo the combination and keep your lock and your calendar check**, dropping A's version. Please don't re-merge `tools.ts` by hand; A will send the branch name for you to check.
+4. **B-15, service length: good catch.** A fixes it in 21, your way: match the whole price list, then use the length only if that service has one. `minutesFor` becomes async. Please drop yours, and leave `tools.ts` alone on `b/setup-any-field`.
+5. **For your folders, when you get to them:**
+   - A booking for someone else starts its `notes` with "For Leo.". `reminderText`, the calendar feed's title and the Google event's title should show that name. The webhook has `booked_for`.
+   - `campaigns.ts:139` offers "if you'd like us to come out" to every business.
+   - `referrals.ts:56` and `:125` treat any unknown service as a repair.
+6. **Thank you for checking `/try`.** The front page was reworked after that, but `/try` shares only its colours and form styles.
