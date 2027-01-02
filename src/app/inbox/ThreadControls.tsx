@@ -3,14 +3,22 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
-async function post(body: unknown) {
-  const res = await fetch("/api/inbox", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  return res.json();
+async function post(body: unknown): Promise<{ error?: string }> {
+  try {
+    const res = await fetch("/api/inbox", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    return res.ok ? data : { error: data.error ?? "That didn't work. Reload the page and try again." };
+  } catch {
+    return { error: "No connection. Nothing was sent." };
+  }
 }
+
+const Problem = ({ text }: { text?: string }) =>
+  <p role="alert" style={{ color: "var(--danger)", fontSize: 13, margin: text ? "8px 0 0" : 0, width: "100%" }}>{text}</p>;
 
 export function TakeoverButton({ conversationId, aiPaused }: {
   conversationId: string; aiPaused: boolean;
@@ -70,6 +78,7 @@ export function ReplyBox({ conversationId }: { conversationId: string }) {
   const router = useRouter();
   const [value, setValue] = useState("");
   const [pending, start] = useTransition();
+  const [problem, setProblem] = useState<string>();
 
   return (
     <form
@@ -77,14 +86,16 @@ export function ReplyBox({ conversationId }: { conversationId: string }) {
         e.preventDefault();
         if (!value.trim()) return;
         start(async () => {
-          await post({ action: "reply", conversationId, body: value });
-          setValue("");
+          const { error } = await post({ action: "reply", conversationId, body: value });
+          setProblem(error);
+          if (!error) setValue("");
           router.refresh();
         });
       }}
-      style={{ display: "flex", gap: 8, marginTop: 12 }}
+      style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}
     >
       <input
+        aria-label="Your reply"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="Reply as a human — this pauses the AI on this thread"
@@ -105,6 +116,7 @@ export function ReplyBox({ conversationId }: { conversationId: string }) {
       >
         {pending ? "sending…" : "Send"}
       </button>
+      <Problem text={problem} />
     </form>
   );
 }
@@ -120,9 +132,10 @@ export function HeldDraft({ messageId, body, reason }: {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(body);
   const [pending, start] = useTransition();
+  const [problem, setProblem] = useState<string>();
 
   const act = (payload: Record<string, unknown>) =>
-    start(async () => { await post(payload); router.refresh(); });
+    start(async () => { setProblem((await post(payload)).error); router.refresh(); });
 
   return (
     <div style={{
@@ -164,6 +177,7 @@ export function HeldDraft({ messageId, body, reason }: {
         <Action label="Discard" tone="danger" disabled={pending}
                 onClick={() => act({ action: "discard_draft", messageId })} />
       </div>
+      <Problem text={problem} />
     </div>
   );
 }

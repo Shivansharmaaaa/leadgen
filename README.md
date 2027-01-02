@@ -90,7 +90,7 @@ sign-in), and each piece has its own test suite that runs without a model
 
 | Feature | Where | What it does |
 |---|---|---|
-| **Lead intake** | `POST /api/leads?tenant=<slug>`, header `x-intake-key` | Web forms, Zapier, Google LSA, Angi, Thumbtack, Facebook lead ads. Every lead gets the agent's reply in seconds: by text if the form's consent wording names the business, covers texts and says consent isn't a condition of purchase; otherwise by email, or held for a person. The dashboard says exactly what the form's wording is missing. |
+| **Lead intake** | `POST /api/leads?tenant=<slug>`, header `x-intake-key` | Web forms, Zapier, Google LSA, Angi, Thumbtack, Facebook lead ads. With no `source`, a `referrer` or `utmSource` from ChatGPT, Gemini, Claude, Perplexity or Copilot makes it an AI assistant lead. Every lead gets the agent's reply in seconds: by text if the form's consent wording names the business, covers texts and says consent isn't a condition of purchase; otherwise by email, or held for a person. The dashboard says exactly what the form's wording is missing. |
 | **Website chat** | `<script src="…/widget.js" data-tenant="…">` | A chat bubble on the client's own site, answered by the same agent. Says it is an AI; a reply a person sends from the inbox reaches the visitor. Rate-limited per session and per IP; only the client's own sites may embed it. Demo: `/widget-demo.html`. |
 | **Email** | SMTP out; inbound parse → `/api/webhooks/email?token=…` | Threaded replies, quoted text stripped, never answers an auto-reply (no AI ↔ out-of-office loops). |
 | **STOP / opt-out** | every channel | STOP, UNSUBSCRIBE or "please stop texting me" is honoured by rule, before the agent sees it; on a call only an explicit "don't call me again" counts. |
@@ -98,11 +98,12 @@ sign-in), and each piece has its own test suite that runs without a model
 | **Team alerts** | automatic on every handover | Texts staff: emergencies (gas smell, CO alarm) to whoever is on call at any hour; other handovers during opening hours; after-hours non-urgent ones wait for opening. Someone who smells gas is first told to leave and call 911. |
 | **Conversation scoring** | `/dashboard`, `/inbox?view=attention` | Every conversation's outcome and what was missed: asked for a time and never offered one, price question dodged, reply stuck in review, handover nobody answered, and more, each with the line that raised it. |
 | **CRM webhooks** | `/settings` → Send to your CRM | New leads, bookings, confirmations, reschedules, handovers and opt-outs POSTed as signed JSON (`x-leadgen-signature`, HMAC-SHA256, replay-proof) to a CRM, Zapier or Make. Retries with backoff. |
-| **Lead sources and cost per job** | `/dashboard`, spend in `/settings` | Booked rate, cost per lead and cost per booked job for each source; missed calls count as leads; paid sources with no bookings are flagged. |
+| **Lead sources and cost per booking** | `/dashboard`, spend in `/settings` | Booked rate, cost per lead and cost per booking for each source, AI assistants included; missed calls count as leads; paid sources with no bookings are flagged. |
 | **Reactivation campaigns** | `/dashboard` → Start campaign | Messages the top dormant leads who agreed to hear from you, ranked by expected *incremental* value. Every campaign holds a random ~15% back first, so "Did it actually work?" can answer honestly. 10am–7pm only; a STOP after launch wins. |
-| **Closing jobs** | `/dashboard` → How did these jobs go? | Done / No-show / Cancelled on past jobs. Done wins the lead and asks for a review three hours later. |
+| **Closing bookings** | `/dashboard` → How did these bookings go? | Done / No-show / Cancelled on past jobs. Done wins the lead and asks for a review three hours later. |
+| **Quotes** | `/dashboard` → Open quotes | Record a quote you sent, then mark it accepted or declined; accepting sets the lead's estimated value. Once you turn follow-ups on, each open quote gets at most two messages, 3 and 10 days after it was sent, 10am–7pm and only with consent. They stop on any reply, decision, opt-out, expiry or booking. The AI never creates a quote or changes its amount. |
 | **Morning summary** | email, 8am local | What happened in the last day and what needs the owner, with links. |
-| **Calendar feed** | `/settings` → Jobs in your calendar | A private iCalendar link: every booking, with the customer's name and number, in Google, Apple or Outlook calendar. |
+| **Calendar feed** | `/settings` → Bookings in your calendar | A private iCalendar link: every booking, with the customer's name and number, in Google, Apple or Outlook calendar. |
 | **Google Calendar** | `/settings` → Google Calendar | Two-way. Bookings, reschedules and cancellations appear in the owner's main calendar within seconds; anything marked busy there stops being offered, and is checked again as a slot is booked. If the owner moves or deletes a booking in Google, it changes here too and the team is told which customer to ring; the customer is never told automatically. Needs Google keys (below) and `npm run worker`. |
 | **Erasure** | `/inbox` → erase | Deletes everything about a person on request (UK GDPR Art. 17, CCPA, PIPEDA), and keeps a hashed do-not-contact entry so they're never contacted again. |
 | **Set up a business** | `/setup` | Name, hours, services, prices, area and who is on call, in a few minutes. Prices are saved only after the owner confirms them. Ends with what is still missing before going live. |
@@ -190,6 +191,7 @@ the morning summary and the nightly retrain go out.
 | `npm run auth:test` / `settings:test` | Sign-in, middleware, and every settings rule |
 | `npm run calendar-sync:test` | Google Calendar both ways against a mock Google: connecting, busy times, retries, outages, lost access |
 | `npm run erasure:test` / `campaigns:test` / `outcomes:test` / `digest:test` | Erasure, campaigns with holdouts, closing jobs, the morning summary |
+| `npm run quotes:test` | Quotes: exact money, tenant isolation, double clicks, and every reason a follow-up stops |
 | `npm test` | Typecheck plus every suite below; non-zero exit on any failure |
 | `npm run imports:test` | Loads every entry point first, each in a fresh process (catches import cycles) |
 

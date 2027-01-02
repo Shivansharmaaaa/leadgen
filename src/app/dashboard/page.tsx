@@ -1,20 +1,33 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { getDashboard } from "@/server/queries/dashboard";
+import { SOURCE_LABEL } from "@/server/queries/source-roi";
+import { formatAmount } from "@/server/features/quotes";
 import { currentTenantSlug } from "@/server/settings";
 import { calendarFlags, calendarStatus } from "@/server/integrations/calendar-sync";
 import { CalendarChanges } from "./CalendarChanges";
 import { CampaignButton } from "./CampaignButton";
-import { closeJob, markLead } from "./actions";
+import { QuoteForm } from "./QuoteForm";
+import { RowButton, rowButtons, RowLink, Table } from "./Table";
+import { closeJob, markLead, markQuote, switchQuoteFollowUps } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ quote?: string }> }) {
   const data = await getDashboard(currentTenantSlug(), 30);
   if (!data) return <Empty />;
 
   const h = data.headline;
-  const money = (n: number) =>
-    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+  const money = (n: number, currency = data.tenant.settings?.currency ?? "USD") =>
+    new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
+
+  // The business's clock, not the server's: a 9am booking is 9am where the business is.
+  const local = (d: Date, options: Intl.DateTimeFormatOptions) => d.toLocaleString("en-US", { ...options, timeZone: data.timezone });
+
+  // A date with no time in it, so no time zone may move it.
+  const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const { quote: editId } = await searchParams;
+  const editing = data.quotes.open.find((q) => q.id === editId);
 
   return (
     <main style={{ maxWidth: 1100, margin: "0 auto", padding: "40px 24px 100px" }}>
@@ -23,7 +36,7 @@ export default async function DashboardPage() {
       {data.overdue.count > 0 && (
         <div role="alert" style={{ padding: "12px 16px", marginBottom: 24, borderRadius: "var(--radius)",
                                    border: "1px solid var(--danger)", color: "var(--danger)", fontSize: 14 }}>
-          {data.overdue.count} scheduled job{data.overdue.count === 1 ? " is" : "s are"} overdue (oldest {data.overdue.oldestMinutes} min):
+          {data.overdue.count} scheduled task{data.overdue.count === 1 ? " is" : "s are"} overdue (oldest {data.overdue.oldestMinutes} min):
           reminders, team alerts, CRM updates and campaigns aren't going out. Is <code>npm run worker</code> running?
         </div>
       )}
@@ -36,6 +49,22 @@ export default async function DashboardPage() {
         <Link href="/setup" style={{ color: "var(--accent)" }}>Set up a business</Link>
       </nav>
 
+      <Section title={`Today, ${local(new Date(), { weekday: "long", month: "long", day: "numeric" })}`}>
+        {data.today.length === 0 ? <p style={{ color: "var(--muted)", fontSize: 14, margin: 0 }}>Nothing booked for today.</p> : (
+          <Table
+            head={["Time", "Booking", "Customer", "Status"]}
+            rows={data.today.map((a) => [
+              local(a.startsAt, { hour: "numeric", minute: "2-digit" }),
+              a.service,
+              a.name ?? a.phone ?? "(unknown)",
+              a.status === "completed" ? "Done" : a.status === "no_show" ? "No-show"
+                : a.status === "pending" ? (a.rescheduleRequestedAt ? "Asked for a new time" : "Not confirmed yet")
+                : a.customerConfirmedAt ? "Confirmed by the customer" : "Booked",
+            ])}
+          />
+        )}
+      </Section>
+
       <Section title="What the AI captured">
         <div style={grid}>
           <Stat label="Conversations handled" value={h.conversationsHandled} />
@@ -46,31 +75,69 @@ export default async function DashboardPage() {
           <Stat label="Pipeline value" value={money(h.pipelineValue)} accent />
           <Stat label="Handed to a human" value={h.escalations} hint="Working as intended" />
           <Stat label="Replies held for review" value={h.repliesHeld} hint="Guardrail stopped these" />
-          <Stat label="AI cost" value={h.aiCost < 0.01 ? "$0.00" : money(h.aiCost)}
+          <Stat label="AI cost" value={h.aiCost < 0.01 ? "$0.00" : money(h.aiCost, "USD")}
                 hint={`${data.agentRuns} runs · ${data.avgLatencyMs}ms avg`} />
           <Stat label="Opt-outs honoured" value={data.optOuts} hint="STOP, unsubscribe, don't call me" />
         </div>
       </Section>
 
       {data.jobsToClose.length > 0 && (
-        <Section title="How did these jobs go?"
-                 hint="Marking a job done wins the lead and asks the customer for a review three hours later. No-shows are counted.">
+        <Section title="How did these bookings go?"
+                 hint="Marking one done wins the lead and asks the customer for a review three hours later. No-shows are counted.">
           <Table
-            head={["When", "Job", ""]}
+            head={["When", "Booking", ""]}
             rows={data.jobsToClose.map((a) => [
-              // The business's clock, not the server's: a 9am job is 9am where the job is.
-              a.startsAt.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: data.tenant.timezone }),
+              local(a.startsAt, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
               a.service,
-              <form key="f" action={closeJob} style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+              <form key="f" action={closeJob} className={rowButtons}>
                 <input type="hidden" name="appointmentId" value={a.id} />
-                <button name="outcome" value="completed" style={jobButton("var(--accent)")}>Done</button>
-                <button name="outcome" value="no_show" style={jobButton("var(--warn)")}>No-show</button>
-                <button name="outcome" value="cancelled" style={jobButton("var(--muted)")}>Cancelled</button>
+                <RowButton name="outcome" value="completed" colour="var(--accent)" label={a.service}>Done</RowButton>
+                <RowButton name="outcome" value="no_show" colour="var(--warn)" label={a.service}>No-show</RowButton>
+                <RowButton name="outcome" value="cancelled" colour="var(--muted)" label={a.service}>Cancelled</RowButton>
               </form>,
             ])}
           />
         </Section>
       )}
+
+      <div id="quotes">
+        <Section title="Open quotes" hint="Quotes you've sent that are waiting for an answer, longest wait first. Accepting one sets the lead's estimated value; you still mark the lead won yourself.">
+          {data.quotes.open.length > 0 && (
+            <Table
+              head={["Customer", "For", "Amount", "Sent", "Valid until", ""]}
+              rows={data.quotes.open.map((q) => [
+                q.customer,
+                <span key="s">{q.service}{q.note && <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{q.note}</span>}</span>,
+                <strong key="a">{formatAmount(q.amount, q.currency)}</strong>,
+                q.ageDays === 0 ? "Today" : `${q.ageDays} day${q.ageDays === 1 ? "" : "s"} ago`,
+                q.validUntil == null ? "No end date" : q.expired
+                  ? <span key="v" style={{ color: "var(--warn)" }}>{day(q.validUntil)} (expired)</span> : day(q.validUntil),
+                <form key="f" action={markQuote} className={rowButtons}>
+                  <input type="hidden" name="quoteId" value={q.id} />
+                  <RowButton name="outcome" value="accepted" colour="var(--accent)" label={`${q.customer}, ${q.service}`}>Accepted</RowButton>
+                  <RowButton name="outcome" value="declined" colour="var(--muted)" label={`${q.customer}, ${q.service}`}>Declined</RowButton>
+                  <RowLink href={`/dashboard?quote=${q.id}#quotes`} label={`${q.customer}, ${q.service}`}>Edit</RowLink>
+                </form>,
+              ])}
+            />
+          )}
+          {editing
+            ? <QuoteForm key={editing.id} id={editing.id} currency={editing.currency} now={data.quotes.nowLocal} customers={[]}
+                editing={{ customer: editing.customer, service: editing.service, amount: editing.amount, sentAt: editing.sentLocal, validUntil: editing.validUntil ?? "", note: editing.note ?? "" }} />
+            : <QuoteForm key="new" id={randomUUID()} currency={data.quotes.currency} now={data.quotes.nowLocal} customers={data.quotes.customers} />}
+          <form action={switchQuoteFollowUps} style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 14, fontSize: 13, color: "var(--muted)" }}>
+            <input type="hidden" name="on" value={data.quotes.followUps ? "no" : "yes"} />
+            <span style={{ flex: "1 1 320px" }}>
+              <strong style={{ color: data.quotes.followUps ? "var(--accent)" : "var(--text)" }}>Follow-ups are {data.quotes.followUps ? "on" : "off"}.</strong>{" "}
+              When on, each open quote gets two short messages, 3 and 10 days after you sent it, between 10am and 7pm, if the customer agreed to hear from you.
+              They stop if the customer gets in touch, books or opts out, if the quote is decided or expires, or if you take over the conversation.
+            </span>
+            <div className={rowButtons}>
+              <RowButton name="switch" value="1" colour={data.quotes.followUps ? "var(--muted)" : "var(--accent)"} label="quote follow-ups">{data.quotes.followUps ? "Turn off" : "Turn on"}</RowButton>
+            </div>
+          </form>
+        </Section>
+      </div>
 
       {data.coach.needsAttention.length > 0 && (
         <Section title="Needs your attention"
@@ -118,10 +185,10 @@ export default async function DashboardPage() {
       )}
 
       {data.leadSources.length > 0 && (
-        <Section title="Which lead sources turn into jobs"
-                 hint="Where to spend: the share of each source's leads that booked, and what each booked job cost. Enter what you pay each source in Settings.">
+        <Section title="Which lead sources turn into bookings"
+                 hint="Where to spend: the share of each source's leads that booked, and what each booking cost. Enter what you pay each source in Settings.">
           <Table
-            head={["Source", "Leads", "Booked", "Booked rate", "Spend", "Per lead", "Per booked job"]}
+            head={["Source", "Leads", "Booked", "Booked rate", "Spend", "Per lead", "Per booking"]}
             rows={data.leadSources.map((s) => [
               SOURCE_LABEL[s.source] ?? s.source, s.leads, s.booked,
               `${s.leads ? Math.round((s.booked / s.leads) * 100) : 0}%`,
@@ -171,7 +238,7 @@ export default async function DashboardPage() {
         </Section>
       )}
 
-      <Section title="Speed to lead" hint="The strongest predictor of conversion in local services">
+      <Section title="Speed to lead" hint="The strongest predictor of whether a local business wins the customer">
         <div style={grid}>
           <Stat label="Median first response"
                 value={data.sla.medianSeconds != null ? `${data.sla.medianSeconds}s` : "—"} accent />
@@ -225,7 +292,7 @@ export default async function DashboardPage() {
                 <MiniStat label="Lift"
                           value={`${r.absoluteLift >= 0 ? "+" : ""}${(r.absoluteLift * 100).toFixed(1)}pp`}
                           accent={r.significant} />
-                <MiniStat label="Extra jobs won" value={r.incrementalConversions} accent={r.significant} />
+                <MiniStat label="Extra bookings won" value={r.incrementalConversions} accent={r.significant} />
               </div>
               <div style={{ fontSize: 12, color: r.significant ? "var(--accent)" : "var(--warn)", marginTop: 10 }}>
                 {r.significant
@@ -238,14 +305,14 @@ export default async function DashboardPage() {
       )}
 
       {data.reactivation.length > 0 && (
-        <Section title="Call these back today"
-                 hint="Ranked by expected INCREMENTAL value — how much calling changes the outcome, times what the job is worth. Not by who is likeliest to book anyway.">
-          <CampaignButton timeZone={data.tenant.timezone} contactable={data.reactivation.filter((r) => r.contactableVia.some((v) => v === "sms" || v === "email") && r.segment !== "do_not_disturb").length} />
+        <Section title="Worth calling back"
+                 hint="Ranked by expected INCREMENTAL value — how much calling changes the outcome, times what their booking is worth. Not by who is likeliest to book anyway.">
+          <CampaignButton timeZone={data.timezone} contactable={data.reactivation.filter((r) => r.contactableVia.some((v) => v === "sms" || v === "email") && r.segment !== "do_not_disturb").length} />
           <Table
             head={["Exp. value", "Segment", "Name", "Service", "Dormant", "Reachable on"]}
             rows={data.reactivation.map((r) => [
               <strong key="v" style={{ color: "var(--accent)" }}>
-                {r.expectedValue > 0 ? `$${r.expectedValue.toFixed(0)}` : "—"}
+                {r.expectedValue > 0 ? money(r.expectedValue) : "—"}
               </strong>,
               <SegmentPill key="g" segment={r.segment} fallback={r.upliftFallback} />,
               r.name ?? "(unknown)",
@@ -281,10 +348,10 @@ export default async function DashboardPage() {
               l.service ?? "—", l.urgency ?? "—", l.status,
               SOURCE_LABEL[l.source ?? l.sourceChannel] ?? l.source ?? l.sourceChannel,
               l.status === "won" || l.status === "lost" ? "" : (
-                <form key="o" action={markLead} style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                <form key="o" action={markLead} className={rowButtons}>
                   <input type="hidden" name="leadId" value={l.id} />
-                  <button name="outcome" value="won" style={jobButton("var(--accent)")}>Won</button>
-                  <button name="outcome" value="lost" style={jobButton("var(--muted)")}>Lost</button>
+                  <RowButton name="outcome" value="won" colour="var(--accent)" label={l.service ?? "lead"}>Won</RowButton>
+                  <RowButton name="outcome" value="lost" colour="var(--muted)" label={l.service ?? "lead"}>Lost</RowButton>
                 </form>
               ),
             ])}
@@ -297,11 +364,6 @@ export default async function DashboardPage() {
 
 /* ── pieces ─────────────────────────────────────────────────────────────── */
 
-const jobButton = (colour: string): React.CSSProperties => ({
-  fontSize: 12, padding: "3px 10px", borderRadius: 20, background: "transparent",
-  color: colour, border: `1px solid ${colour}`, cursor: "pointer",
-});
-
 const FLAG_LABEL: Record<string, string> = {
   time_asked_not_offered: "Asked for a time, never offered one",
   no_contact_details: "Ended with no number or email",
@@ -312,13 +374,6 @@ const FLAG_LABEL: Record<string, string> = {
   slow_first_reply: "Slow first reply",
   went_quiet_no_follow_up: "Went quiet, no follow-up",
   agent_repeated_itself: "Agent repeated itself",
-};
-
-const SOURCE_LABEL: Record<string, string> = {
-  website: "Website form", google_lsa: "Google Local Services", angi: "Angi", thumbtack: "Thumbtack",
-  facebook_lead_ad: "Facebook lead ads", zapier: "Zapier", other: "Other form", missed_call: "Missed calls",
-  voice: "Phone calls", sms: "Texts", webchat: "Web chat", instagram: "Instagram",
-  messenger: "Messenger", whatsapp: "WhatsApp", email: "Email",
 };
 
 const grid: React.CSSProperties = {
@@ -400,37 +455,6 @@ function ScorePill({ score }: { score: number }) {
       padding: "2px 8px", borderRadius: 20, fontSize: 12, fontWeight: 600,
       color: colour, border: `1px solid ${colour}`,
     }}>{score}</span>
-  );
-}
-
-function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
-  return (
-    <div style={{
-      border: "1px solid var(--border)", borderRadius: "var(--radius)",
-      overflow: "hidden", background: "var(--panel)",
-    }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th key={h} style={{
-                textAlign: "left", padding: "10px 14px", fontSize: 12,
-                color: "var(--muted)", fontWeight: 500, borderBottom: "1px solid var(--border)",
-              }}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i} style={{ borderBottom: i < rows.length - 1 ? "1px solid var(--border)" : "none" }}>
-              {row.map((cell, j) => (
-                <td key={j} style={{ padding: "10px 14px" }}>{cell}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 

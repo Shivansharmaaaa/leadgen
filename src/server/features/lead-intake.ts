@@ -4,6 +4,7 @@ import { db, contacts, events, leads, messages, tenants } from "@/server/db";
 import { handleInbound } from "@/server/core/ingest";
 import { resolveContact } from "@/server/core/identity";
 import { normalizeEmail, normalizePhone } from "@/server/core/phone";
+import { fromAiAssistant } from "./ai-referral";
 import { contactData, publish } from "./webhooks";
 import { alertStaff } from "./staff-alerts";
 
@@ -31,11 +32,18 @@ import { alertStaff } from "./staff-alerts";
  */
 
 export const LEAD_SOURCES = [
-  "website", "google_lsa", "angi", "thumbtack", "facebook_lead_ad", "zapier", "other",
+  "website", "google_lsa", "angi", "thumbtack", "facebook_lead_ad", "zapier", "ai_assistant", "other",
 ] as const;
 
 export const LeadIntakeSchema = z.object({
-  source: z.enum(LEAD_SOURCES).default("website"),
+  /** What the sender says wins. Left out, it is worked out from the two fields below. */
+  source: z.enum(LEAD_SOURCES).optional(),
+  /**
+   * Where the visitor came from and the link's utm_source tag, as the site saw
+   * them. Anything unusable is ignored: a paid lead isn't refused over it.
+   */
+  referrer: z.unknown(),
+  utmSource: z.unknown(),
   /** The source's own id for this lead — makes redelivery safe. */
   externalId: z.string().min(1).max(200).optional(),
   name: z.string().trim().max(120).optional(),
@@ -55,7 +63,11 @@ export const LeadIntakeSchema = z.object({
     pageUrl: z.string().url().max(500).optional(),
     ip: z.string().max(64).optional(),
   }).optional(),
-});
+}).transform(({ referrer, utmSource, ...lead }) => ({
+  // The two hints end here, so nothing after this can store or send them.
+  ...lead,
+  source: lead.source ?? (fromAiAssistant({ referrer, utmSource, pageUrl: lead.consent?.pageUrl }) ? "ai_assistant" as const : "website" as const),
+}));
 
 export type LeadIntake = z.infer<typeof LeadIntakeSchema>;
 
@@ -152,8 +164,10 @@ export async function intakeLead(tenantId: string, input: LeadIntake): Promise<I
   };
   if (!phone && !email) return { ...empty, reason: "no usable phone or email" };
 
-  // Marketplaces redeliver. Same source + id = the same lead.
-  const dedupeKey = input.externalId ? `${input.source}:${input.externalId}` : null;
+  // Marketplaces redeliver. Same source + id = the same lead. An AI assistant
+  // sends people to the website's form, so the two share that form's ids.
+  const form = input.source === "ai_assistant" ? "website" : input.source;
+  const dedupeKey = input.externalId ? `${form}:${input.externalId}` : null;
   if (dedupeKey) {
     const seen = await db.query.events.findFirst({
       where: and(
@@ -192,7 +206,7 @@ export async function intakeLead(tenantId: string, input: LeadIntake): Promise<I
   if (consent.sms && !contact.smsConsent) {
     consentPatch.smsConsent = true;
     consentPatch.consentSource =
-      `${input.source} form${input.consent?.pageUrl ? ` at ${input.consent.pageUrl}` : ""}: ` +
+      `${form} form${input.consent?.pageUrl ? ` at ${input.consent.pageUrl}` : ""}: ` +
       `"${input.consent!.language}"${input.consent?.ip ? ` (ip ${input.consent.ip})` : ""}`;
     consentPatch.consentAt = submittedAt;
   }
@@ -305,5 +319,7 @@ function sourceLabel(source: LeadIntake["source"]): string {
   return {
     website: "website", google_lsa: "Google", angi: "Angi", thumbtack: "Thumbtack",
     facebook_lead_ad: "Facebook", zapier: "online", other: "online",
+    // What the customer filled in was the website's form.
+    ai_assistant: "website",
   }[source];
 }

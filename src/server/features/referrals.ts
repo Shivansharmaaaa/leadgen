@@ -115,14 +115,20 @@ export async function findCrossSellOpportunities(
   return out.slice(0, limit);
 }
 
+/**
+ * Whole words only: as substrings, "ac" read facials, acupuncture and furnaces
+ * as air conditioning. A service we don't recognise is "other", which has no
+ * pairs, so nothing is suggested rather than a repair being assumed.
+ */
 const normalise = (s: string) => {
   const t = s.toLowerCase();
-  if (/ac|air con|cool/.test(t)) return "cooling";
-  if (/furnace|heat|boiler/.test(t)) return "heating";
-  if (/install|replace/.test(t)) return "install";
-  if (/duct|air quality/.test(t)) return "air_quality";
-  if (/maint|tune|plan/.test(t)) return "maintenance";
-  return "repair";
+  if (/\b(?:hvac|ac|a\/c|air[- ]?con\w*|cool(?:ing|er|ant)?)\b/.test(t)) return "cooling";
+  if (/\b(?:furnaces?|heat(?:ing|ers?)?|boilers?)\b/.test(t)) return "heating";
+  if (/\b(?:install|replace)/.test(t)) return "install";
+  if (/\bducts?\b|\bductwork\b|\bair quality\b/.test(t)) return "air_quality";
+  if (/\b(?:maint|tune|plans?\b)/.test(t)) return "maintenance";
+  if (/\b(?:repair|fix(?:ing)?\b|broken|leak|burst|clog|unclog|drains?\b|plumb|pipes?\b|electrical|electrician|wiring)/.test(t)) return "repair";
+  return "other";
 };
 
 /* ── 3. Consented referral between tenants ──────────────────────────────── */

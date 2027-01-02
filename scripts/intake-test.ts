@@ -3,6 +3,7 @@ import { db, tenants, locations, contacts, leads, messages, events, conversation
 import { handleInbound, deliver } from "@/server/core/ingest";
 import { detectConsentKeyword } from "@/server/core/opt-out";
 import { evaluateFormConsent, intakeLead } from "@/server/features/lead-intake";
+import { fromAiAssistant } from "@/server/features/ai-referral";
 import { slaReport } from "@/server/features/sla";
 import { ScriptedProvider } from "@/server/agent/providers";
 import { POST as intakeRoute } from "@/app/api/leads/route";
@@ -238,6 +239,38 @@ async function main() {
     check("valid lead → 202", ok.status === 202, String(ok.status));
     const okAgain = await call({ source: "zapier", externalId: "z-1", phone: "6175550100", message: "Need a quote" });
     check("redelivered lead → 200, duplicate", okAgain.status === 200 && (await okAgain.json()).duplicate === true);
+
+    console.log("\nSent by an AI assistant");
+    for (const url of ["https://chatgpt.com/", "https://chat.openai.com/c/1", "https://gemini.google.com/app", "https://claude.ai/", "https://www.perplexity.ai/search/x", "https://perplexity.ai", "https://copilot.microsoft.com/", "https://CHATGPT.com:443/"]) {
+      check(`${url} is`, fromAiAssistant({ referrer: url }));
+    }
+    for (const url of ["https://evil-chatgpt.com/", "https://chatgpt.com.evil.com/", "https://evil.com/chatgpt.com", "https://chatgpt.com@evil.com/", "https://sub.claude.ai.co/", "https://www.google.com/", "https://openai.com/",
+      "javascript://chatgpt.com/%0aalert(1)", "chatgpt.com", "", null, 7, { hostname: "chatgpt.com" }, ["https://chatgpt.com/"], `https://chatgpt.com/${"x".repeat(5000)}`]) {
+      check(`${JSON.stringify(url)?.slice(0, 50)} is not`, !fromAiAssistant({ referrer: url }));
+    }
+    check("utm_source=chatgpt.com is, whatever its case", fromAiAssistant({ utmSource: " ChatGPT.com " }));
+    check("utm_source=evil-chatgpt.com, newsletter or a list is not", ![{ utmSource: "evil-chatgpt.com" }, { utmSource: "newsletter" }, { utmSource: ["chatgpt.com"] }].some(fromAiAssistant));
+
+    let n = 0;
+    const send = async (extra: object, externalId = `ai-${++n}`) => {
+      const r = await (await call({ externalId, phone: `61755502${String(10 + n)}`, message: "Do you have a slot?", ...extra })).json();
+      return { ...r, source: (await db.query.leads.findFirst({ where: eq(leads.id, r.leadId) }))?.source };
+    };
+    const secret = "https://chatgpt.com/c/private-chat-42?q=secret-words";
+    check("a form lead linked from ChatGPT is sourced ai_assistant", (await send({ referrer: secret }, "ai-first")).source === "ai_assistant");
+    check("so is one whose link was tagged", (await send({ utmSource: "chatgpt.com" })).source === "ai_assistant");
+    check("so is one whose form page address carries the tag", (await send({ consent: { sms: false, language: "", pageUrl: "https://example.com/contact?utm_source=chatgpt.com" } })).source === "ai_assistant");
+    check("the form's own source wins", (await send({ source: "angi", referrer: secret, utmSource: "chatgpt.com" })).source === "angi");
+    check("even when that is website", (await send({ source: "website", referrer: secret })).source === "website");
+    check("the form may say ai_assistant itself", (await send({ source: "ai_assistant" })).source === "ai_assistant");
+    check("anywhere else is a website lead", (await send({ referrer: "https://evil-chatgpt.com/" })).source === "website");
+    check("a nonsense referrer doesn't lose the lead", (await send({ referrer: { a: 1 }, utmSource: 5 })).source === "website");
+    check("the same submission without the referrer is still a duplicate", (await send({}, "ai-first")).duplicate === true);
+    const kept = JSON.stringify([await db.query.messages.findMany({ where: eq(messages.tenantId, tenant.id) }), await db.query.events.findMany({ where: eq(events.tenantId, tenant.id) }),
+      await db.query.leads.findMany({ where: eq(leads.tenantId, tenant.id) }), await db.query.contacts.findMany({ where: eq(contacts.tenantId, tenant.id) })]);
+    check("the address it came from is stored nowhere", !kept.includes("private-chat-42") && !kept.includes("secret-words"));
+    const asked = await db.query.messages.findFirst({ where: and(eq(messages.tenantId, tenant.id), eq(messages.direction, "outbound"), eq(messages.channel, "sms")), orderBy: (m, { desc }) => desc(m.createdAt) });
+    check("the customer is told about their website request", Boolean(asked?.body.includes("about your website request")), asked?.body);
   } finally {
     await db.delete(tenants).where(eq(tenants.id, tenant.id));
   }
