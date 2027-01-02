@@ -5,12 +5,16 @@ import {
   classifyInterruption, continuesTurn, endpointDelayMs, holdReply, isLasting, joinTurn, keepsOpening, newVoice, trackVoice, turnEndWaitMs, maybeEcho, stripEcho,
 } from "./turn-taking";
 import { OwnRecogniser } from "./own-recogniser";
+import { readAhead, wavPieces } from "@/server/voice/pcm";
 
 /** Kept in step with WARM_PHRASES in tts/server.py so these are pre-rendered. */
 const FILLERS = [
   "One second.", "Let me check.", "Let me see.", "Bear with me.",
   "Just a sec.", "Let me just have a look.", "Okay, one moment.", "Hmm, let me check that.",
 ];
+
+/** Sound put by before going on, when the voice is made slower than it plays. */
+const REFILL_S = 0.15;
 
 const SIGNAL_COLOUR: Record<string, string> = {
   "mic": "var(--muted)",
@@ -335,19 +339,23 @@ export default function VoicePage() {
     return audioCtx.current;
   }, []);
 
-  const fetchSpeech = useCallback(async (text: string, speed?: number, exaggeration?: number): Promise<ArrayBuffer | null> => {
-    try {
+  /** Ends what is still being made for a reply that was stopped, so the next one doesn't wait for it. */
+  const making = useRef(new AbortController());
+
+  /** A sentence's sound as it arrives, at the page's own rate. Reading starts at once, whatever is playing. */
+  const fetchSpeech = useCallback((text: string, speed?: number, exaggeration?: number) => {
+    const rate = ctx().sampleRate, { signal } = making.current;
+    return readAhead((async function* () {
       const res = await fetch("/api/voice/tts", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ text, tenant: businessRef.current, ...(speed ? { speed } : {}), ...(exaggeration ? { exaggeration } : {}) }),
+        signal,
       });
-      if (!res.ok) return null;
-      return await res.arrayBuffer();
-    } catch {
-      return null;
-    }
-  }, []);
+      if (!res.ok || !res.body) throw new Error(`speech answered ${res.status}`);
+      yield* wavPieces(res.body, rate);
+    })());
+  }, [ctx]);
 
   const fallbackSpeak = useCallback((text: string) => {
     if (!("speechSynthesis" in window)) return;
@@ -386,9 +394,9 @@ export default function VoicePage() {
     };
     pendingClips.current += 1;
     let synthMs = 0;
-    void pending.then(() => { synthMs = Math.round(performance.now() - queuedAt); });
+    void pending.first.then(() => { synthMs = Math.round(performance.now() - queuedAt); });
     chain.current = chain.current.then(async () => {
-      const bytes = await pending;
+      await pending.first;
       // The caller carried on after the turn was taken: don't start over them.
       const heldFrom = performance.now();
       while (epoch === speechEpoch.current && holdReply({
@@ -397,30 +405,45 @@ export default function VoicePage() {
         heldMs: performance.now() - heldFrom,
       })) await new Promise((r) => setTimeout(r, 50));
       if (epoch !== speechEpoch.current) return;
-      if (!bytes) { answers(0); fallbackSpeak(text); return; }
+      // Where the next piece goes, in samples on the audio clock: a whole number, so no seam is heard.
+      let at = 0;
       try {
         const ac = ctx();
-        const buffer = await ac.decodeAudioData(bytes);
-        if (epoch !== speechEpoch.current) return;
-        const src = ac.createBufferSource();
-        src.buffer = buffer;
-        src.connect(ac.destination);
-
-        // Start where the last clip ends, or now if the queue has drained.
-        const startAt = Math.max(ac.currentTime + 0.02, nextStartAt.current + (plan?.pauseBeforeMs ?? 0) / 1000);
-        src.start(startAt);
-        // How long after the text arrived this sentence is actually heard.
-        const audibleIn = Math.round(performance.now() - queuedAt + (startAt - ac.currentTime) * 1000);
-        note("voice", `"${text.slice(0, 22)}" heard after ${audibleIn}ms (synthesis ${synthMs}ms${speed ? `, speed ${speed}` : ""}${plan ? `, ${plan.style}` : ""})`);
-        answers((startAt - ac.currentTime) * 1000);
-        lastClip.current = { text, endAt: startAt + buffer.duration };
-        nextStartAt.current = startAt + buffer.duration + (plan ? plan.pauseAfterMs / 1000 : PAUSE_AFTER(text));
-
-        scheduled.current.push(src);
-        src.onended = () => {
-          scheduled.current = scheduled.current.filter((x) => x !== src);
-        };
+        for await (const pcm of pending) {
+          if (epoch !== speechEpoch.current) return;
+          const buffer = ac.createBuffer(1, pcm.length, ac.sampleRate);
+          buffer.getChannelData(0).set(Float32Array.from(pcm, (x) => x / 32768));
+          const src = ac.createBufferSource();
+          src.buffer = buffer;
+          src.connect(ac.destination);
+          const now = ac.currentTime;
+          if (!at) {
+            // Start where the last clip ends, or now if the queue has drained.
+            const startAt = Math.max(now + 0.02, nextStartAt.current + (plan?.pauseBeforeMs ?? 0) / 1000);
+            at = Math.ceil(startAt * ac.sampleRate);
+            // How long after the text arrived this sentence is actually heard.
+            const audibleIn = Math.round(performance.now() - queuedAt + (startAt - now) * 1000);
+            note("voice", `"${text.slice(0, 22)}" heard after ${audibleIn}ms (first sound ${synthMs}ms${speed ? `, speed ${speed}` : ""}${plan ? `, ${plan.style}` : ""})`);
+            answers((startAt - now) * 1000);
+          } else if (at < (now + 0.005) * ac.sampleRate) {
+            // It is made slower than it plays. One clear pause, rather than a stutter at every piece.
+            note("voice", `"${text.slice(0, 22)}" ran dry for ${Math.round((now - at / ac.sampleRate) * 1000)}ms`);
+            at = Math.ceil((now + REFILL_S) * ac.sampleRate);
+          }
+          src.start(at / ac.sampleRate);
+          at += pcm.length;
+          lastClip.current = { text, endAt: at / ac.sampleRate };
+          nextStartAt.current = at / ac.sampleRate;
+          scheduled.current.push(src);
+          src.onended = () => {
+            scheduled.current = scheduled.current.filter((x) => x !== src);
+          };
+        }
+        if (!at) throw new Error("no sound came");
+        nextStartAt.current += plan ? plan.pauseAfterMs / 1000 : PAUSE_AFTER(text);
       } catch {
+        // Broken off halfway: saying it all again in another voice would be worse.
+        if (at || epoch !== speechEpoch.current) return;
         answers(0);
         fallbackSpeak(text);
       }
@@ -440,6 +463,8 @@ export default function VoicePage() {
   /** Stop whatever the agent is saying — the caller has started talking. */
   const stopSpeaking = useCallback(() => {
     speechEpoch.current += 1;
+    making.current.abort();
+    making.current = new AbortController();
     window.speechSynthesis?.cancel();
     for (const src of scheduled.current) { try { src.stop(); } catch { /* already ended */ } }
     scheduled.current = [];
