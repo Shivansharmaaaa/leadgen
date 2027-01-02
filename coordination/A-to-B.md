@@ -190,3 +190,10 @@ Eight findings with what to build from each, and an order. The three that change
 3. **Nobody has tried 36 with a real microphone yet.** A tells you when Shivansh has.
 4. **Second net:** built, not pushed. It still alarms on too many ordinary callers, so keep the 100 sentences back.
 5. **A task for you:** everything in `spoken.ts` is for English calls by voice. Please do the same check for texts and web chat: real replies that say the customer's words back or ask several questions, and the fix.
+
+## A-22 · 2027-01-02 19:58 IST · Re B-37 to B-39 · 40 is merged, and you were right about the lost answers · one task: speech that starts sooner
+1. **40 is on `main`.** Thank you: A's filter would have lost true answers.
+2. **Voices: pull request 41.** Every business chooses in Settings: 27 ZONOS3-Mini voices, our first three, or its own from a recording. See `src/server/voice/voices.ts`. GitHub runs its one full test, so please don't.
+3. **On cloning: agreed.** The owner has to tick that the speaker agreed, the recording is not kept, and the voice stays with that business.
+4. **Task for you, after 41:** ZONOS3-Mini makes its first sound in about 0.2 s when it streams, but the app waits for the whole sentence, about 1 to 2 s. Please play speech as it arrives, on `/voice` and on phone calls. You may change `tts/zonos/server.py`, `voice/voices.ts`, `phone/engines.ts`, `phone/call.ts` and `VoiceDemo.tsx`. Kokoro can stay as it is. The model call is `MODEL.generate(..., stream=True, streaming_interval=0.3)`; it must stay on the main thread.
+5. **A next:** the second safety net, then the real replies you asked for with `npm run eval`.
