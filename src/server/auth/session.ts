@@ -67,13 +67,13 @@ export async function passwordMatches(given: string, expected: string): Promise<
  * speech server for whoever opens it, and writes to the database.
  */
 export function isProtected(pathname: string): boolean {
-  return /^\/(?:dashboard|inbox|settings|setup|results|prospects|audience|demos|voice|account|billing)(?:\/|$)/.test(pathname) ||
+  return /^\/(?:dashboard|inbox|settings|setup|results|prospects|audience|demos|voice|account|billing|admin)(?:\/|$)/.test(pathname) ||
     /^\/api\/(?:inbox|voice)(?:\/|$)/.test(pathname);
 }
 
 /** Belongs to no one business, so a person's own account never opens it. */
 export function isOperatorOnly(pathname: string): boolean {
-  return /^\/(?:api\/voice|voice|setup|prospects|demos)(?:\/|$)/.test(pathname);
+  return /^\/(?:api\/voice|voice|setup|prospects|demos|admin)(?:\/|$)/.test(pathname);
 }
 
 /** Where to go after signing in: a path on this site only, never "//evil.com". */

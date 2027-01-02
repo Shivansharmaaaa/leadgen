@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { SESSION_COOKIE, verifySession } from "./session";
+import { getViewer } from "./viewer";
 
 /**
  * The operator only (ADMIN_PASSWORD), for what belongs to no one business:
@@ -18,4 +20,14 @@ export async function requireOwner(): Promise<void> {
   }
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!(await verifySession(token, password))) throw new Error("sign in required");
+}
+
+/**
+ * For a page that belongs to no one business. Middleware guards it too, but
+ * can be skipped on some versions of Next, so the page asks for itself.
+ */
+export async function operatorPage(path: string): Promise<void> {
+  const viewer = await getViewer();
+  if (!viewer) redirect(`/login?operator=1&next=${encodeURIComponent(path)}`);
+  if (viewer.kind !== "operator") redirect("/dashboard");
 }

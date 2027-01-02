@@ -53,7 +53,7 @@ export const TRADES: Record<string, { label: string; vertical: string; terms: st
 };
 
 // scripts/*seed*.ts delete and recreate these tenants by slug; "demo-hvac" is also labelled demo data.
-const RESERVED_SLUGS = new Set(["northside-hvac", "northside-hvac-smoke", "demo-hvac", "maple-immigration", "brightpath-admissions",
+export const RESERVED_SLUGS = new Set(["northside-hvac", "northside-hvac-smoke", "demo-hvac", "maple-immigration", "brightpath-admissions",
   "kingfisher-garage", "rowan-pike-lettings", "muddy-paws-grooming", "willow-salon"]);
 
 const text = (max: number) => z.string().max(max);

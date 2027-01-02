@@ -134,10 +134,10 @@ async function main() {
     const through = (r: Response) => r.headers.get("x-middleware-next") === "1";
     const own = await Promise.all(["/dashboard", "/inbox", "/settings", "/results", "/audience", "/account", "/billing", "/api/inbox"].map((p) => go(p, ann.cookie)));
     check("an account reaches the business pages", own.every(through));
-    const shut = await Promise.all(["/prospects", "/demos", "/setup", "/setup/done", "/voice"].map((p) => go(p, ann.cookie)));
+    const shut = await Promise.all(["/admin", "/prospects", "/demos", "/setup", "/setup/done", "/voice"].map((p) => go(p, ann.cookie)));
     check("but never the operator's", shut.every((r) => r.status === 307 && r.headers.get("location")!.endsWith("/dashboard")));
     check("nor the voice API", (await go("/api/voice/turn", ann.cookie)).status === 401);
-    const op = await Promise.all(["/prospects", "/setup", "/api/voice/turn", "/dashboard"].map((p) => go(p, operator)));
+    const op = await Promise.all(["/admin", "/prospects", "/setup", "/api/voice/turn", "/dashboard"].map((p) => go(p, operator)));
     check("the operator reaches all of it", op.every(through));
     check("a cookie of the wrong shape doesn't", (await go("/dashboard", { [ACCOUNT_COOKIE]: "x" })).status === 307);
     check("the middleware runs on /account", config.matcher.includes("/account/:path*"));

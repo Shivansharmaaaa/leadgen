@@ -39,7 +39,8 @@ export async function POST(req: Request) {
     return back("wrong-password");
   }
   await signOut(old);
-  const res = NextResponse.redirect(new URL(next, req.url), 303);
+  // Their own front page, unless they were on the way somewhere.
+  const res = NextResponse.redirect(new URL(next === "/dashboard" ? "/admin" : next, req.url), 303);
   res.cookies.set(SESSION_COOKIE, await createSession(password), {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
     path: "/", maxAge: SESSION_TTL_SECONDS,

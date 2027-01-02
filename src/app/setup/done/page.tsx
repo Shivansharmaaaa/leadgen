@@ -1,10 +1,14 @@
 import Link from "next/link";
+import { AdminNav } from "@/app/admin/AdminNav";
+import s from "@/app/admin/admin.module.css";
+import { operatorPage } from "@/server/auth/owner";
 import { goLiveStatus } from "@/server/features/onboarding";
 import { switchBusiness } from "@/app/account/actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function SetupDonePage({ searchParams }: { searchParams: Promise<{ b?: string | string[] }> }) {
+  await operatorPage("/setup");
   const { b } = await searchParams;
   const status = typeof b === "string" ? await goLiveStatus(b) : null;
   if (!status) {
@@ -17,13 +21,12 @@ export default async function SetupDonePage({ searchParams }: { searchParams: Pr
   const missing = items.filter((i) => !i.done).length;
 
   return (
-    <main style={{ maxWidth: 760, margin: "0 auto", padding: "40px 20px 100px" }}>
-      <Link href="/dashboard" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← dashboard</Link>
-      <h1 style={{ fontSize: 26, margin: "8px 0 24px", overflowWrap: "anywhere" }}>{name} is set up</h1>
+    <div className={s.page}><AdminNav current="/setup" /><main className={s.narrow}>
+      <h1 style={{ overflowWrap: "anywhere" }}>{name} is set up</h1>
 
       <Section title="Try it now" hint={`Open the voice page, choose "${name}" in the list of businesses, and ask for a price or a time.`}>
         <Link href="/voice" style={{ display: "inline-block", padding: "10px 16px", borderRadius: 8, fontWeight: 600, fontSize: 14,
-          background: "var(--accent)", color: "#0b0d10", textDecoration: "none" }}>Talk to the assistant</Link>
+          background: "var(--accent)", color: "#fff", textDecoration: "none" }}>Talk to the assistant</Link>
       </Section>
 
       <Section title="Before going live" hint={missing ? `${missing} still to do.` : "Everything here is connected."}>
@@ -50,7 +53,7 @@ export default async function SetupDonePage({ searchParams }: { searchParams: Pr
       <Section title="Website chat" hint="Paste this before </body> on their site, then add the site's address under Website chat in Settings.">
         <code style={code}>{`<script src="${app}/widget.js" data-tenant="${tenant.slug}" data-name="${attr(name)}" async></script>`}</code>
       </Section>
-    </main>
+    </main></div>
   );
 }
 
