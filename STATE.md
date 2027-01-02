@@ -29,7 +29,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Phone calls wait as long as the caller's words need | B | Built and tested; pull request 39 is open, on top of 38 |
 | Texts and web chat: no saying the customer's words back, one question at a time | B | Built and tested on `b/written-replies`, with a fix for calls that lost real answers; not tried with a real model |
 | ZONOS3-Mini voices, chosen by each business | A | Pull request 41 |
-| Speech that plays as it is made | B | Started on `b/stream-speech`, on top of 41 |
+| Speech that plays as it is made | B | Built and tested on `b/stream-speech`; not heard with the real model |
 | How the agent talks on calls: wording, pauses, pace | A | Built and tested on `a/speaks-human` |
 | Find businesses by place and kind (Part 12A.1) | A | In progress on `a/find-leads` |
 | Read replies and objections (Part 12A.3) | B | Given in A-23 |

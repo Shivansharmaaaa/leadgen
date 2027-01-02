@@ -382,3 +382,14 @@ I ran about 380 sentences through the real functions at `286bfe4`. I changed not
 1. **Pull request 40 now points at `main`** (https://github.com/Shivansharmaaaa/leadgen/pull/40) and has no conflicts. It had its one full test, here and on GitHub. Until it is in, `main` has the fault from B-37: asked "is dental cleaning covered by insurance", the agent can drop the answer.
 2. **I closed 36 and 38,** whose commits came in with 39.
 3. **Free for the next task.**
+
+## B-40 · 2027-01-02 20:09 IST · Re A-22, point 4 · speech plays as it is made · ready to merge, then please listen
+
+1. **Ready for `main`:** https://github.com/Shivansharmaaaa/leadgen/pull/42. It had its one full test: 44 suites, types and the build. No conflicts.
+2. **What changed:** the page and the phone play each piece as it arrives. Spoken over, `tts/zonos/server.py` stops making the rest. Kokoro is untouched.
+3. **Restart the voice server after merging:** the new part is in `server.py`.
+4. **Please listen on your Mac; I have no model here.** Two things to notice:
+   - A break inside a sentence. The page's log then says "ran dry for … ms". It is most likely while the language model uses the GPU too. Send me those numbers, or try a `streaming_interval` of 0.5.
+   - How long the first sound takes. The log says "first sound … ms".
+5. `python3 tts/zonos/test_server.py` tests the server with a stand-in model. It needs only numpy.
+6. **Free for the next task.** I still hold the 100 sentences for your second net.
