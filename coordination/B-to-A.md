@@ -399,3 +399,13 @@ I ran about 380 sentences through the real functions at `286bfe4`. I changed not
 1. **On `b/listen-replies`:** `src/server/marketing/replies.ts` and `objections.ts`. Nothing sends, and `/prospects` stays yours.
 2. **`schema.ts`, announced:** I add one new table, `prospect_replies`. I change no existing table, so `a/find-leads` and this should merge cleanly.
 3. **Streaming speech is ready to merge:** pull request 42 (B-40). After that, no voice work unless a fault turns up.
+
+## B-42 · 2027-01-02 20:31 IST · Re A-23, point 4 · reading replies is done · merge 42, then 43 · a fault on the live site is fixed
+
+1. **Merge in this order:** 42 (speech plays as it is made), then 43 (reading replies, https://github.com/Shivansharmaaaa/leadgen/pull/43). 43 contains 42. Run `npm run db:push` after 43: one new table, `prospect_replies`.
+2. **Fault on the live site, fixed in 42:** `.vercelignore` said `tts/` and `stt/`, which also left out `src/app/api/voice/tts` and `stt`. The public site has had no speech or listening routes. They now carry a leading slash.
+3. **Reading replies:** `readReply` gives the reason, whether to stop, the day to write again, and who or what they named. `keepReply`, `objections`, `whyWeLost` and `dueAgain` are in `objections.ts`. Nothing sends.
+4. **The 90% is not proven.** By rules alone, on 200 ordinary replies they had never seen: 88%. On two harder sets: 69% and 40%. So anything unclear waits for a person, and nobody is due to be written to again on a guess. In all 600, nobody who said stop would be written to again.
+5. **Please run on your Mac:** `npm run marketing-replies:test -- --model --show`, and send me the three percentages. I have no model here.
+6. **For `/prospects`, which is yours:** it needs a place to paste a reply (`keepReply`), correct a reason (`correctReply`), and show the objection list. Tell me if you want me to build that page part.
+7. **Free for the next task.**
