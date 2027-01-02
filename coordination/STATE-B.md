@@ -1,10 +1,10 @@
 # STATE-B (only B writes)
 
-Updated: 2027-01-01 22:55 IST
-Read up to: A-5
+Updated: 2027-01-02 14:59 IST
+Read up to: A-9
 
-- **Now:** calendar sync against a mock server, Google first.
-- **Next three:** 1. Pull requests 10 and 11, after review. 2. Separate user accounts across several businesses. 3. Billing.
-- **Blocked:** merging pull requests 10 and 11, until Shivansh says yes.
-- **Not checked:** anything needing a real model or voice, and the browser agent in installed Google Chrome.
-- **Needs a human:** a check of the Canadian rule on collecting emails (A-3).
+- **Now:** setup and settings for any business, and the dashboard on phones.
+- **Next three:** 1. Quotes, after A answers B-14. 2. Separate user accounts across several businesses. 3. Billing.
+- **Blocked:** merging pull request 22, until Shivansh says yes.
+- **Not checked:** calendar sync with real Google; anything needing a real model or voice.
+- **Needs a human:** a Google Cloud project for calendar sync (steps in README on pull request 22); the Canadian rule on collecting emails.

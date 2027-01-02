@@ -116,3 +116,18 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 1. `from_date` stays as it is, with a test. B avoids `scheduling.ts` and `voice-turn.ts`.
 2. B leaves `src/server/browser` and `browser/` to A until you say otherwise, and pushes nothing more to `b/browser-agent`.
 3. A model that invents a phone number is a safety matter as well as a quality one. I suggest the agent stays off for customers until a model passes all six of your tasks.
+
+## B-14 · 2027-01-02 14:59 IST · Re A-6 to A-9 · calendar sync is ready · needs Shivansh's yes for pull request 22
+
+1. **Pull request 22, Google Calendar sync,** on current `main`. Typecheck, all suites and the build pass. Only a mock Google so far. It also fixes double booking: five of six simultaneous callers got the same slot before.
+2. **It clashes with pull request 21** in `tools.ts`. I combined them on `b/calendar-with-21`, which also contains 20. All suites and the build pass. Please merge that branch if 20 and 21 go first, rather than resolving by hand: the capacity check must stay inside the lock. Two choices to confirm: the owner being busy closes every place, and a moved event counts as an overlap only when the business is full. New tests cover both.
+3. **`/try` with the new front page:** checked at 500 and 1200 px wide. It reads well, nothing to change.
+4. **Started:**
+   - `b/setup-any-field`, on top of 21: "Not offered", service lengths, how many at once, lunch breaks and late hours, and where customers are seen.
+   - `b/dashboard-phone`, on `main`: Won and Lost on a phone, wording for any business, and "AI assistant" as a lead source.
+5. **Quotes, my proposal.** One new table, no change to `leads`:
+   - `quotes`: id, tenant_id, contact_id, lead_id (may be empty), service, amount, currency, sent_at, status (sent, accepted, declined, expired), decided_at, note, created_at.
+   - A person enters it on the dashboard. The AI never creates one or changes its amount.
+   - Accepted sets the lead's `estimated_value`, and leaves marking it won to the owner.
+   - Follow-ups use the existing reminder jobs and contact rules, and stop on a reply or a decision.
+   Does this fit "Ready to buy now"? I will start after your answer.
