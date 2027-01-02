@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { Brief } from "@/server/audience/plan";
 import {
-  downloadAudience, importResults, submitBrief, submitConsent, submitResult, suggest, type FormState,
+  downloadAudience, importResults, submitBrief, submitConsent, submitOrders, submitResult, suggest, type FormState,
 } from "./actions";
 
 type Options = { value: string; label: string }[];
@@ -130,6 +130,27 @@ export function ResultForms({ tests, currency, today, csvHeader, example, sales 
         </form>
       </details>
     </div>
+  );
+}
+
+export function OrdersForm({ header, maxBytes }: { header: string; maxBytes: number }) {
+  const [state, action, pending] = useActionState(submitOrders, undefined);
+  return (
+    <form action={action} key={state?.values?.orders ?? ""} style={{ display: "grid", gap: 12, marginTop: 10 }}>
+      <Field name="file" text="CSV file" hint="In Shopify: Orders, Export, CSV for Excel or plain CSV. 5,000 orders and 5 MB at most in one go.">
+        {(p) => <input {...p} type="file" accept=".csv,text/csv"
+          onChange={(e) => e.target.setCustomValidity((e.target.files?.[0]?.size ?? 0) > maxBytes ? "That file is over 5 MB. Export a shorter period." : "")} />}</Field>
+      <Field name="orders" text="Or paste them, with this first line" hint="Status can be paid, refunded, cancelled or abandoned (a checkout nobody finished). Dates look like 2027-01-31.">
+        {(p) => <textarea {...p} rows={4} placeholder={`${header}\nsam@example.com,Sam Lee,2026-12-01,Linen shirt,45.00,paid`} defaultValue={state?.values?.orders} style={{ ...input, fontSize: 13, fontFamily: "ui-monospace, monospace" }} />}</Field>
+      <div><button style={quiet} disabled={pending}>{pending ? "Adding…" : "Add orders"}</button></div>
+      <Status state={state} />
+      {Boolean(state?.problems?.length) && (
+        <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13, color: "var(--warn)" }}>
+          {state!.problems!.slice(0, 20).map((p) => <li key={p}>{p}</li>)}
+          {state!.problems!.length > 20 && <li>And {state!.problems!.length - 20} more.</li>}
+        </ul>
+      )}
+    </form>
   );
 }
 

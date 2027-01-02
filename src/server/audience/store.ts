@@ -61,7 +61,7 @@ const COLUMNS = ["test", "start", "end", "spend", "clicks", "leads", "sales", "r
 export const CSV_HEADER = COLUMNS.join(",");
 const LIMITS = { spend: 10_000_000, clicks: 100_000_000, leads: 10_000_000, sales: 1_000_000, revenue: 1_000_000_000 };
 
-const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
+export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
 
 /** Cells of one line, keeping commas inside quotes ("1,250.00"). */
 const cells = (line: string) => [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map((m) => (m[1]?.replace(/""/g, '"') ?? m[2] ?? "").trim());
