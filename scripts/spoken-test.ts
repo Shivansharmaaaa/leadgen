@@ -26,6 +26,16 @@ for (const [line, heard] of [
   ["We can come out for a banging furnace.", NOISE],
 ]) check(`kept: ${line}`, !saysBack(line, heard));
 
+for (const [line, heard] of [
+  ["Yes, dental cleaning is covered by insurance.", "is dental cleaning covered by insurance"],
+  ["The diagnostic visit is free for seniors.", "is the diagnostic visit free for seniors"],
+  ["No, nail trimming isn't included in the full groom.", "is nail trimming included in the full groom?"],
+  ["Nail trimming is included in the full groom.", "Hi, is nail trimming included in the full groom?"],
+  ["Your water heater isn't covered by the warranty.", "my water heater is covered by the warranty"],
+  ["Pets are allowed in the flat.", "I like the flat. are pets allowed in the flat"],
+  ["Just to confirm, you want the visit at your mother's house?", "can someone go to my mother's house"],
+]) check(`an answer is kept: ${line}`, !saysBack(line, heard));
+
 console.log("\nAsks one thing, then waits");
 check("the rest of an interrogation is dropped",
   reply(NOISE, ["A banging noise from your furnace sounds concerning.", "How long has it been doing that?", "Is it constant or intermittent?", "We have times today."]) === "How long has it been doing that?",
