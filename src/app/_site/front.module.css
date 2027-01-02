@@ -1,0 +1,146 @@
+/* The front page: a run of posters in five inks. Each section borrows from a different kind of print;
+   the inks and the one stretchy headline face hold them together. */
+.front {
+  --ink: #17131c; --yolk: #f7c414; --red: #dd2f1b; --blue: #1c3fc4; --pink: #ff93bd; --paper: #fdfcf8;
+  background: var(--ink);
+  overflow-x: clip;
+}
+.front > section { padding: clamp(56px, 8vw, 120px) clamp(18px, 4vw, 64px); }
+.front :is(h1, h2) { margin: 0; font-family: var(--display); font-weight: 900; line-height: 0.82; text-transform: uppercase; letter-spacing: -0.02em; text-wrap: initial; }
+.front h2 { font-size: clamp(3rem, 8.6vw, 8.5rem); font-stretch: 75%; }
+
+/* 1. Hero: directory yellow, a street of signs, one handset across the roofs. */
+.front > .hero { position: relative; display: grid; gap: 28px; padding-top: 8px; padding-bottom: 0; background: var(--yolk); color: var(--ink); }
+.hero h1 { font-size: 19.5vw; font-stretch: 75%; }
+.say { max-width: 30em; font-size: 1.1875rem; line-height: 1.45; }
+.say p { margin: 0 0 22px; }
+.front .go { display: inline-block; padding: 17px 28px; background: var(--ink); color: var(--paper); font: 800 1.125rem/1 var(--body); text-decoration: none; transition: background 0.15s, translate 0.15s; }
+.front .go:hover { background: var(--red); translate: 0 -3px; }
+
+.street { container-type: size; position: relative; display: flex; align-items: flex-end; aspect-ratio: 1 / 1.05; margin-inline: -6px; }
+.handset { position: absolute; top: 0; left: -2%; width: 104%; z-index: 1; pointer-events: none; transform-origin: 50% 100%; }
+.tower {
+  --light: var(--red); --dark: #9c1a0c; --paint: var(--paper);
+  flex: 1; min-width: 0; height: calc(100cqh - var(--top) * 1cqw); padding: 0; border: 0;
+  display: flex; align-items: center; cursor: pointer; color: var(--paint);
+  background: linear-gradient(90deg, var(--light) 72%, var(--dark) 72%);
+  clip-path: polygon(0 3cqw, 72% 0, 100% 4cqw, 100% 100%, 0 100%);
+  transition: height 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.tower span { width: 72%; display: grid; place-items: center; writing-mode: vertical-rl; rotate: 180deg; font-size: calc(var(--size) * 1cqw); line-height: 1; text-transform: uppercase; white-space: nowrap; }
+.tower:hover { filter: brightness(1.1); }
+.front .tower:focus-visible { outline: 4px solid var(--paper); outline-offset: -8px; }
+.tower[aria-pressed="true"] { --light: var(--ink); --dark: #000; --paint: var(--yolk); }
+.pets { --light: #0d6f63; --dark: #064a41; }
+.salon { --light: var(--pink); --dark: #d65e8d; --paint: var(--ink); }
+/* These two stand under the mouthpiece and earpiece, so their signs hang lower. */
+.salon, .tutor { padding-top: 9cqw; }
+.garage { --light: var(--blue); --dark: #0f2683; }
+.florist { --light: var(--paper); --dark: #cfcabb; --paint: var(--red); }
+.heating { --light: #f0701a; --dark: #b54a06; --paint: var(--ink); }
+.tutor { --light: var(--blue); --dark: #0f2683; --paint: var(--pink); }
+.homes { --light: var(--paper); --dark: #cfcabb; --paint: var(--ink); }
+
+.exchange { display: grid; gap: 20px; margin-top: -28px; margin-inline: calc(-1 * clamp(18px, 4vw, 64px)); padding: 34px clamp(18px, 4vw, 64px) 30px; background: var(--ink); color: var(--paper); }
+.exchange p { margin: 0; font-size: clamp(1.25rem, 2vw, 1.625rem); line-height: 1.3; min-height: 4.6em; }
+.exchange b { display: block; margin-bottom: 6px; font-size: 0.9375rem; color: var(--yolk); }
+.exchange .picked { min-height: 0; font-size: clamp(2.5rem, 5vw, 4.5rem); line-height: 1; color: var(--yolk); text-transform: uppercase; }
+.exchange small { font-size: 0.9375rem; color: #bdb6c4; }
+
+/* 2. Contact sheet, marked up in red pencil. */
+.front > .sheet { padding-top: 40px; background: var(--ink); color: var(--paper); }
+.sheetHead { display: grid; gap: 22px; margin-bottom: 44px; }
+.sheetHead p { margin: 0; max-width: 34em; font-size: 1.125rem; }
+.roll { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px 5px; }
+.roll p { margin: 7px 4px 0; font-size: 0.9375rem; color: #cfc9d6; }
+.roll time { color: var(--yolk); font-variant-numeric: tabular-nums; }
+.frame { position: relative; aspect-ratio: 3 / 2; display: grid; place-items: center; overflow: clip; overflow-clip-margin: 14px; color: #1b1a1e; background: radial-gradient(circle at 50% 42%, #e9e9e6, #9b9a9c 62%, #57565b); }
+.frame::after { content: ""; position: absolute; inset: 0; background: radial-gradient(#0006 28%, #0000 30%) 0 0 / 4px 4px; mix-blend-mode: multiply; }
+.frame > svg:first-child { height: 86%; filter: drop-shadow(5px 9px 5px #0007); }
+.frame .pencil { position: absolute; inset: -5%; width: 110%; height: 110%; max-width: none; z-index: 1; fill: none; stroke: #ff3b21; stroke-width: 3.6; stroke-linecap: round; }
+/* Sprocket holes: the strip runs above each row of frames. */
+.roll li::before { content: ""; display: block; height: 20px; margin-bottom: 4px; background: repeating-linear-gradient(90deg, #0000 0 9px, #8d8795 9px 20px, #0000 20px 27px) 0 50% / 27px 9px repeat-x; }
+
+/* 3. Type specimen: each line stretched to the full measure, in two colours like chromatic wood type. */
+.front > .specimen { background: var(--paper); color: var(--ink); }
+.specimen ol { margin: 0; padding: 0; list-style: none; container-type: inline-size; }
+.specimen li { padding: 18px 0 26px; border-top: 3px solid; }
+.specimen li + li { border-top-width: 1px; }
+.specimen li p { margin: 0 0 10px; max-width: 44em; font-size: 1.125rem; line-height: 1.5; }
+.specimen h2 { white-space: nowrap; line-height: 0.86; }
+.specimen li:nth-child(1) h2 { font-size: 17.6cqw; font-stretch: 100%; color: var(--red); text-shadow: 0.035em 0.035em 0 var(--yolk); }
+.specimen li:nth-child(2) h2 { font-size: 23.6cqw; font-stretch: 150%; color: var(--blue); text-shadow: 0.03em 0.03em 0 var(--pink); }
+.specimen li:nth-child(3) h2 { font-size: 23.8cqw; font-stretch: 118%; color: var(--ink); text-shadow: 0.03em 0.03em 0 var(--red); }
+
+/* 4. Magazine spread: the call. */
+.front > .spread { position: relative; display: grid; gap: 30px; background: var(--paper); color: var(--ink); border-top: 14px solid var(--ink); }
+.spread h2 { color: var(--red); font-stretch: 50%; font-size: clamp(6rem, 23vw, 20rem); letter-spacing: 0.01em; }
+.spread .note { margin: 0; padding: 14px 16px; background: var(--yolk); font-weight: 600; max-width: 26em; }
+.talk { margin: 0; padding: 0; list-style: none; }
+.talk li { padding: 11px 0; border-top: 3px solid var(--ink); font-size: 1.125rem; line-height: 1.4; break-inside: avoid; }
+.talk b { display: block; font-size: 0.9375rem; }
+.talk .us { font-weight: 700; }
+.talk .us b { color: var(--red); }
+
+/* 5. Photocopied flyer. */
+.front > .flyer { background: var(--pink); color: var(--ink); background-image: radial-gradient(#17131c26 24%, #0000 26%); background-size: 5px 5px; }
+.flyer h2 { font-size: clamp(4.5rem, 21vw, 20rem); font-stretch: 70%; rotate: -3deg; translate: -1% 0; }
+.flyer h2 span { display: block; }
+.flyer h2 span + span { text-align: right; }
+.flyer dl { margin: clamp(30px, 5vw, 64px) 0 0; display: grid; gap: 18px; }
+.flyer dl > div { padding: 20px 22px 24px; background: var(--ink); color: var(--paper); }
+.flyer dt { margin-bottom: 10px; font: 900 1.875rem/1 var(--display); font-stretch: 75%; text-transform: uppercase; color: var(--pink); }
+.flyer dd { margin: 0; }
+
+/* 6. Directory page. */
+.front > .directory { background: var(--yolk); color: var(--ink); }
+.directory h2 { padding-bottom: 20px; border-bottom: 8px solid; }
+.entries { columns: 21em 2; column-gap: clamp(28px, 4vw, 64px); column-rule: 1px solid var(--ink); }
+.entries details { break-inside: avoid; border-bottom: 1px solid; }
+.entries summary { padding: 15px 0; font-weight: 800; font-size: 1.1875rem; line-height: 1.25; cursor: pointer; }
+.entries p { margin: 0; padding-bottom: 18px; }
+
+/* 7. The order form. */
+.front > .order { display: grid; gap: 34px; background: var(--blue); color: var(--paper); scroll-margin-top: 0; }
+.order > div p { margin: 22px 0 0; max-width: 28em; font-size: 1.1875rem; }
+.order form, .order [role="status"] { color: var(--ink); }
+
+@media (min-width: 900px) {
+  .front > .hero { grid-template-columns: 1fr 1.12fr; column-gap: 4vw; row-gap: 0; }
+  .hero h1 { grid-column: 1 / -1; font-size: 16.4vw; font-stretch: 66%; }
+  .hero h1 span { display: block; }
+  .hero h1 span + span { font-stretch: 54%; letter-spacing: 0; }
+  .hero .say { align-self: end; padding-bottom: 40px; }
+  .street { aspect-ratio: auto; height: 38vw; margin-top: -13vw; }
+  .exchange { margin-top: 0; grid-column: 1 / -1; grid-template-columns: 1.1fr 1.5fr 1.5fr; gap: 14px 4vw; }
+  .exchange p { min-height: 3.9em; }
+  .exchange small { grid-column: 2 / -1; }
+  .sheetHead { grid-template-columns: 1.8fr 1fr; align-items: end; }
+  .roll { grid-template-columns: repeat(4, 1fr); }
+  .specimen li { display: grid; grid-template-columns: 1fr 1fr; }
+  .specimen h2 { grid-column: 1 / -1; }
+  .front > .spread { grid-template-columns: auto 1fr; column-gap: 5vw; }
+  .spread h2 { grid-row: 1 / 3; writing-mode: vertical-rl; rotate: 180deg; font-size: 15vw; }
+  .talk { columns: 2; column-gap: 32px; }
+  .flyer dl { grid-template-columns: repeat(3, 1fr); align-items: start; }
+  .flyer dl > div:nth-child(2) { margin-top: 44px; }
+  .flyer dl > div:nth-child(3) { margin-top: -22px; }
+  .front > .order { grid-template-columns: 1fr 1.25fr; column-gap: 5vw; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tower { animation: rise 0.7s cubic-bezier(0.2, 1.1, 0.4, 1) calc(var(--i) * 55ms) backwards; }
+  @keyframes rise { from { translate: 0 100%; } }
+  .handset { animation: ring 0.9s 0.1s; }
+  .street:not(:focus-within) .handset { animation: drop 0.5s 0.75s cubic-bezier(0.5, 0, 0.8, 0.5) backwards, ring 0.9s 1.3s; }
+  @keyframes drop { from { translate: 0 -30%; opacity: 0; } 30% { opacity: 1; } }
+  @keyframes ring {
+    0%, 100% { rotate: 0deg; translate: 0 0; }
+    10%, 30%, 50%, 70% { rotate: -2.2deg; translate: 0 -5%; }
+    20%, 40%, 60%, 80% { rotate: 2.2deg; translate: 0 -5%; }
+  }
+  @supports (animation-timeline: view()) {
+    .pencil path { stroke-dasharray: 1; animation: mark linear both; animation-timeline: view(); animation-range: entry 60% cover 42%; }
+    @keyframes mark { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  }
+}
