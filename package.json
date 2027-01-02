@@ -71,6 +71,7 @@
     "site:test": "tsx --env-file=.env scripts/site-test.ts",
     "routing:test": "tsx --env-file=.env scripts/routing-test.ts",
     "voices:test": "tsx --env-file=.env scripts/voices-test.ts",
+    "written:test": "tsx scripts/written-test.ts",
     "spoken:test": "tsx scripts/spoken-test.ts",
     "delivery:test": "tsx scripts/delivery-test.ts",
     "test": "tsx scripts/test-all.ts",

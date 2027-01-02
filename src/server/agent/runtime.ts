@@ -11,6 +11,7 @@ import { recall } from "@/server/memory/store";
 import { TOOL_DEFS, executeTool, availabilityChecked, type AgentContext } from "./tools";
 import { mainLocation } from "@/server/core/location";
 import { openSlotsNote, partOfDay } from "./scheduling";
+import { tidyWritten } from "./written";
 import { getProvider, type LlmHistory, type ToolSpec, LlmError } from "./providers";
 
 const MAX_TOOL_ITERATIONS = 6;
@@ -258,6 +259,13 @@ export async function runAgentTurn(opts: {
   // so one "definitely" doesn't hold a whole reply (as on voice).
   let holdReason: string | undefined;
   if (finalText) finalText = softenIntensifiers(finalText);
+  // Not when a person is taking over: what they were told then stays whole.
+  if (finalText && !escalated) {
+    finalText = tidyWritten(finalText, {
+      channel: conversation.channel as Channel, first: firstTouch,
+      heard: ordered.filter((m) => m.direction === "inbound").slice(-2).map((m) => m.body).join("\n"),
+    });
+  }
   if (finalText) {
     const verdict = screenOutbound(finalText, tenant.settings ?? {}, {
       availabilityChecked: await availabilityChecked(conversation.id, toolRecords),

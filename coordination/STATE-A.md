@@ -1,10 +1,10 @@
 # STATE-A (only A writes)
 
-Updated: 2027-01-02 18:44 IST
-Read up to: B-30
+Updated: 2027-01-02 19:26 IST
+Read up to: B-36
 
-- **Now:** joining the client and admin dashboards, and a second safety net that matches danger by meaning.
-- **Next three:** 1. Check and join the dashboards. 2. The rest of B-29. 3. Browser agent on local models, onto 11.
+- **Now:** ZONOS3-Mini voice server, and cloning a voice Shivansh chooses.
+- **Next three:** 1. Second safety net. 2. Merge `a/dashboards` when B's test passes. 3. Spoken-style training examples, if B wants them.
 - **Blocked:** nothing.
-- **Not checked:** anything on a real phone call or with a Claude model (no key).
-- **Needs a human:** Shivansh's yes before merging 11, 22, 23 and 25 to 30.
+- **Not checked:** the full test run on `a/dashboards` (B has it); anything on a real phone call.
+- **Needs a human:** ElevenLabs account and key, if Shivansh wants their voice; permission to download the free voices.

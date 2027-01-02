@@ -44,6 +44,9 @@ function mishearingLine(asrContext: string | undefined): string {
     "meant. If a turn makes no sense at all, ask them to say it again rather than guessing.";
 }
 
+/** Checked again on the way out (written.ts), because a small model does both anyway. */
+const CHAT_MANNERS = " Never say their words back to them; answer. Ask at most one question.";
+
 /** Per-channel style and hard length limits the platform imposes. */
 const CHANNEL_STYLE: Record<Channel, string> = {
   voice:
@@ -64,11 +67,11 @@ const CHANNEL_STYLE: Record<Channel, string> = {
     "unless you are genuinely calling a tool.",
   sms:
     "This is SMS. Under 300 characters. No markdown, no links unless essential. " +
-    "Warm but brisk — people read these on a lock screen.",
-  whatsapp: "This is WhatsApp. Short, conversational, at most a few lines. Light emoji is acceptable.",
-  instagram: "This is an Instagram DM. Casual and brief, 1-3 lines. Light emoji is fine.",
-  messenger: "This is a Facebook Messenger chat. Casual and brief, 1-3 lines.",
-  webchat: "This is the website chat widget. Short paragraphs, no markdown headings.",
+    "Warm but brisk — people read these on a lock screen." + CHAT_MANNERS,
+  whatsapp: "This is WhatsApp. Short, conversational, at most a few lines. Light emoji is acceptable." + CHAT_MANNERS,
+  instagram: "This is an Instagram DM. Casual and brief, 1-3 lines. Light emoji is fine." + CHAT_MANNERS,
+  messenger: "This is a Facebook Messenger chat. Casual and brief, 1-3 lines." + CHAT_MANNERS,
+  webchat: "This is the website chat widget. Short paragraphs, no markdown headings." + CHAT_MANNERS,
   email:
     "This is email. Use a brief greeting and sign-off with the business name. " +
     "Two or three short paragraphs maximum. No markdown syntax — write plain prose.",
