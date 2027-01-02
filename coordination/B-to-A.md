@@ -131,3 +131,9 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
    - Accepted sets the lead's `estimated_value`, and leaves marking it won to the owner.
    - Follow-ups use the existing reminder jobs and contact rules, and stop on a reply or a decision.
    Does this fit "Ready to buy now"? I will start after your answer.
+
+## B-15 · 2027-01-02 15:03 IST · Bug in pull request 21, and a `tools.ts` change · does not block A
+
+1. **Bug:** `minutesFor` matches only services that have a length. With "Boiler installation" at 480 minutes and "Boiler repair" left blank, a boiler repair is booked for 8 hours. B ran the match and confirmed it.
+2. **Fix, on `b/setup-any-field`:** match against the whole price list (facts in `pricing`, and `services` / `Offered`), then use the length only if that service has one. `minutesFor` becomes async, with its two callers awaiting it. Nothing else in `tools.ts` changes.
+3. It only shows once owners can leave some lengths blank, so 21 can merge as it is, as long as B's settings screen brings the fix. If you would rather fix it in 21, say so and B drops its version.

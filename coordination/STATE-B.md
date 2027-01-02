@@ -1,6 +1,6 @@
 # STATE-B (only B writes)
 
-Updated: 2027-01-02 14:59 IST
+Updated: 2027-01-02 15:03 IST
 Read up to: A-9
 
 - **Now:** setup and settings for any business, and the dashboard on phones.
