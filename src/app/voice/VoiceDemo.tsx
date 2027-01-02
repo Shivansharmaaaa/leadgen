@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  classifyInterruption, continuesTurn, endpointDelayMs, holdReply, isLasting, joinTurn, keepsOpening, newVoice, trackVoice, turnEndWaitMs, stripEcho,
+  classifyInterruption, continuesTurn, endpointDelayMs, holdReply, isLasting, joinTurn, keepsOpening, newVoice, trackVoice, turnEndWaitMs, maybeEcho, stripEcho,
 } from "./turn-taking";
+import { OwnRecogniser } from "./own-recogniser";
 
 /** Kept in step with WARM_PHRASES in tts/server.py so these are pre-rendered. */
 const FILLERS = [
@@ -28,6 +29,13 @@ type Turn = {
   tools?: { name: string; ok: boolean; ms: number }[];
   latencyMs?: number;
   held?: string | null;
+};
+
+const MIC_ERRORS: Record<string, string> = {
+  "not-allowed": "Microphone permission is blocked. Click the lock icon in the address bar, allow the microphone, then reload.",
+  "service-not-allowed": "Chrome's speech service is not allowed here. Check the site's microphone permission and reload.",
+  "audio-capture": "No microphone could be opened. Check it is connected and not in use by another app, then reload.",
+  "network": "Chrome's speech recogniser could not reach its service. Check your connection.",
 };
 
 export default function VoicePage() {
@@ -59,6 +67,10 @@ export default function VoicePage() {
   }, []);
 
   const recognitionRef = useRef<any>(null);
+  /** Our own recogniser, while it is the one in use. Null: the browser's is. */
+  const own = useRef<OwnRecogniser | null>(null);
+  /** Resolves to whether Parakeet is running, so the first press of the mic can wait for it. */
+  const sttUp = useRef<Promise<boolean>>(Promise.resolve(false));
   const sessionIdRef = useRef<string>("");
   const businessRef = useRef("northside-hvac");
   const logRef = useRef<HTMLDivElement>(null);
@@ -149,6 +161,8 @@ export default function VoicePage() {
   const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** A final heard over the agent and not acted on, in case it opens a real interruption. */
   const passedOver = useRef<{ text: string; at: number } | null>(null);
+  /** The latest words the agent talked on through. Closing them later, in its silence, doesn't make them a turn. */
+  const talkedThrough = useRef<{ index: number; text: string } | null>(null);
   /** This utterance began while the agent was audible. */
   const beganOverAgent = useRef(false);
 
@@ -166,12 +180,13 @@ export default function VoicePage() {
   const capture = useRef<{ ctx: AudioContext; stream: MediaStream } | null>(null);
 
   /**
-   * Echo control. The Parakeet capture is raw — echo cancellation had to go
-   * because it starved Chrome's recogniser — so it also hears the agent
-   * through the speakers. Two defences: the utterance is cut only from after
-   * the agent was last audible, and a transcript that matches something the
-   * agent just said is rejected. "AC" was replaced by the agent's own
-   * "Let's see." before this.
+   * Echo control. With our own recogniser the microphone has echo
+   * cancellation, and the agent's own words are dropped from what is left.
+   * With Chrome's, the Parakeet capture is raw, because cancellation starved
+   * Chrome's recogniser, so it also hears the agent through the speakers. Two
+   * defences there: the utterance is cut only from after the agent was last
+   * audible, and a transcript that matches something the agent just said is
+   * rejected. "AC" was replaced by the agent's own "Let's see." before this.
    */
   const agentAudibleUntil = useRef(0);
   const voice = useRef(newVoice());
@@ -181,8 +196,13 @@ export default function VoicePage() {
   /** Kokoro's default speed (its TTS_SPEED); a sentence's planned rate multiplies it. */
   const engineSpeed = useRef(0.85);
   const spokenLog = useRef<{ text: string; at: number }[]>([]);
-  /** The agent's own words already dropped from Chrome's transcript, while they are still arriving. */
+  /** The agent's own words already dropped from the transcript, while they are still arriving. */
   const echoHeard = useRef("");
+  /**
+   * Results that began while the agent was audible. Chrome can deliver the
+   * final words of one seconds later, so the time they arrive proves nothing.
+   */
+  const overAgentIndex = useRef(new Set<number>());
 
   /**
    * Wake the voice, the recogniser and the LLM before the first word: idle,
@@ -219,6 +239,7 @@ export default function VoicePage() {
     warm();
     const SR =
       (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
+    // Our own recogniser works without it: the check below puts this back.
     if (!SR) { setSupported(false); return stopLogging; }
 
     const rec = new SR();
@@ -246,10 +267,8 @@ export default function VoicePage() {
         if (typeof d?.speed === "number") engineSpeed.current = d.speed;
       })
       .catch(() => setTtsReady(false));
-    fetch("/api/voice/stt")
-      .then((r) => r.json())
-      .then((d) => setSttReady(Boolean(d?.ok)))
-      .catch(() => setSttReady(false));
+    sttUp.current = fetch("/api/voice/stt").then((r) => r.json()).then((d) => Boolean(d?.ok)).catch(() => false);
+    void sttUp.current.then((up) => { setSttReady(up); if (up) setSupported(true); });
   }, []);
 
 
@@ -643,20 +662,22 @@ export default function VoicePage() {
     }
   }, [enqueueSpeech, stopSpeaking, showCaller, note]);
 
-  /** Open a 16 kHz capture stream feeding the ring buffer. */
+  /** Open a 16 kHz capture stream feeding the ring buffer, and our own recogniser when that is in use. */
   const startCapture = useCallback(async () => {
     if (capture.current) return;
     try {
       /**
-       * Raw capture, deliberately with no processing. Asking for echo
-       * cancellation on macOS can switch the input into Apple's voice-
-       * processing mode, which starved Chrome's own recogniser of audio: the
-       * mic appeared on, no events fired, no error was raised, and the agent
-       * simply never heard anything. Parakeet copes with unprocessed audio.
+       * Echo cancellation only when nothing else has the microphone. On macOS
+       * it can switch the input into Apple's voice-processing mode, which
+       * starved Chrome's own recogniser of audio: the mic appeared on, no
+       * events fired, no error was raised, and the agent never heard anything.
+       * No other processing: Parakeet copes with unprocessed audio.
        */
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+        audio: { echoCancellation: own.current !== null, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
       });
+      // Stopped while the browser was asking for permission.
+      if (!wantListening.current) { stream.getTracks().forEach((t) => t.stop()); return; }
       const ac = new AudioContext({ sampleRate: 16000 });
       await ac.audioWorklet.addModule("/pcm-capture.js");
       const node = new AudioWorkletNode(ac, "pcm-capture");
@@ -678,12 +699,22 @@ export default function VoicePage() {
         }
         // A little past the end as well: the room still carries the agent.
         trackVoice(voice.current, frame, now, now - agentHeardAt.current < 250);
+        own.current?.push(frame, agentSpeaking());
       };
       ac.createMediaStreamSource(stream).connect(node);
       capture.current = { ctx: ac, stream };
-      note("mic", "parakeet capture running");
+      note("mic", own.current ? `listening, echo cancellation ${stream.getAudioTracks()[0]?.getSettings().echoCancellation ? "on" : "not available"}` : "parakeet capture running");
       // agentSpeaking is read on every frame; keep it out of the deps loop.
     } catch (err) {
+      if (own.current) {
+        // Nothing else is listening, so this is the whole call.
+        own.current = null;
+        wantListening.current = false;
+        setListening(false);
+        const name = (err as Error)?.name;
+        setTurns((t) => [...t, { who: "system", text: name === "NotAllowedError" ? MIC_ERRORS["not-allowed"] : MIC_ERRORS["audio-capture"] }]);
+        return;
+      }
       note("mic", `parakeet capture unavailable — ${(err as Error)?.message ?? "error"}; using browser transcript`);
       // No capture means Parakeet is skipped and the browser transcript is
       // used — accuracy degrades, the call does not.
@@ -777,11 +808,13 @@ export default function VoicePage() {
     if (held.length > 0) setThinking(false);
   }, [enqueueSpeech, showCaller]);
 
-  const startListening = useCallback(() => {
+  const startListening = useCallback(async () => {
     warm();
-    const rec = recognitionRef.current;
-    if (!rec) return;
     wantListening.current = true;
+    const useOwn = await sttUp.current;
+    if (!wantListening.current || own.current) return;
+    const rec = recognitionRef.current;
+    if (!useOwn && !rec) { wantListening.current = false; setSupported(false); return; }
 
     /** What the caller has said so far, with the earlier part if they are continuing a turn. */
     const pendingText = () => {
@@ -840,7 +873,8 @@ export default function VoicePage() {
        */
       let text = browserText;
       const alternatives: string[] = [];
-      const pcm = start !== null ? cutUtterance(start) : null;
+      // Our own recogniser is Parakeet already: a second look would only add a wait.
+      const pcm = start !== null && !own.current ? cutUtterance(start) : null;
       if (pcm) {
         const t0 = performance.now();
         const result = await transcribe(pcm);
@@ -918,7 +952,15 @@ export default function VoicePage() {
       commitTimer.current = setTimeout(watchForEnd, Math.min(wait, 50));
     };
 
-    rec.onresult = (e: any) => {
+    /** A new recogniser numbers its results from zero again. */
+    const clearResults = () => {
+      committedByIndex.current.clear();
+      latestByIndex.current.clear();
+      overAgentIndex.current.clear();
+      talkedThrough.current = null;
+    };
+
+    const onresult = (e: any) => {
       let finalText = "";
       let interimText = "";
       let lowestConfidence = 1;
@@ -945,16 +987,25 @@ export default function VoicePage() {
         }
       }
 
-      // Chrome hears the speakers too, and its words trail the sound by about a second.
-      if (agentSpeaking()) agentHeardAt.current = performance.now();
-      if (performance.now() - agentHeardAt.current < 1500) {
-        const said = spokenLog.current.filter((s) => s.at >= Date.now() - 20_000).map((s) => s.text);
+      // Words that began over the agent may be its own, whenever they arrive.
+      if (!own.current && agentSpeaking()) agentHeardAt.current = performance.now();
+      const over = own.current ? Boolean(e.overAgent) : performance.now() - agentHeardAt.current < 1500;
+      if (over) for (let i = e.resultIndex; i < e.results.length; i++) overAgentIndex.current.add(i);
+      if (over || overAgentIndex.current.has(e.resultIndex)) {
+        const said = spokenLog.current.filter((s) => s.at >= Date.now() - 30_000).map((s) => s.text);
         const raw = `${finalText} ${interimText}`.trim();
         const final = finalText.trim();
         finalText = stripEcho(final, said, echoHeard.current);
         if (final && !finalText) echoHeard.current = `${echoHeard.current} ${final}`.trim();
         if (!finalText) interimText = stripEcho(interimText, said, echoHeard.current);
-        if (raw && !finalText && !interimText) { note("ignored", `"${raw.slice(0, 24)}": that was the agent's own voice`); return; }
+        if (raw && !finalText && !interimText) {
+          note("ignored", `"${raw.slice(0, 24)}": that was the agent's own voice`);
+          // Its first words may have passed for the caller's before the rest came.
+          liveInterim.current = "";
+          setInterim(utterance.current);
+          return;
+        }
+        if (!finalText && maybeEcho(interimText, said)) return;
       } else echoHeard.current = "";
 
       if (finalText.trim() && lowestConfidence < 0.65) {
@@ -997,6 +1048,8 @@ export default function VoicePage() {
        */
       const midReply = Boolean(last && !last.muted && last.answeredAt !== undefined &&
         (pendingClips.current > 0 || inflightReal.current));
+      if (heard && !agentSpeaking() && !midReply && talkedThrough.current?.index === e.resultIndex &&
+        normalise(heard) === talkedThrough.current?.text) return;
       if (heard && (agentSpeaking() || midReply)) {
         const clip = lastClip.current;
         const asking = clip && pendingClips.current === 0 && /\?\s*$/.test(clip.text)
@@ -1015,6 +1068,7 @@ export default function VoicePage() {
           if (finalText.trim() && !isEcho(finalText)) {
             passedOver.current = { text: `${before} ${finalText.trim()}`.trim(), at: performance.now() };
           }
+          talkedThrough.current = { index: e.resultIndex, text: normalise(heard) };
           return; // not a turn of its own
         }
         beganOverAgent.current = true;
@@ -1058,6 +1112,34 @@ export default function VoicePage() {
       watchForEnd();
     };
 
+    if (useOwn) {
+      const mine = new OwnRecogniser(async (pcm) => {
+        const res = await fetch("/api/voice/stt", {
+          method: "POST", headers: { "content-type": "application/octet-stream" },
+          body: pcm.buffer as ArrayBuffer, signal: AbortSignal.timeout(4000),
+        });
+        if (!res.ok) throw new Error(`service returned ${res.status}`);
+        return String((await res.json()).text ?? "");
+      });
+      mine.onresult = onresult;
+      mine.onspeechstart = () => note("mic", "speech detected");
+      mine.onfail = (why) => {
+        if (own.current !== mine) return;
+        note("mic", `parakeet stopped answering (${why}): using the browser's recogniser`);
+        sttUp.current = Promise.resolve(false);
+        setSttReady(false);
+        own.current = null;
+        stopCapture();
+        void startListening();
+      };
+      clearResults();
+      own.current = mine;
+      setListening(true);
+      void startCapture();
+      return;
+    }
+
+    rec.onresult = onresult;
     rec.onerror = (e: any) => {
       if (e.error === "no-speech" || e.error === "aborted") return; // normal in continuous mode
       note("mic", `recogniser error: ${e.error}`);
@@ -1067,16 +1149,10 @@ export default function VoicePage() {
        * the recogniser, it fails again at once, and it spins in a tight loop
        * without ever telling the caller what is wrong.
        */
-      const FATAL: Record<string, string> = {
-        "not-allowed": "Microphone permission is blocked. Click the lock icon in the address bar, allow the microphone, then reload.",
-        "service-not-allowed": "Chrome's speech service is not allowed here. Check the site's microphone permission and reload.",
-        "audio-capture": "No microphone could be opened. Check it is connected and not in use by another app, then reload.",
-        "network": "Chrome's speech recogniser could not reach its service. Check your connection.",
-      };
-      if (FATAL[e.error]) {
+      if (MIC_ERRORS[e.error]) {
         wantListening.current = false;
         setListening(false);
-        setTurns((t) => [...t, { who: "system", text: FATAL[e.error] }]);
+        setTurns((t) => [...t, { who: "system", text: MIC_ERRORS[e.error] }]);
       }
     };
 
@@ -1103,9 +1179,7 @@ export default function VoicePage() {
     // Visible lifecycle: a recogniser that starts but never receives audio
     // fails silently otherwise, which is exactly the failure being fixed.
     rec.onstart = () => {
-      // A restarted recogniser numbers its results from zero again.
-      committedByIndex.current.clear();
-      latestByIndex.current.clear();
+      clearResults();
       note("mic", "recogniser started");
     };
     rec.onaudiostart = () => {
@@ -1124,7 +1198,7 @@ export default function VoicePage() {
       // explanation.
       note("mic", `could not start recogniser — ${(err as Error)?.message ?? "error"}`);
     }
-  }, [send, yieldFloor, note, agentSpeaking, releaseSpeculation, startCapture, cutUtterance, transcribe, warm]);
+  }, [send, yieldFloor, note, agentSpeaking, releaseSpeculation, startCapture, stopCapture, cutUtterance, transcribe, warm]);
 
   const stopListening = useCallback(() => {
     wantListening.current = false;
@@ -1136,6 +1210,8 @@ export default function VoicePage() {
     passedOver.current = null;
     beganOverAgent.current = false;
     utteranceStart.current = null;
+    own.current?.stop();
+    own.current = null;
     stopCapture();
     recognitionRef.current?.stop();
     setListening(false);
@@ -1208,7 +1284,7 @@ export default function VoicePage() {
 
       {!supported && (
         <Banner tone="danger">
-          This browser has no SpeechRecognition API. Use Chrome, or type below.
+          This browser has no speech recogniser. Start ours with <code>npm run stt</code> and reload, use Chrome, or type below.
         </Banner>
       )}
       {ttsReady === false && (
