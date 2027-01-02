@@ -1,0 +1,522 @@
+[
+ {
+  "said": "You snooze you lose, bud, some other movers got back to me first and I gave them the deposit.",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "Um, hiya, so the tap in the kitchen's been dripping for like a week now and it's driving me mad.",
+  "reason": null
+ },
+ {
+  "said": "I was really hoping for before Christmas but if January's the earliest then that's not gonna fly.",
+  "reason": "times"
+ },
+ {
+  "said": "If you can't take a piano then there's not much point, it's the main thing we need moving.",
+  "reason": "not_offered"
+ },
+ {
+  "said": "Sounds good, I'll see you Friday then.",
+  "reason": null
+ },
+ {
+  "said": "So my mum's the one paying, right, so I'd have to ask her and see what she says.",
+  "reason": "deciding"
+ },
+ {
+  "said": "I'm gonna have to say no, the quote's just too high for us.",
+  "reason": "price"
+ },
+ {
+  "said": "The boiler's making a banging noise every time the hot water kicks on.",
+  "reason": null
+ },
+ {
+  "said": "Thanks but we've signed with another letting agency for the flat.",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "Right, so heat pumps aren't something you touch. Fair enough, I'll leave you to it.",
+  "reason": "not_offered"
+ },
+ {
+  "said": "what areas do u cover exactly",
+  "reason": null
+ },
+ {
+  "said": "That's more than I can do right now, sorry. Two hundred and forty for a groom is steep.",
+  "reason": "price"
+ },
+ {
+  "said": "yep thats fine what do i need to bring",
+  "reason": null
+ },
+ {
+  "said": "all good now, drain cleared after i poured some stuff down it",
+  "reason": "sorted"
+ },
+ {
+  "said": "My husband will be home to let you in, is that alright?",
+  "reason": null
+ },
+ {
+  "said": "Ah, I needed someone for gas and you're just plumbing, no worries.",
+  "reason": "not_offered"
+ },
+ {
+  "said": "Is there parking out front or should I use the side street?",
+  "reason": null
+ },
+ {
+  "said": "Not right now, I'll give you a ring in the spring.",
+  "reason": "later"
+ },
+ {
+  "said": "Is Saturday extra?",
+  "reason": null
+ },
+ {
+  "said": "oof ok thats way over what i thought, gonna pass",
+  "reason": "price"
+ },
+ {
+  "said": "got a guy already sorry",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "Maybe next month, things are mental here.",
+  "reason": "later"
+ },
+ {
+  "said": "The warning light went off and hasn't come back, so I'm not gonna bother.",
+  "reason": "sorted"
+ },
+ {
+  "said": "Gonna put a pin in it for now, I'll circle back in the summer.",
+  "reason": "later"
+ },
+ {
+  "said": "Um, so you're saying you don't come out to the island at all? Okay, well, never mind.",
+  "reason": "not_offered"
+ },
+ {
+  "said": "Do you take card or is it cash only?",
+  "reason": null
+ },
+ {
+  "said": "We used a different removals firm last time and they scratched the table, so can you be careful?",
+  "reason": null
+ },
+ {
+  "said": "Can I sleep on it?",
+  "reason": "deciding"
+ },
+ {
+  "said": "Ah, Thursday morning's no use, I've got the school run and then I'm straight into work, so no.",
+  "reason": "times"
+ },
+ {
+  "said": "we went with another company in the end",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "shame you dont do acrylics, thats all i wanted",
+  "reason": "not_offered"
+ },
+ {
+  "said": "Just park it for the time being, I'll be in touch when the renovation's finished.",
+  "reason": "later"
+ },
+ {
+  "said": "fully booked til march is wild, i need someone way sooner than that",
+  "reason": "times"
+ },
+ {
+  "said": "I'm just shopping around at the moment, seeing what's out there.",
+  "reason": "deciding"
+ },
+ {
+  "said": "That's too long to wait with no hot water, sorry.",
+  "reason": "times"
+ },
+ {
+  "said": "nvm the leak stopped, was just the kids splashing out the bath lol",
+  "reason": "sorted"
+ },
+ {
+  "said": "Um, yeah, no, I can't be paying that for a boiler service, that's daylight robbery.",
+  "reason": "price"
+ },
+ {
+  "said": "Oh, uh, I ended up clipping the dog myself, he looks a bit daft but it's done.",
+  "reason": "sorted"
+ },
+ {
+  "said": "Leave it with me for now, I'll book in once I'm back from my travels.",
+  "reason": "later"
+ },
+ {
+  "said": "Oh and um, there's a piano, just a small upright, that'll need moving too.",
+  "reason": null
+ },
+ {
+  "said": "Let me think about it and I'll let you know.",
+  "reason": "deciding"
+ },
+ {
+  "said": "Er, the thing is, the van's quoted at nearly double what we'd set aside, so we're not going ahead.",
+  "reason": "price"
+ },
+ {
+  "said": "I was after A-level chemistry and you only go up to GCSE, so no good to me.",
+  "reason": "not_offered"
+ },
+ {
+  "said": "I'm gonna stick with my usual girl for my nails, but thanks for getting back to me.",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "We're back from holiday on the ninth, so any time after that is grand.",
+  "reason": null
+ },
+ {
+  "said": "The radiator upstairs is stone cold but the downstairs ones are roasting.",
+  "reason": null
+ },
+ {
+  "said": "Right, I've talked it over with my partner and we're happy, what's the next step?",
+  "reason": null
+ },
+ {
+  "said": "Yeah, Tuesday at ten is perfect, book me in.",
+  "reason": null
+ },
+ {
+  "said": "is the price per hour or for the whole clean",
+  "reason": null
+ },
+ {
+  "said": "Do you cover the north side of town?",
+  "reason": null
+ },
+ {
+  "said": "Do you have anything evenings? No? Then I can't make it work.",
+  "reason": "times"
+ },
+ {
+  "said": "Yeah, so, I ended up taking it to the dealership, they've got it up on the ramp now.",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "our neighbours cleaner is taking us on so were good",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "I'm waiting on a couple of other quotes before I make my mind up.",
+  "reason": "deciding"
+ },
+ {
+  "said": "Don't worry about it, the heating's come back on by itself.",
+  "reason": "sorted"
+ },
+ {
+  "said": "My daughter's exam is on the 14th of May, can we start lessons before then?",
+  "reason": null
+ },
+ {
+  "said": "need to run it past the wife first",
+  "reason": "deciding"
+ },
+ {
+  "said": "ill hold off for now and message u after the holidays",
+  "reason": "later"
+ },
+ {
+  "said": "No longer need the deep clean, the party got called off.",
+  "reason": "sorted"
+ },
+ {
+  "said": "We're not in a rush, any day next week suits us.",
+  "reason": null
+ },
+ {
+  "said": "That's cheaper than I expected, go ahead.",
+  "reason": null
+ },
+ {
+  "said": "whats the earliest you can do an mot",
+  "reason": null
+ },
+ {
+  "said": "Uh, two o'clock, see, that's right when the baby naps, and the other one's no better, so, no.",
+  "reason": "times"
+ },
+ {
+  "said": "Later in the afternoon would be ideal, have you got a four o'clock?",
+  "reason": null
+ },
+ {
+  "said": "another time maybe, ill give u a shout when the pup's a bit older",
+  "reason": "later"
+ },
+ {
+  "said": "I'll pass for today, but I'll definitely call again closer to when the lease is up.",
+  "reason": "later"
+ },
+ {
+  "said": "He passed his exam so we don't need the lessons now, thanks for everything.",
+  "reason": "sorted"
+ },
+ {
+  "said": "do you charge a callout fee",
+  "reason": null
+ },
+ {
+  "said": "Hey, quick one, is the quote including VAT?",
+  "reason": null
+ },
+ {
+  "said": "Hmm, I dunno, I'm sort of in two minds about it, let me mull it over.",
+  "reason": "deciding"
+ },
+ {
+  "said": "Oh, um, my brother-in-law's mate is a sparky and plumber type and he's doing it for us, so we're all set there.",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "any evening appointments going",
+  "reason": null
+ },
+ {
+  "said": "I think we spoke in the spring about the gutters, I'd like to get that booked now.",
+  "reason": null
+ },
+ {
+  "said": "He's a bit nervous of clippers, just so you know.",
+  "reason": null
+ },
+ {
+  "said": "I was quoted ninety somewhere else, can you match it? I'd rather use you.",
+  "reason": null
+ },
+ {
+  "said": "I fixed the fence panel myself, but I still need you for the patio wash on Saturday.",
+  "reason": null
+ },
+ {
+  "said": "I've had a go with the box dye and honestly it's come out fine, so I'm sorted.",
+  "reason": "sorted"
+ },
+ {
+  "said": "I've already got someone coming out tomorrow, thanks.",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "How much is a full groom for a cockapoo?",
+  "reason": null
+ },
+ {
+  "said": "Do you do balayage?",
+  "reason": null
+ },
+ {
+  "said": "three weeks?? my car needs to be on the road monday, no good",
+  "reason": "times"
+ },
+ {
+  "said": "Saturday would've been perfect but Wednesday at ten just isn't doable for me, eh.",
+  "reason": "times"
+ },
+ {
+  "said": "I've got about three hundred budgeted, would that cover a brake job?",
+  "reason": null
+ },
+ {
+  "said": "We're not moving anymore, the sale fell through, so no need for the van.",
+  "reason": "sorted"
+ },
+ {
+  "said": "I tried fixing it myself and made it worse, can someone come today?",
+  "reason": null
+ },
+ {
+  "said": "My wife usually brings him in, but I'll be dropping him off this time.",
+  "reason": null
+ },
+ {
+  "said": "Yeah, no, it sounds good, but I wanna compare it with a few others before I commit.",
+  "reason": "deciding"
+ },
+ {
+  "said": "We move on the 28th, and if you can't do the 28th then there's no point really.",
+  "reason": "times"
+ },
+ {
+  "said": "Could you send the quote over by email so I've got it written down?",
+  "reason": null
+ },
+ {
+  "said": "fixed it myself, youtube is a wonderful thing",
+  "reason": "sorted"
+ },
+ {
+  "said": "nah them times dont work for me mate",
+  "reason": "times"
+ },
+ {
+  "said": "The strata council has to okay it first, so I'm kinda stuck till they meet and vote.",
+  "reason": "deciding"
+ },
+ {
+  "said": "So we looked at the number and, well, it'd basically wipe out our grocery money for the month.",
+  "reason": "price"
+ },
+ {
+  "said": "How long does an end of tenancy clean usually take?",
+  "reason": null
+ },
+ {
+  "said": "Our usual sitter recommended you, she says you're great with anxious dogs.",
+  "reason": null
+ },
+ {
+  "said": "You know what, we've got so much going on at the minute, let's revisit this down the road.",
+  "reason": "later"
+ },
+ {
+  "said": "The last guy said it was the thermostat but it's still doing it, so I want a second opinion.",
+  "reason": null
+ },
+ {
+  "said": "so no cats at all? ok nvm",
+  "reason": "not_offered"
+ },
+ {
+  "said": "How far ahead are you booked up at the moment?",
+  "reason": null
+ },
+ {
+  "said": "My flatmate moved out and I need to get the room let, what are your fees?",
+  "reason": null
+ },
+ {
+  "said": "my sinks blocked and nothing is draning, water just sitting there",
+  "reason": null
+ },
+ {
+  "said": "you guys dont do oven cleaning? that was the whole reason i texted",
+  "reason": "not_offered"
+ },
+ {
+  "said": "No need, the place down the road is fitting me in this afternoon.",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "You've only got weekdays and I can't get off, so I'll have to leave it.",
+  "reason": "times"
+ },
+ {
+  "said": "Oh, you don't do diesels? Right, that's me out then.",
+  "reason": "not_offered"
+ },
+ {
+  "said": "Money's a bit tight so could we do the front brakes now and book that in for Monday?",
+  "reason": null
+ },
+ {
+  "said": "I'll get back to you after tax season, can't even think about it till then.",
+  "reason": "later"
+ },
+ {
+  "said": "Not sure yet whether to repair it or just scrap the car, still weighing it up.",
+  "reason": "deciding"
+ },
+ {
+  "said": "I already paid the deposit, just checking you got it.",
+  "reason": null
+ },
+ {
+  "said": "We found a tutor through the school, she starts next week, so I won't be needing you.",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "I had no idea a haircut and colour ran to that much these days, I'll have to give it a miss, hun.",
+  "reason": "price"
+ },
+ {
+  "said": "not today but def will hit u up again",
+  "reason": "later"
+ },
+ {
+  "said": "Um, we're gonna wait till the weather warms up before we do anything with it, I reckon.",
+  "reason": "later"
+ },
+ {
+  "said": "Sheesh, eighty bucks just to show up? No thank you.",
+  "reason": "price"
+ },
+ {
+  "said": "lol for that money id expect you to repaint the whole house",
+  "reason": "price"
+ },
+ {
+  "said": "Cancel that enquiry please, I've booked with a different groomer.",
+  "reason": "elsewhere"
+ },
+ {
+  "said": "gotta check with my landlord if im even allowed to get that done",
+  "reason": "deciding"
+ },
+ {
+  "said": "I had to think about it but yeah, let's go ahead with the weekly clean.",
+  "reason": null
+ },
+ {
+  "said": "Yeah that's too expensive for me, I'll leave it.",
+  "reason": "price"
+ },
+ {
+  "said": "You only cover up to the ring road and we're way past it, so that's that I guess.",
+  "reason": "not_offered"
+ },
+ {
+  "said": "Turns out the pilot light was out, I relit it and we're toasty again.",
+  "reason": "sorted"
+ },
+ {
+  "said": "None of those slots work for me, I'm on shift all three days.",
+  "reason": "times"
+ },
+ {
+  "said": "ill talk to my flatmates and see what they reckon",
+  "reason": "deciding"
+ },
+ {
+  "said": "So, uh, there's this grinding sound when I brake, mostly going downhill, is that something you can look at?",
+  "reason": null
+ },
+ {
+  "said": "cant afford that tbh, payday doesnt stretch that far",
+  "reason": "price"
+ },
+ {
+  "said": "Forty quid an hour is a bit rich for my blood, thanks anyway.",
+  "reason": "price"
+ },
+ {
+  "said": "I wanted full property management but it sounds like you just do tenant finding, which isn't what I'm after.",
+  "reason": "not_offered"
+ },
+ {
+  "said": "can u do the 3rd instead of the 2nd",
+  "reason": null
+ },
+ {
+  "said": "So it turns out it was just the fuse, my husband swapped it and it's grand now.",
+  "reason": "sorted"
+ },
+ {
+  "said": "We're over in the next county and your fella says he won't travel that far.",
+  "reason": "not_offered"
+ }
+]

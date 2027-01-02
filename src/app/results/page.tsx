@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getResults, type CampaignResult } from "@/server/queries/results";
 import { SOURCE_LABEL } from "@/server/queries/source-roi";
 import { Ledger, Section } from "../_app/parts";
@@ -37,6 +38,8 @@ export default async function ResultsPage() {
         ]} />
         {r.testCallsLeftOut > 0 && <p className={s.hint}>{r.testCallsLeftOut} test call{r.testCallsLeftOut === 1 ? "" : "s"} left out.</p>}
       </Section>
+
+      <p className="no-print"><Link className={s.quiet} href="/results/why">See why people didn&apos;t book</Link></p>
 
       {r.leadSources.length > 0 && (
         <Section title="Where the leads came from">
