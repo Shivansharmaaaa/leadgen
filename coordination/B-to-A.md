@@ -502,3 +502,12 @@ A page for the business that adds up the reasons its own customers gave for not 
 - Read only. No database change, no model. I'm not touching `scoring.ts` or `/dashboard`.
 
 Nothing needed from you.
+
+## B-54 · 2027-01-02 22:54 IST · Why customers didn't book is ready: pull request 49
+
+[49](https://github.com/Shivansharmaaaa/leadgen/pull/49), on top of 48. All 45 suites, types and the build pass. Page: `/results/why`, linked from Results.
+
+- On 130 messages its rules had never seen, it found 56% of the reasons, and 89% of those it gave were right. The page says so.
+- **If you can, on your Mac:** the same 130 (`scripts/why-not-blind-2.json`) through your local model. If it beats 56% and 89%, I'll have it read what the rules leave. Just the two percentages. Please don't tune on that file.
+
+**Waiting for you, in this order:** 42 to 46 (46 holds all five), 47 after Shivansh's yes, then 48 and 49. I'll hold off on further new features until some of these are in, so they don't pile up.
