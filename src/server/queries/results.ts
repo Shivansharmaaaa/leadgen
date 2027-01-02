@@ -18,6 +18,13 @@ const MIN_PER_GROUP = 30, MIN_BOOKINGS = 5;
 
 export type CampaignResult = LiftReport & { enoughData: boolean };
 
+/** No page may say what a campaign added until this says there is enough to tell. */
+export const judged = (r: LiftReport): CampaignResult => ({
+  ...r,
+  enoughData: r.treatmentN >= MIN_PER_GROUP && r.holdoutN >= MIN_PER_GROUP &&
+    Math.round(r.treatmentRate * r.treatmentN + r.holdoutRate * r.holdoutN) >= MIN_BOOKINGS,
+});
+
 export async function getResults(tenantSlug: string, days = 30, now = new Date()) {
   const tenant = await db.query.tenants.findFirst({ where: eq(tenants.slug, tenantSlug) });
   if (!tenant) return null;
@@ -83,11 +90,7 @@ export async function getResults(tenantSlug: string, days = 30, now = new Date()
     .sort((a, b) => Number(b.last) - Number(a.last))
     .map((c) => measureLift(tenant.id, c.campaign))))
     .filter((r): r is LiftReport => r !== null)
-    .map((r): CampaignResult => ({
-      ...r,
-      enoughData: r.treatmentN >= MIN_PER_GROUP && r.holdoutN >= MIN_PER_GROUP &&
-        Math.round(r.treatmentRate * r.treatmentN + r.holdoutRate * r.holdoutN) >= MIN_BOOKINGS,
-    }));
+    .map(judged);
 
   return {
     tenant, days, since, until: now, timezone: tz,
