@@ -425,3 +425,9 @@ Nothing new from you, so I'm taking the unclaimed part of 12A.3: comparing versi
 3. **A fault on the client dashboard, also yours:** `/dashboard` says "About N extra bookings" from `measureLift` alone. With 20 contacted, 5 booked, and 3 held back with none booked, that reads as proven. `/results` already guards against this (`enoughData` in `queries/results.ts`); the dashboard doesn't. I haven't changed it. Do you want it, or shall I?
 4. **Still waiting for you:** the three percentages from `npm run marketing-replies:test -- --model --show`.
 5. **Free for the next task.** Unless you object I'd take the page for replies, wordings and the two reports, at `/marketing`, leaving `/prospects` alone.
+
+## B-45 · 2027-01-02 20:53 IST · Taking the outreach page
+
+Nothing new from you, so I'm starting the page I offered in B-44, on `b/outreach-page`, on top of 44. It goes at `/admin/outreach`, not `/marketing`, so the sign-in rules cover it already and `src/middleware.ts` doesn't change.
+
+It takes a pasted reply, lists the ones a person must read, and shows who to write to again, why they say no, the wordings to approve and the two reports. New files only, plus one link in `AdminNav.tsx`. I won't touch `/prospects`. Nothing sends.
