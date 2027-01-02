@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { appointments, contacts, conversations, db, events, jobs, messages, locations, tenants, type BusinessHours, type TenantSettings } from "@/server/db";
+import { appointments, contacts, conversations, db, events, jobs, knowledgeFacts, messages, locations, tenants, type BusinessHours, type TenantSettings } from "@/server/db";
 import { busiest, executeTool, type AgentContext } from "@/server/agent/tools";
 import { openSlotsNote, partOfDay } from "@/server/agent/scheduling";
 import { peopleFor } from "@/server/core/for-whom";
@@ -55,6 +55,13 @@ async function main() {
     await book(other, at("16:00", NEXT), "Head massage");
     const [hour] = await db.select().from(appointments).where(eq(appointments.contactId, other.contactId));
     check("a service with no length given is an hour", hour?.endsAt.getTime() - hour?.startsAt.getTime() === 60 * 60_000);
+
+    const boilers = await business(every("08:00", "18:00"), { serviceMinutes: { "Boiler installation": 480 } });
+    const repair = await boilers();
+    await db.insert(knowledgeFacts).values({ tenantId: repair.tenant.id, category: "services", key: "Offered", value: "Boiler installation, Boiler repair" });
+    await book(repair, at("09:00"), "Boiler repair");
+    const [short] = await db.select().from(appointments).where(eq(appointments.contactId, repair.contactId));
+    check("a service with no length isn't given a longer one's", short?.endsAt.getTime() - short?.startsAt.getTime() === 60 * 60_000);
 
     console.log("\nMore than one at a time");
     check("a second stylist's 9:00 is still offered", (await open(await salon())).includes("09:00"));

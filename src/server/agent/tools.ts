@@ -244,11 +244,24 @@ export async function executeTool(
   }
 }
 
-/** The business's own length for this service. The model's number is only used when the business has given none. */
-function minutesFor(ctx: AgentContext, input: Record<string, unknown>): number {
-  const own = ctx.tenant.settings?.serviceMinutes ?? {}, names = Object.keys(own);
+/**
+ * The business's own length for this service. The model's number is only used
+ * when the business has given none. Matched against everything it sells, so
+ * "boiler repair" isn't given the day that "Boiler installation" takes.
+ */
+async function minutesFor(ctx: AgentContext, input: Record<string, unknown>): Promise<number> {
+  const own = ctx.tenant.settings?.serviceMinutes ?? {}, timed = Object.keys(own);
+  const asked = clampInt(input.duration_minutes, 15, 480, 60);
+  if (!timed.length) return asked;
+  const facts = await db.query.knowledgeFacts.findMany({
+    columns: { key: true, value: true, category: true },
+    where: and(eq(knowledgeFacts.tenantId, ctx.tenant.id), inArray(knowledgeFacts.category, ["services", "pricing"])),
+  });
+  const sold = facts.flatMap((f) => (f.category === "pricing" ? [f.key] : f.key === "Offered" ? f.value.split(/[,;]/) : [])).map((x) => x.trim()).filter(Boolean);
+  // Those without a length first: a tie goes to them, so "my boiler's broken" isn't an installation.
+  const names = [...sold.filter((s) => !timed.some((n) => n.toLowerCase() === s.toLowerCase())), ...timed];
   const name = offeredService(String(input.service ?? ""), names) ?? wantedService((ctx.heard ?? "").split("\n"), names);
-  return name ? clampInt(own[name], 15, 480, 60) : clampInt(input.duration_minutes, 15, 480, 60);
+  return name && own[name] ? clampInt(own[name], 15, 480, 60) : asked;
 }
 
 const atOnce = (ctx: AgentContext) => clampInt(ctx.tenant.settings?.bookingsAtOnce, 1, 200, 1);
@@ -278,7 +291,7 @@ const PARTS: Record<string, [from: number, to: number]> = { morning: [0, 12], af
 
 async function checkAvailability(ctx: AgentContext, input: Record<string, unknown>): Promise<ToolResult> {
   const tz = ctx.location?.timezone ?? ctx.tenant.timezone;
-  const duration = minutesFor(ctx, input);
+  const duration = await minutesFor(ctx, input);
   const days = clampInt(input.days, 1, 14, 5);
   const now = new Date();
 
@@ -414,7 +427,7 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   let startsAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(raw) ? fromZonedTime(raw, tz) : new Date(raw);
   if (Number.isNaN(startsAt.getTime())) return { ok: false, error: "starts_at is not a valid ISO datetime" };
 
-  const duration = minutesFor(ctx, input);
+  const duration = await minutesFor(ctx, input);
 
   // Only a time check_availability would offer can be booked: inside business
   // hours, on its 30-minute grid, with an hour's notice. On a test call the
