@@ -42,8 +42,8 @@ export const LeadIntakeSchema = z.object({
    * Where the visitor came from and the link's utm_source tag, as the site saw
    * them. Anything unusable is ignored: a paid lead isn't refused over it.
    */
-  referrer: z.unknown(),
-  utmSource: z.unknown(),
+  referrer: z.unknown().optional(),
+  utmSource: z.unknown().optional(),
   /** The source's own id for this lead — makes redelivery safe. */
   externalId: z.string().min(1).max(200).optional(),
   name: z.string().trim().max(120).optional(),

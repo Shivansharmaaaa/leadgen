@@ -52,7 +52,7 @@ export function readSignals(evidence: string): Signals {
   return out;
 }
 
-/** `home` marks home repairs and improvements: trade counters, licences and Google's repair calls are only for those. */
+/** `home` marks home repairs and improvements: trade counters and licences are only for those. */
 export const TRADES = {
   hvac: { label: "HVAC", home: true, match: /hvac|heating|cooling|air con/i },
   plumbing: { label: "Plumbing", home: true, match: /plumb/i },

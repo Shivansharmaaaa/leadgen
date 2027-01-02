@@ -29,14 +29,14 @@ const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\
 const text = (max: number) => z.string().transform(clean).pipe(z.string().max(max, `Keep this under ${max} characters.`));
 const line = (max: number) => text(max).transform((s) => s.replace(/\s+/g, " "));
 const required = (max: number, message: string) =>
-  z.string({ required_error: message, invalid_type_error: message }).pipe(line(max)).pipe(z.string().min(1, message));
+  z.string({ error: message }).pipe(line(max)).pipe(z.string().min(1, message));
 
 const EMAIL = "Enter an email address we can reply to, like name@example.com.";
 
 export const demoRequestSchema = z.object({
   name: required(100, "Enter your name."),
   business: required(120, "Enter your business name."),
-  trade: z.enum(TRADES, { errorMap: () => ({ message: "Choose your kind of business." }) }),
+  trade: z.enum(TRADES, { error: "Choose your kind of business." }),
   city: required(100, "Enter the city or town you work in."),
   email: required(254, EMAIL).pipe(z.string().email(EMAIL)),
   phone: line(40).refine((s) => !s || (s.match(/\d/g) ?? []).length >= 7, "That phone number looks too short. Check it, or leave it blank.").default(""),

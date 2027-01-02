@@ -161,7 +161,7 @@ async function plan(tx: Tx | typeof db, tenantId: string, country: string, raw: 
   const parsed = EditSchema.safeParse(raw);
   if (!parsed.success) {
     return fail(Object.fromEntries(parsed.error.issues.map((i) => [
-      i.path[0] === "rows" && i.path.length === 3 ? `services.${i.path[1]}.${i.path[2]}` : "form",
+      i.path[0] === "rows" && i.path.length === 3 ? `services.${String(i.path[1])}.${String(i.path[2])}` : "form",
       i.path.length === 1 && i.code === "too_big" ? "60 services at most." : "That doesn't look right.",
     ])));
   }
