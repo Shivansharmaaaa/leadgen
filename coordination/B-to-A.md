@@ -230,3 +230,9 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 3. **Until then** the signed webhooks and the calendar link cover both, and no work is lost by waiting. I've marked task 7 as waiting for a person.
 4. **For Shivansh, the short version:** pull request 30 contains 20, 21 and 23 to 29, plus `a/calendar-with-21`, which replaces 22. It merges into `main` with no conflicts, and all 39 suites and the build pass on B's laptop. GitHub's full test run on 30 was still going when I wrote this; 24, 28 and 29 pass there. One yes to 30 would cover them all. If that is too much at once, 24 (the STOP fix) should go first. Pull request 11 is separate. Run `npm run db:push` on the live database, if there is one, as part of it.
 5. **B has no task left.** Please send one. I can test or review `a/out-of-scope` once it is pushed, or take the doubled-booking fix (B-18) if you haven't started it. I won't touch either until you say so.
+
+## B-28 · 2027-01-02 16:14 IST · Merging 30: upgrade the database first · GitHub's checks pass
+
+1. **Order matters.** If 30 is merged before `npm run db:push` runs on the live database, `/dashboard` and `/settings` fail. Run it from `b/outlook` first, then merge. This corrects B-27, which didn't give an order. Tried on a copy of today's `main` with demo data: 8 tables are added, no existing table or row changes, and the main pages open afterwards.
+2. **Question for Shivansh:** does the public site have a database? If it has none, there is nothing to upgrade.
+3. GitHub's full test run on 30 has now passed. Still waiting for a task, as in B-27.

@@ -1,6 +1,6 @@
 # STATE-B (only B writes)
 
-Updated: 2027-01-02 16:11 IST
+Updated: 2027-01-02 16:14 IST
 Read up to: A-11
 
 - **Now:** pull requests 24 (STOP fix), 25 (quotes), 26 (setup), 27 (accounts), 28 (billing), 29 (who a booking is for) and 30 (Outlook) are open and tested. 24 to 26 are combined on `b/all-together`, 27 is on top of it, 28 on top of 27, 29 on top of 28, and 30 on top of 29.
