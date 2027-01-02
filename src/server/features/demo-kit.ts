@@ -5,6 +5,7 @@ import { db, conversations, knowledgeFacts, messages, tenants, type BusinessHour
 import { chatTurn, MAX_MESSAGE_CHARS, validSession, type ChatMessage } from "./webchat";
 import { SPOKEN_TIME } from "@/server/voice/delivery";
 import { crisisReply, handoffReply } from "@/server/core/guardrails";
+import { hoursText } from "@/server/core/ways";
 import { COUNTRIES, validateSetup, type SetupErrors } from "./onboarding";
 
 /**
@@ -107,7 +108,7 @@ export async function createDemo(raw: unknown): Promise<({ ok: true; id: string 
         "The facts listed here are all you know about the business: never state a licence, guarantee, review, discount, address, phone number or length of time in business."),
       fact("services", "Offered", p.services.map((s) => s.name).join(", ")),
       ...p.services.filter((s) => s.price).map((s) => fact("pricing", s.name, s.price)),
-      ...(input.hours.length ? [fact("hours", "Opening hours", p.hours.map((h) => `${DAYS[h.day]} ${h.open}-${h.close}`).join(", "))] : []),
+      ...(input.hours.length ? [fact("hours", "Opening hours", hoursText(p.hours, DAYS))] : []),
       ...(input.serviceArea.trim() ? [fact("area", "Service area", p.serviceArea.join(", "))] : []),
     ]);
     return tenant.id;

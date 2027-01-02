@@ -1,0 +1,98 @@
+/* The operator's pages: the front page's inks as a control room. Flat colour always means something here. */
+.page { min-height: 100vh; }
+@media (min-width: 900px) { .page { display: grid; grid-template-columns: 216px minmax(0, 1fr); } }
+.page h1 { margin: 0; }
+/* Only on the overview: the other operator pages set their own spacing. */
+.overview :is(h2, h3, p, ul, dl, dd) { margin: 0; }
+.overview ul { padding: 0; list-style: none; }
+.page > main { width: 100%; max-width: 1280px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 40px) 96px; }
+.page h1 { font-size: clamp(2.5rem, 7vw, 5rem); font-weight: 900; line-height: 0.9; letter-spacing: -0.02em; text-transform: uppercase; }
+.overview section { margin-top: 48px; }
+.overview h2 { margin-bottom: 14px; font-size: clamp(1.625rem, 3vw, 2.25rem); font-weight: 900; }
+
+.calm { padding: 22px clamp(16px, 2.4vw, 28px); background: var(--green); color: #fff; }
+.calm a { color: #fff; }
+.overview .calm h2:last-child { margin: 0; }
+.calm + .table { margin-top: 24px; }
+.overview .down { margin-top: 24px; }
+.down { padding: 18px 20px; background: var(--danger); color: #fff; }
+
+.totals { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 3px solid var(--ink); }
+.totals > div { padding: 12px 16px 14px; }
+.totals > div + div { border-left: 1px solid var(--border); }
+.totals > div:first-child { padding-left: 0; }
+.totals dt { font-weight: 600; text-transform: capitalize; }
+.totals dd { font: 900 clamp(2.25rem, 5vw, 3.75rem)/1 var(--display), sans-serif; font-stretch: 75%; }
+.totals small { display: block; margin-top: 4px; font: 400 0.875rem var(--body), sans-serif; color: var(--muted); }
+.note { padding: 10px 0 18px; font-size: 0.9375rem; color: var(--muted); }
+.empty { padding: 18px 0; border-top: 1px solid var(--border); color: var(--muted); }
+
+.table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.table :is(th, td) { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.table thead th { font-weight: 600; color: var(--muted); border-bottom: 2px solid var(--ink); }
+.table tbody th { max-width: 260px; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.table tbody th small { display: block; font-weight: 400; font-size: 0.875rem; color: var(--muted); }
+.table td small { font-size: 0.875rem; color: var(--muted); }
+/* The lamp is only ever a second way of saying the word beside it. */
+.status { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; white-space: nowrap; }
+.status i { flex: none; width: 17px; height: 17px; border: 2px solid var(--ink); border-radius: 50%; }
+.status .lit { background: var(--yolk); }
+.status .red { background: var(--red); border-color: var(--red); }
+.table .needs :is(th, td) { border-bottom: 0; }
+.table .why td { padding: 0 0 14px; }
+.overview .why ul { padding-left: 14px; border-left: 4px solid var(--red); }
+.why li { padding: 2px 0; }
+.table form { display: flex; flex-wrap: wrap; gap: 6px; }
+.table form button { min-height: 44px; padding: 0 12px; border: 1px solid var(--blue); background: none; color: var(--blue); font-weight: 600; font-size: 0.9375rem; text-transform: capitalize; }
+.table form .fix, .table form button:hover { background: var(--blue); color: #fff; }
+.pretend { margin-top: 20px; }
+.pretend summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
+
+.requests { display: grid; gap: 0; border-top: 3px solid var(--ink); }
+.requests li { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; padding: 16px 0 18px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.requests h3 { font-size: 1.1875rem; }
+.requests time { color: var(--muted); }
+.requests dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 20px; }
+.requests dt { font-size: 0.875rem; color: var(--muted); }
+.requests dd { white-space: pre-wrap; }
+.requests .wide { grid-column: 1 / -1; max-width: 70ch; }
+
+.sales { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); border-top: 3px solid var(--ink); }
+.sales li { padding: 14px 20px 18px 0; }
+.sales a { display: flex; align-items: center; min-height: 44px; font: 800 1.375rem/1.1 var(--display), sans-serif; font-stretch: 75%; color: var(--blue); }
+.sales span { color: var(--muted); }
+
+/* A panel of keys: lit when on, red when stopped, an outline when never set up. */
+.keys { display: flex; flex-wrap: wrap; gap: 5px; }
+.keys li { flex: 1 1 180px; display: grid; align-content: start; gap: 2px; min-height: 104px; padding: 14px; }
+.keys strong { font-size: 1.0625rem; line-height: 1.2; }
+.keys b { font-weight: 500; }
+.overview .keys p { margin-top: 6px; font-size: 0.875rem; line-height: 1.35; }
+.on { background: var(--yolk); }
+.bad { background: var(--red); color: #fff; }
+.off { box-shadow: inset 0 0 0 2px #8d8499; }
+
+/* A narrower column for the operator's other pages. */
+.page .narrow { max-width: 900px; }
+.page .narrow h1 { margin-bottom: 8px; font-size: clamp(2.25rem, 6vw, 4rem); }
+
+@media (max-width: 860px) {
+  .totals { grid-template-columns: 1fr 1fr; }
+  .totals > div:nth-child(odd) { border-left: 0; padding-left: 0; }
+  .totals > div:nth-child(n + 3) { border-top: 1px solid var(--border); }
+  .table, .table tbody { display: block; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table tr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 12px; padding: 16px 0; border-bottom: 1px solid var(--border); }
+  .table :is(th, td) { display: block; padding: 0; border: 0; }
+  .table tbody th { grid-column: 1 / -1; max-width: none; }
+  .table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.875rem; color: var(--muted); }
+  .table td[data-label="Status"] { grid-column: 1 / -1; }
+  .table td[data-label="Status"]::before { content: none; }
+  .table .open { grid-column: 1 / -1; }
+  .table .needs { border-bottom: 0; padding-bottom: 10px; }
+  .table .why { display: block; padding: 0; }
+  .table .why td { padding-bottom: 16px; }
+  .bar nav { order: 3; flex-basis: 100%; gap: 0 16px; }
+  .bar form { margin-left: auto; }
+}

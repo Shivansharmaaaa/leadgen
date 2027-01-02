@@ -3,6 +3,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { db, tenants, locations, staff, events, jobs, messages, conversations, contacts } from "@/server/db";
 import { handleInbound } from "@/server/core/ingest";
 import { safetyReply, screenInbound } from "@/server/core/guardrails";
+import { outsideHours } from "@/server/learning/features";
 import { alertStaff, alertText, isOpen, nextOpening, pickRecipients } from "@/server/features/staff-alerts";
 import { executeTool } from "@/server/agent/tools";
 import { ScriptedProvider } from "@/server/agent/providers";
@@ -124,6 +125,14 @@ async function main() {
   const weekdays = [1, 2, 3, 4, 5].map((day) => ({ day, open: "08:00", close: "17:00" }));
   check("closed on Saturday with weekday hours", !isOpen(sat10, weekdays, TZ));
   check("next opening after Saturday is Monday 8:00", formatInTimeZone(nextOpening(sat10, weekdays, TZ)!, TZ, "EEE HH:mm") === "Mon 08:00");
+  const late = [{ day: 5, open: "18:00", close: "02:00" }, { day: 6, open: "10:00", close: "12:00" }, { day: 6, open: "14:00", close: "00:00" }];
+  const openAt = (iso: string) => isOpen(new Date(iso), late, TZ);
+  check("open until 2am: Friday night, then Saturday 1:59", openAt("2026-10-17T03:00:00Z") && openAt("2026-10-17T05:59:00Z"));
+  check("closed at 2am, and on Friday morning", !openAt("2026-10-17T06:00:00Z") && !openAt("2026-10-16T05:00:00Z"));
+  check("closed for the break, open either side", openAt("2026-10-17T15:00:00Z") && !openAt("2026-10-17T17:00:00Z") && openAt("2026-10-18T03:59:00Z") && !openAt("2026-10-18T04:00:00Z"));
+  check("during the break, the next opening is after it", formatInTimeZone(nextOpening(new Date("2026-10-17T17:00:00Z"), late, TZ)!, TZ, "EEE HH:mm") === "Sat 14:00");
+  check("lead scoring reads a late close and a break too", !outsideHours(late, 5, 23) && !outsideHours(late, 6, 1) && outsideHours(late, 6, 2) && outsideHours(late, 6, 13) && !outsideHours(late, 6, 14) &&
+    !outsideHours(weekdays, 1, 16) && outsideHours(weekdays, 1, 17) && outsideHours(weekdays, 6, 10));
   const txt = alertText({ emergency: true, businessName: "Biz", who: "Priya", phone: "+16175550142",
     said: "I smell gas", reason: "safety: smell gas", service: null, link: "https://app.example.com/inbox?c=1" });
   check("alert says what, who, how to reach them, and where", txt.startsWith("EMERGENCY") && txt.includes("+16175550142") && txt.includes('"I smell gas"') && txt.includes("/inbox?c=1"), txt.replace(/\n/g, " | "));

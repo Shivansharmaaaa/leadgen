@@ -250,7 +250,8 @@ const VERTICALS: Vertical[] = [
     timezone: "America/New_York",
     vertical: "pet_care",
     settings: {
-      serviceMinutes: { "Small dog": 90, "Medium dog": 120, "Large dog": 180, "Doodle": 180, "Nail trim": 30 },
+      // The names on the price list, and the shorter ones people say.
+      serviceMinutes: { "Full groom, small dog": 90, "Full groom, medium dog": 120, "Full groom, large dog or doodle": 180, "Small dog": 90, "Medium dog": 120, "Large dog": 180, "Doodle": 180, "Nail trim": 30 },
       businessName: "Muddy Paws Grooming",
       agentName: "Casey",
       tone: "warm",

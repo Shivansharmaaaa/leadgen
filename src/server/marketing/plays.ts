@@ -77,11 +77,13 @@ ${FOOTER}`,
     source: "https://www.leadgrow.ai/playbooks/hiring-based-campaigns",
   },
   {
-    id: "google_call_check", version: 1, name: "Is the business ready for Google's AI calls?",
-    fits: { trades: ["hvac", "plumbing", "electrical"], countries: ["US"], signals: ["closed_evenings", "no_online_booking"] },
+    // Home repair, pet grooming and dry cleaning are named by Google; car repair and nail salons by the press. There is no full list.
+    id: "google_call_check", version: 2, name: "Is the business ready for Google's AI calls?",
+    fits: { trades: ["hvac", "plumbing", "electrical", "car_repair", "pets", "salon"], countries: ["US"], signals: ["closed_evenings", "no_online_booking"] },
     channel: "email",
     steps: [
       "Skip Indiana, Louisiana, Minnesota, Montana and Nebraska: Google's help page says these calls don't run there.",
+      "Search Google for their kind of business near them, and look for the offer to have AI check prices. If it isn't there, use another approach. Google publishes no full list of fields.",
       "Check the public Google profile by hand: are the hours, services and phone number right?",
       "Write the one-page check before you offer it. Include how to turn the calls off.",
       "Don't say Leadgen handles Google's calls until you have tested one.",
@@ -91,11 +93,11 @@ ${FOOTER}`,
 
 Hi,
 
-Google can now phone home-repair businesses in the US for its users, to ask about prices and open appointments. If nobody picks up, it can't get an answer from you.
+Google can now phone some local businesses in the US for its users, to ask about prices and open appointments. Yours is a kind it can call. If nobody picks up, it can't get an answer from you.
 
 I made you a free one-page check: what your Google profile says today, and where to turn those calls on or off.
 
-I build Leadgen, a new AI front desk for the trades, which is why I looked into this.
+I build Leadgen, a new AI front desk for local businesses, which is why I looked into this.
 
 Shall I send you the page?
 

@@ -4,6 +4,7 @@ import { db, appointments, conversations, events, leads, staff, tenants } from "
 import { coachReport } from "./scoring";
 import { jobsToClose } from "./appointment-outcomes";
 import { slaReport } from "./sla";
+import { calendarFlags, calendarStatus } from "@/server/integrations/calendar-sync";
 
 /**
  * FEATURE 16 — the morning summary.
@@ -23,7 +24,7 @@ export async function buildDigest(tenantId: string, now = new Date()): Promise<D
   const since = new Date(now.getTime() - 24 * 3600_000);
   const business = tenant.settings?.businessName ?? tenant.name;
 
-  const [convos, newLeads, booked, evs, coach, toClose, sla] = await Promise.all([
+  const [convos, newLeads, booked, evs, coach, toClose, sla, calendarChanges, calendar] = await Promise.all([
     db.query.conversations.findMany({ where: and(eq(conversations.tenantId, tenantId), gte(conversations.createdAt, since)) }),
     db.query.leads.findMany({ where: and(eq(leads.tenantId, tenantId), gte(leads.createdAt, since)) }),
     db.query.appointments.findMany({ where: and(eq(appointments.tenantId, tenantId), gte(appointments.createdAt, since),
@@ -33,6 +34,8 @@ export async function buildDigest(tenantId: string, now = new Date()): Promise<D
     coachReport(tenantId, 1),
     jobsToClose(tenantId),
     slaReport(tenantId, 1),
+    calendarFlags(tenantId),
+    calendarStatus(tenantId),
   ]);
   const count = (type: string) => evs.filter((e) => e.type === type).length;
   const numbers = {
@@ -45,6 +48,7 @@ export async function buildDigest(tenantId: string, now = new Date()): Promise<D
     jobsToClose: toClose.length,
   };
 
+  const attention = numbers.needsAttention + numbers.jobsToClose + calendarChanges.length + (calendar.state === "reconnect" ? 1 : 0);
   const app = (process.env.APP_URL ?? "").replace(/\/$/, "");
   const lines = [
     `Good morning. Here's the last 24 hours at ${business}.`,
@@ -62,11 +66,14 @@ export async function buildDigest(tenantId: string, now = new Date()): Promise<D
     }
     lines.push("");
   }
+  if (calendarChanges.length) {
+    lines.push(`${calendarChanges.length} booking${calendarChanges.length === 1 ? "" : "s"} changed or clashed in your ${calendar.label}; those customers haven't been told.${app ? ` ${app}/dashboard` : ""}`, "");
+  }
+  if (calendar.state === "reconnect") lines.push(`Your ${calendar.label} needs reconnecting: bookings aren't reaching it.${app ? ` ${app}/settings` : ""}`, "");
   if (toClose.length) lines.push(`${toClose.length} past job${toClose.length === 1 ? "" : "s"} to mark done or no-show, so review requests go out.${app ? ` ${app}/dashboard` : ""}`, "");
   if (numbers.optOuts) lines.push(`${numbers.optOuts} person${numbers.optOuts === 1 ? "" : "s"} opted out; they won't be contacted again.`, "");
-  if (!coach.needsAttention.length && !toClose.length) lines.push("Nothing needs you this morning.", "");
+  if (!attention) lines.push("Nothing needs you this morning.", "");
 
-  const attention = numbers.needsAttention + numbers.jobsToClose;
   return {
     subject: `${business}: ${numbers.leads} new lead${numbers.leads === 1 ? "" : "s"}, ${numbers.booked} booked` +
       (attention ? ` · ${attention} need${attention === 1 ? "s" : ""} you` : ""),

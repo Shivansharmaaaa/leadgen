@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import {
-  db, agentRuns, messages as messagesTable, conversations, contacts, locations, tenants,
+  db, agentRuns, messages as messagesTable, conversations, contacts, tenants,
   type ToolCallRecord,
 } from "@/server/db";
 import { loadKnowledge } from "@/server/core/knowledge";
@@ -9,6 +9,7 @@ import type { Channel } from "@/server/core/types";
 import { buildSystemPrompt } from "./prompt";
 import { recall } from "@/server/memory/store";
 import { TOOL_DEFS, executeTool, availabilityChecked, type AgentContext } from "./tools";
+import { mainLocation } from "@/server/core/location";
 import { openSlotsNote, partOfDay } from "./scheduling";
 import { getProvider, type LlmHistory, type ToolSpec, LlmError } from "./providers";
 
@@ -60,9 +61,7 @@ export async function runAgentTurn(opts: {
   ]);
   if (!tenant || !contact) throw new Error("tenant or contact missing");
 
-  const location = await db.query.locations.findFirst({
-    where: eq(locations.tenantId, tenant.id),
-  });
+  const location = await mainLocation(tenant.id);
 
   const history = await db.query.messages.findMany({
     where: eq(messagesTable.conversationId, conversation.id),

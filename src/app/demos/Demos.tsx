@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { pastMidnight } from "@/server/core/ways";
 import type { SetupErrors } from "@/server/features/onboarding";
 import type { DemoInput, listDemos } from "@/server/features/demo-kit";
 import { suggestFromText } from "../setup/actions";
@@ -9,12 +10,12 @@ import { makeDemo, newLink, removeDemo, turnOff } from "./actions";
 const input: React.CSSProperties = {
   // 16px: iOS zooms the page when a smaller field is focused.
   padding: "9px 10px", fontSize: 16, borderRadius: 8, border: "1px solid var(--border)",
-  background: "var(--panel-2)", color: "var(--text)", width: "100%", colorScheme: "dark",
+  background: "var(--panel-2)", color: "var(--text)", width: "100%", colorScheme: "light",
 };
 const label: React.CSSProperties = { fontSize: 13, color: "var(--muted)", display: "block", marginBottom: 4 };
 const button: React.CSSProperties = {
-  padding: "10px 16px", fontSize: 14, fontWeight: 600, borderRadius: 8, border: 0,
-  background: "var(--accent)", color: "#0b0d10", cursor: "pointer",
+  minHeight: 44, padding: "10px 16px", fontSize: 14, fontWeight: 600, borderRadius: 8, border: 0,
+  background: "var(--accent)", color: "#fff", cursor: "pointer",
 };
 const quiet: React.CSSProperties = { ...button, background: "transparent", color: "var(--muted)", border: "1px solid var(--border)" };
 const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14 };
@@ -153,6 +154,7 @@ export function Demos({ app, demos, maxTurns, countries, trades }: {
                   {h && <>
                     <input {...field(`hours.${d}`)} type="time" aria-label={`${DAYS[d]} opens`} style={{ ...input, width: 125 }} value={h.open} onChange={(e) => change({ open: e.target.value })} />
                     <input type="time" aria-label={`${DAYS[d]} closes`} aria-invalid={Boolean(errors[`hours.${d}`])} aria-describedby={errors[`hours.${d}`] ? `hours.${d}-error` : undefined} style={{ ...input, width: 125 }} value={h.close} onChange={(e) => change({ close: e.target.value })} />
+                    {pastMidnight(h) && <span style={{ color: "var(--warn)", fontSize: 14 }}>the next day</span>}
                   </>}
                 </div>
                 {problem(`hours.${d}`)}

@@ -1,7 +1,10 @@
 import { NextRequest } from "next/server";
 import { middleware } from "@/middleware";
 import { POST as login } from "@/app/api/auth/login/route";
-import { createSession, passwordMatches, safeNext, SESSION_COOKIE, verifySession } from "@/server/auth/session";
+import { eq } from "drizzle-orm";
+import { db, loginTries } from "@/server/db";
+import { clearTries, mayTry, TRIES_PER_ADDRESS } from "@/server/auth/throttle";
+import { createSession, fromAnotherSite, passwordMatches, safeNext, SESSION_COOKIE, verifySession } from "@/server/auth/session";
 
 /**
  * Owner sign-in: sessions, the middleware's decisions, and the login route.
@@ -42,6 +45,17 @@ async function main() {
   check("https://evil.com is refused", safeNext("https://evil.com") === "/dashboard");
   check("/\\evil.com is refused", safeNext("/\\evil.com") === "/dashboard");
 
+  for (const bad of ["/\t/evil.com", "/\n/evil.com", "/.//evil.com", "/..//evil.com", "/\t\\evil.com", "\t//evil.com", "/\\/evil.com", "javascript:alert(1)", "", null]) {
+    const to = new URL(safeNext(bad), "https://ours.example");
+    check(`${JSON.stringify(bad)} stays here`, to.origin === "https://ours.example");
+  }
+  check("an address inside a question is kept", safeNext("/prospects?q=a//b&u=https://x.com") === "/prospects?q=a//b&u=https://x.com");
+
+  console.log("\nRequests from another site");
+  const from = (h: Record<string, string>) => fromAnotherSite(new Headers({ host: "app.local", ...h }));
+  check("our own page, or no browser at all, is fine", !from({ "sec-fetch-site": "same-origin", origin: "http://app.local" }) && !from({ origin: "http://app.local" }) && !from({}));
+  check("another site, a sister site or a hidden origin isn't", from({ "sec-fetch-site": "cross-site" }) && from({ "sec-fetch-site": "same-site" }) && from({ origin: "https://evil.example" }) && from({ origin: "null" }));
+
   console.log("\nMiddleware, password set");
   env.ADMIN_PASSWORD = "hunter22";
   const page = await middleware(req("/dashboard"));
@@ -69,12 +83,13 @@ async function main() {
 
   console.log("\nLogin route");
   env.ADMIN_PASSWORD = "hunter22";
-  const form = (password: string, next = "/inbox") => {
+  const here = `test-${process.pid}`, form = (password: string, next = "/inbox", headers: Record<string, string> = {}) => {
     const f = new FormData();
     f.set("password", password);
     f.set("next", next);
-    return new Request("http://app.local/api/auth/login", { method: "POST", body: f });
+    return new Request("http://app.local/api/auth/login", { method: "POST", body: f, headers: { "x-real-ip": here, ...headers } });
   };
+  await db.delete(loginTries).where(eq(loginTries.key, "operator:all"));
   const ok = await login(form("hunter22"));
   const cookie = ok.headers.get("set-cookie") ?? "";
   check("right password → back to where they were going", ok.status === 303 && ok.headers.get("location") === "http://app.local/inbox");
@@ -87,7 +102,23 @@ async function main() {
     bad.status === 303 && Boolean(bad.headers.get("location")?.includes("error=wrong-password")) && !bad.headers.get("set-cookie"));
   check("and costs about a second", Date.now() - t0 >= 900, `${Date.now() - t0}ms`);
   const evil = await login(form("hunter22", "//evil.com/phish"));
-  check("a crafted next= cannot send them off-site", evil.headers.get("location") === "http://app.local/dashboard", evil.headers.get("location") ?? "");
+  check("a crafted next= cannot send them off-site", evil.headers.get("location") === "http://app.local/admin", evil.headers.get("location") ?? "");
+
+  check("another site can't sign someone in", (await login(form("hunter22", "/inbox", { origin: "https://evil.example" }))).status === 403);
+
+  console.log("\nGuessing the operator's password");
+  await clearTries(here);
+  const many = await Promise.all(Array.from({ length: TRIES_PER_ADDRESS + 5 }, () => mayTry(here)));
+  check(`only ${TRIES_PER_ADDRESS} tries get through, even sent at once`, many.filter(Boolean).length === TRIES_PER_ADDRESS, String(many.filter(Boolean).length));
+  const shut = await login(form("hunter22"));
+  check("then even the right password waits, and it says so", Boolean(shut.headers.get("location")?.includes("error=too-many")) && !shut.headers.get("set-cookie"));
+  check("someone elsewhere can still sign in", Boolean((await login(form("hunter22", "/inbox", { "x-real-ip": `${here}-b` }))).headers.get("set-cookie")));
+  await db.update(loginTries).set({ since: new Date(Date.now() - 16 * 60_000) });
+  check("after 15 minutes it opens again", Boolean((await login(form("hunter22"))).headers.get("set-cookie")));
+  check("no address is stored", !(await db.query.loginTries.findMany()).some((t) => t.key.includes("test-")));
+  await db.update(loginTries).set({ tries: 200, since: new Date() }).where(eq(loginTries.key, "operator:all"));
+  check("and there is a limit for everyone together", !(await mayTry(`${here}-c`)));
+  await db.delete(loginTries).where(eq(loginTries.key, "operator:all"));
 
   console.log(failures ? `\n✗ ${failures} check(s) failed` : "\n✓ all checks passed");
   process.exit(failures ? 1 : 0);

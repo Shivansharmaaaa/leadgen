@@ -1,13 +1,19 @@
+import { acceptInvite, invite } from "@/server/auth/accounts";
 import { readFileSync } from "node:fs";
 import { eq, like } from "drizzle-orm";
 import { formatInTimeZone } from "date-fns-tz";
 import { NextRequest } from "next/server";
-import { db, tenants, channelAccounts, knowledgeFacts, locations, staff } from "@/server/db";
+import { accounts, db, tenants, channelAccounts, knowledgeFacts, locations, staff } from "@/server/db";
 import { middleware, config } from "@/middleware";
 import { GET as businesses } from "@/app/api/voice/businesses/route";
 import { executeTool } from "@/server/agent/tools";
 import { screenOutbound } from "@/server/core/guardrails";
 import { loadKnowledge } from "@/server/core/knowledge";
+import { readNotOffered } from "@/server/core/scope";
+import { WAYS_FACT, checkHours, readWays, waysRule, waysValue, type Way } from "@/server/core/ways";
+import { buildSystemPrompt } from "@/server/agent/prompt";
+import { resolveFastPath } from "@/server/agent/fast-path";
+import { whereAnswer } from "@/server/agent/where";
 import { createBusiness, goLiveStatus, suggestServices, validateSetup, type SetupInput } from "@/server/features/onboarding";
 import { addWebhook, setWebchatOrigins } from "@/server/settings";
 import { testSlug } from "./test-tenant";
@@ -30,6 +36,9 @@ function check(label: string, ok: boolean, detail = "") {
   console.log(`  ${ok ? "✓" : "✗"} ${label}${detail ? `  — ${detail}` : ""}`);
   if (!ok) failures++;
 }
+
+// Nobody is signed in here, and a password in .env would close the pages and routes these call.
+delete process.env.ADMIN_PASSWORD;
 
 async function main() {
   const base = await testSlug("onboarding-test");
@@ -81,6 +90,58 @@ async function main() {
     const listed = (await (await businesses()).json()) as { businesses: { slug: string; reasons: Record<string, string> }[] };
     check("it can be picked on /voice", Object.values(listed.businesses.find((b) => b.slug === made.slug)?.reasons ?? {}).includes("Drain cleaning"));
 
+    check("with none of the newer questions answered, nothing is added", tenant.settings.serviceMinutes === undefined && tenant.settings.bookingsAtOnce === undefined &&
+      tenant.settings.bookingNoun === "visit" && !known.includes("Not offered") && !known.includes("Where the work happens"));
+
+    console.log("\nA business customers come to");
+    const salon = await createBusiness(input({
+      trade: "other", ways: ["visit"], serviceArea: "", address: { street: "300 Example St", city: "Austin", region: "TX", postcode: "78701" }, atOnce: "3", notOffered: "nails,  waxing\nNails, make-up and hair extensions",
+      hours: [{ day: 2, open: "13:00", close: "17:00" }, { day: 2, open: "09:00", close: "12:00" }, { day: 5, open: "18:00", close: "02:00" }],
+      services: [{ name: "Balayage", price: "180", minutes: "180 min" }, { name: "Men's cut", price: "25", minutes: "30" }, { name: "Blow-dry", price: "" }],
+    }));
+    if (!salon.ok) throw new Error(JSON.stringify(salon.errors));
+    const shop = (await db.query.tenants.findFirst({ where: eq(tenants.slug, salon.slug) }))!;
+    const shopPlace = (await db.query.locations.findFirst({ where: eq(locations.tenantId, shop.id) }))!;
+    const shopFacts = await db.query.knowledgeFacts.findMany({ where: eq(knowledgeFacts.tenantId, shop.id) });
+    for (const ways of [["online"], ["travel"]] as Way[][]) {
+      const v = validateSetup(input({ ways, address: { street: "1 Home Lane", city: "Austin", region: "", postcode: "" } }));
+      check(`${ways}: an address typed and then hidden is not saved`, v.ok && v.plan.address === null);
+    }
+    check("a town alone is enough", validateSetup(input({ ways: ["visit"], address: { street: "", city: "Austin", region: "", postcode: "" } })).ok);
+    check("its address is saved", shopPlace.addressLine1 === "300 Example St" && shopPlace.city === "Austin" && shopPlace.region === "TX" && shopPlace.postalCode === "78701");
+    check("needs no area", shopPlace.serviceArea.length === 0);
+    check("its lengths are saved by name, in minutes; blank isn't saved", JSON.stringify(shop.settings.serviceMinutes) === JSON.stringify({ Balayage: 180, "Men's cut": 30 }), JSON.stringify(shop.settings.serviceMinutes));
+    check("three at once", shop.settings.bookingsAtOnce === 3 && shop.settings.bookingNoun === "appointment");
+    check("what it doesn't do is the fact the call agent reads", shopFacts.find((f) => f.category === "services" && f.key === "Not offered")?.value === "nails, waxing, make-up and hair extensions");
+    check("… and it turns that work down", readNotOffered("Do you do waxing?", shopFacts.filter((f) => f.category === "services"))?.kind === "decline");
+    const shopPack = await loadKnowledge(shop.id);
+    check("the agent is told both openings, and which close the next day", shopPack.factsBlock.includes("Tue 09:00-12:00 and 13:00-17:00, Fri 18:00-02:00 (next day)"), shopPack.factsBlock);
+    const friday = await executeTool({ tenant: shop, location: shopPlace, contactId: "", conversationId: "" }, "check_availability", { service: "Men's cut", days: 14, part_of_day: "evening" });
+    check("and the calendar offers Friday evening", ((friday.slots ?? []) as { starts_at: string }[]).some((s) => formatInTimeZone(s.starts_at, "America/Chicago", "i HH:mm") === "5 18:00"));
+
+    console.log("\nWhere the work happens reaches the agent");
+    const prompt = (t: typeof shop, l: typeof shopPlace, knowledge: Awaited<ReturnType<typeof loadKnowledge>>, channel: "voice" | "sms" = "voice") =>
+      buildSystemPrompt({ tenant: t, contact: { displayName: null } as never, location: l, channel, knowledge }).system;
+    for (const channel of ["voice", "sms"] as const) check(`${channel}: a salon never asks for an address or sends anyone`, /Customers come to .*Never ask for the customer's address, and never say someone will come out/.test(prompt(shop, shopPlace, shopPack, channel)));
+    check("nor says its area isn't set", !shopPack.factsBlock.includes("service area"));
+    const unasked = prompt(tenant, location, await loadKnowledge(tenant.id));
+    check("a business never asked has no such rule", !/Never ask for the customer's address|goes to its customers|more than one way/.test(unasked));
+    const say = async (q: string) => { const f = await resolveFastPath(shop.id, q); return f.kind === "full" ? f.text : null; };
+    for (const q of ["Can you come to my house?", "Do you come out to Quincy?"]) check(`'${q}' → they come to us`, (await say(q)) === "We don't travel to customers. We're at 300 Example Street, Austin, Texas, and customers come to us." === true, String(await say(q)));
+    check("'Where are you based?' gives the address, with no promise about areas", (await say("Where are you based?")) === "We're at 300 Example Street, Austin, Texas, and customers come to us.", String(await say("Where are you based?")));
+    check("'Do you service Fords?' is not taken for a place", (await say("Do you service Fords?")) === null);
+    const town = [{ addressLine1: null, city: "Leeds", region: null, serviceArea: ["York"] }];
+    const fact = (ways: Way[]) => [{ ...WAYS_FACT, value: waysValue(ways) }];
+    check("a town it is in is still given, an old area isn't", whereAnswer("Where are you based?", town, fact(["visit"])) === "We're based in Leeds, and customers come to us.");
+    check("online: nobody travels", whereAnswer("How far do you travel?", [], fact(["online"])) === "We work online or by phone, so nobody needs to travel.");
+    check("going to customers answers as before", whereAnswer("Do you cover York?", town, fact(["travel", "online"])) === "Yes, we cover York.");
+    for (const ways of [["travel"], ["visit"], ["online"], ["travel", "visit"], ["visit", "online"], ["travel", "visit", "online"]] as Way[][]) {
+      const rule = waysRule(readWays(fact(ways)), "Biz");
+      check(`${ways.join(" + ")} is read back, and has its own rule`, readWays(fact(ways)).join() === ways.join() && /Never ask for the customer's address/.test(rule) === !ways.includes("travel"), rule);
+    }
+    check("open all day, every day is not an overlap", Object.keys(checkHours([0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: "00:00", close: "00:00" })))).length === 0);
+    check("closing as the next opening starts is not an overlap", Object.keys(checkHours([{ day: 6, open: "20:00", close: "02:00" }, { day: 0, open: "02:00", close: "06:00" }])).length === 0);
+
     console.log("\nSlugs");
     const [a, b] = await Promise.all([createBusiness(input()), createBusiness(input())]);
     check("two more of the same name at once each get their own", a.ok && b.ok && new Set([a.slug, b.slug, base]).size === 3, a.ok && b.ok ? `${a.slug}, ${b.slug}` : "");
@@ -96,7 +157,20 @@ async function main() {
     await refused("unknown trade", { trade: "constructor" }, "trade");
     await refused("a time zone from another country", { timezone: "Europe/London" }, "timezone");
     await refused("no opening hours", { hours: [] }, "hours");
-    await refused("closing before opening", { hours: [{ day: 1, open: "17:00", close: "08:00" }] }, "hours.1");
+    await refused("an opening under an hour", { hours: [{ day: 1, open: "17:00", close: "17:30" }] }, "hours.1");
+    await refused("… and under an hour across midnight", { hours: [{ day: 1, open: "23:30", close: "00:15" }] }, "hours.1");
+    await refused("two openings that overlap", { hours: [{ day: 1, open: "09:00", close: "13:00" }, { day: 1, open: "12:00", close: "17:00" }] }, "hours.1");
+    await refused("one that runs past midnight into the next day's first", { hours: [{ day: 5, open: "18:00", close: "02:00" }, { day: 6, open: "01:00", close: "09:00" }] }, "hours.6");
+    await refused("… and from Saturday night into Sunday", { hours: [{ day: 0, open: "01:00", close: "09:00" }, { day: 6, open: "18:00", close: "02:00" }] }, "hours.0");
+    await refused("a second opening left empty", { hours: [{ day: 1, open: "09:00", close: "12:00" }, { day: 1, open: "", close: "" }] }, "hours.1");
+    await refused("no answer to where the work happens", { ways: [] }, "ways");
+    await refused("going to customers with no area", { ways: ["travel"], serviceArea: "" }, "serviceArea");
+    await refused("customers come in, with no town", { ways: ["visit"] }, "address.city");
+    await refused("a postcode without its street", { ways: ["visit"], address: { street: "", city: "Austin", region: "", postcode: "78701" } }, "address.postcode");
+    await refused("a service on both lists", { notOffered: "gas work, DRAIN cleaning" }, "notOffered");
+    for (const n of ["0", "201", "two", "1.5", "-1"]) await refused(`'${n}' customers at once`, { atOnce: n }, "atOnce");
+    for (const n of ["10", "481", "an hour", "-30", "90.5"]) await refused(`'${n}' minutes`, { services: [{ name: "Drains", price: "$1", minutes: n }] }, "services.0.minutes");
+    await refused("a service longer than any opening", { services: [{ name: "Repipe", price: "$1", minutes: "300" }] }, "services.0.minutes");
     await refused("an impossible time", { hours: [{ day: 1, open: "08:00", close: "25:00" }] }, "hours.1");
     await refused("no service area", { serviceArea: " , " }, "serviceArea");
     await refused("no services", { services: [] }, "services");
@@ -144,17 +218,21 @@ async function main() {
 
     console.log("\nGo-live checklist follows real state");
     const done = async (label: string) => (await goLiveStatus(made.slug))!.items.find((i) => i.label === label)!.done;
-    check("phone, email, CRM, website and dashboard start undone",
-      !(await done("Phone number")) && !(await done("Email")) && !(await done("CRM")) && !(await done("Website allowed to show the chat")) && !(await done("This business on the dashboard")));
-    check("prices and on call start done", (await done("Prices the assistant can quote")) && (await done("Someone on call for emergencies")));
+    check("phone, email, CRM, website and sign-in start undone",
+      !(await done("Phone number")) && !(await done("Email")) && !(await done("CRM")) && !(await done("Website allowed to show the chat")) && !(await done("Someone who can sign in")));
+    check("prices and on call start done", (await done("Prices the assistant can quote")) && (await done("Someone to get urgent messages")));
     await setWebchatOrigins(tenant.id, "https://example.com");
     // A bare public address: saving it needs no DNS, so this passes offline.
     await addWebhook(tenant.id, "https://8.8.8.8/hooks/onboarding", []);
     check("connecting the CRM and website ticks them", (await done("CRM")) && (await done("Website allowed to show the chat")));
     await db.insert(channelAccounts).values({ tenantId: tenant.id, channel: "voice", externalAccountId: `+1999${process.pid}` });
     check("a number without Twilio is still not ready", !(await done("Phone number")));
-    Object.assign(env, { TWILIO_ACCOUNT_SID: "ACtest", TWILIO_AUTH_TOKEN: "test", TENANT_SLUG: made.slug });
-    check("with Twilio set it is, and TENANT_SLUG ticks the dashboard", (await done("Phone number")) && (await done("This business on the dashboard")));
+    Object.assign(env, { TWILIO_ACCOUNT_SID: "ACtest", TWILIO_AUTH_TOKEN: "test" });
+    check("with Twilio set it is", await done("Phone number"));
+    const link = await invite(tenant.id, `owner@${base}.example`, "owner", null);
+    const joined = link.ok && await acceptInvite(link.token, "correct horse battery");
+    check("an owner who has joined ticks sign-in", joined && joined.ok && (await done("Someone who can sign in")));
+    await db.delete(accounts).where(eq(accounts.email, `owner@${base}.example`));
     delete env.TWILIO_ACCOUNT_SID; delete env.TWILIO_AUTH_TOKEN; delete env.TENANT_SLUG;
     check("an unknown business is null", (await goLiveStatus(`${base}-nope`)) === null);
 

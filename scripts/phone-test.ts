@@ -130,6 +130,9 @@ class FakeTwilio {
   get silent() { return this.pending.length === 0; }
 }
 
+// Nobody is signed in here, and a password in .env would close the pages and routes these call.
+delete process.env.ADMIN_PASSWORD;
+
 async function main() {
   console.log("\nAudio");
   const loud = tone(440, 8000, 200, 20_000);

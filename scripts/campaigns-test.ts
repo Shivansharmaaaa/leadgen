@@ -31,6 +31,8 @@ async function main() {
   check("9pm waits for 10am tomorrow", at("2026-10-20T01:00:00Z") === "Tue 10:00", at("2026-10-20T01:00:00Z"));
   const text = campaignText("sms", { firstName: "Leah", agent: "Alex", business: "Biz", service: "Furnace tune-up" });
   check("names the business, the service, and how to stop", text.startsWith("Hi Leah, it's Alex at Biz.") && text.includes("furnace tune-up") && text.endsWith("Reply STOP to opt out."), text);
+  const shop = campaignText("sms", { firstName: "Leah", agent: "Alex", business: "Biz", service: "Balayage", staysPut: true });
+  check("nobody offers to come out from a business customers come to", text.includes("like us to come out") && shop.includes("if you'd like to book.") && !shop.includes("come out"), shop);
 
   const slug = await testSlug("campaigns-test");
   await db.delete(tenants).where(eq(tenants.slug, slug));

@@ -1,4 +1,5 @@
 import { appendFile, mkdir } from "node:fs/promises";
+import { refuseUnlessOperator } from "@/server/auth/owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic";
  * server side alone. data/ is gitignored; nothing here leaves the machine.
  */
 export async function POST(req: Request) {
+  const refused = await refuseUnlessOperator();
+  if (refused) return refused;
   const body = (await req.json().catch(() => null)) as
     | { sessionId?: string; events?: { at: number; kind: string; detail: string }[] }
     | null;

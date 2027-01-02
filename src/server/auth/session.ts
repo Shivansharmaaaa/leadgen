@@ -1,5 +1,5 @@
 /**
- * Owner sign-in: one password per deployment, a signed session cookie.
+ * Operator sign-in: one password per deployment, a signed session cookie.
  *
  * The dashboard and inbox show every customer's name, number and messages,
  * and the inbox API sends texts as the business and releases drafts the
@@ -9,7 +9,7 @@
  * (changing the password signs everyone out), checked by middleware.
  *
  * Web Crypto only, so the same code runs in the Edge middleware and in Node.
- * Per-user accounts and tenant mapping come later; this closes the hole now.
+ * People's own accounts are in accounts.ts, and what they may see in viewer.ts.
  */
 
 export const SESSION_COOKIE = "lg_session";
@@ -67,11 +67,32 @@ export async function passwordMatches(given: string, expected: string): Promise<
  * speech server for whoever opens it, and writes to the database.
  */
 export function isProtected(pathname: string): boolean {
-  return /^\/(?:dashboard|inbox|settings|setup|results|prospects|audience|demos|voice)(?:\/|$)/.test(pathname) ||
+  return /^\/(?:dashboard|inbox|settings|setup|results|prospects|audience|demos|voice|account|billing|admin)(?:\/|$)/.test(pathname) ||
     /^\/api\/(?:inbox|voice)(?:\/|$)/.test(pathname);
+}
+
+/** Belongs to no one business, so a person's own account never opens it. */
+export function isOperatorOnly(pathname: string): boolean {
+  return /^\/(?:api\/voice|voice|setup|prospects|demos|admin)(?:\/|$)/.test(pathname);
 }
 
 /** Where to go after signing in: a path on this site only, never "//evil.com". */
 export function safeNext(next: string | null | undefined): string {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/dashboard";
+  // Read the way a browser reads it: it drops tabs and line breaks and takes "\\" for "/",
+  // so "/\t/evil.com" and "/.//evil.com" both look like paths and aren't.
+  const here = "http://here.invalid";
+  if (!next?.startsWith("/") || !URL.canParse(next, here)) return "/dashboard";
+  const url = new URL(next, here), path = url.pathname + url.search + url.hash;
+  return url.origin === here && !path.startsWith("//") ? path : "/dashboard";
+}
+
+/**
+ * Did this request come from a page of another site? Browsers say so
+ * themselves; where they don't, the two addresses are compared.
+ */
+export function fromAnotherSite(headers: Headers): boolean {
+  const site = headers.get("sec-fetch-site");
+  if (site) return site !== "same-origin" && site !== "none";
+  const origin = headers.get("origin");
+  return origin !== null && (!URL.canParse(origin) || new URL(origin).host !== headers.get("host"));
 }

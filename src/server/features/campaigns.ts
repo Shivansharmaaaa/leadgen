@@ -1,8 +1,9 @@
 import { and, desc, eq } from "drizzle-orm";
 import { addDays } from "date-fns";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { db, contacts, conversations, events, jobs, leads, locations, tenants } from "@/server/db";
+import { db, contacts, conversations, events, jobs, knowledgeFacts, leads, locations, tenants } from "@/server/db";
 import { deliver } from "@/server/core/deliver";
+import { WAYS_FACT, readWays, staysPut } from "@/server/core/ways";
 import { assignCohort } from "@/server/learning/incrementality";
 import { buildReactivationList } from "./reactivation";
 
@@ -27,7 +28,8 @@ import { buildReactivationList } from "./reactivation";
  * burst, and every one says how to stop.
  */
 
-const SEND_FROM = 10, SEND_UNTIL = 19, STAGGER_MS = 45_000;
+export const SEND_FROM = 10, SEND_UNTIL = 19;
+const STAGGER_MS = 45_000;
 
 export type LaunchReport = {
   campaign: string;
@@ -99,10 +101,11 @@ export async function sendCampaignMessage(payload: Record<string, unknown>, tena
     return { deferredTo: at.toISOString() };
   }
 
-  const [tenant, contact, lead] = await Promise.all([
+  const [tenant, contact, lead, facts] = await Promise.all([
     db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) }),
     db.query.contacts.findFirst({ where: eq(contacts.id, String(payload.contactId)) }),
     payload.leadId ? db.query.leads.findFirst({ where: eq(leads.id, String(payload.leadId)) }) : undefined,
+    db.query.knowledgeFacts.findMany({ where: and(eq(knowledgeFacts.tenantId, tenantId), eq(knowledgeFacts.category, WAYS_FACT.category)) }),
   ]);
   if (!tenant || !contact) return { skipped: "contact gone" };
   if (lead && (lead.status === "booked" || lead.status === "won")) return { skipped: "booked since launch" };
@@ -116,7 +119,7 @@ export async function sendCampaignMessage(payload: Record<string, unknown>, tena
     tenantId, conversationId, channel, to: { channel, externalId: address },
     body: campaignText(channel, {
       firstName: contact.displayName?.split(/\s+/)[0] ?? null, agent: tenant.settings?.agentName ?? null,
-      business, service: lead?.service ?? null,
+      business, service: lead?.service ?? null, staysPut: staysPut(readWays(facts)),
     }),
     // Marketing: the channel gate requires consent and re-checks STOP now.
     initiated: true,
@@ -131,12 +134,14 @@ export async function sendCampaignMessage(payload: Record<string, unknown>, tena
 
 export function campaignText(channel: "sms" | "email", a: {
   firstName: string | null; agent: string | null; business: string; service: string | null;
+  /** Nobody goes out to customers. */
+  staysPut?: boolean;
 }): string {
   const hi = a.firstName ? `Hi ${a.firstName}, ` : "Hi, ";
   const who = a.agent ? `it's ${a.agent} at ${a.business}` : `it's ${a.business}`;
   const about = a.service ? `You asked us about ${a.service.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase())} a while back.` : "You got in touch with us a while back.";
   const stop = channel === "sms" ? "Reply STOP to opt out." : "If you'd rather not hear from us, just reply \"unsubscribe\".";
-  return `${hi}${who}. ${about} Is that still something you need? We have openings this week if you'd like us to come out. ${stop}`;
+  return `${hi}${who}. ${about} Is that still something you need? We have openings this week if you'd like ${a.staysPut ? "to book" : "us to come out"}. ${stop}`;
 }
 
 function withinHours(at: Date, tz: string): boolean {
@@ -152,13 +157,13 @@ export function nextSendTime(at: Date, tz: string): Date {
   return fromZonedTime(`${formatInTimeZone(day, tz, "yyyy-MM-dd")}T${String(SEND_FROM).padStart(2, "0")}:00:00`, tz);
 }
 
-async function timezoneFor(tenantId: string): Promise<string> {
+export async function timezoneFor(tenantId: string): Promise<string> {
   const loc = await db.query.locations.findFirst({ where: eq(locations.tenantId, tenantId) });
   const tenant = loc?.timezone ? null : await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
   return loc?.timezone ?? tenant?.timezone ?? "UTC";
 }
 
-async function threadFor(tenantId: string, contactId: string, channel: "sms" | "email", address: string): Promise<string> {
+export async function threadFor(tenantId: string, contactId: string, channel: "sms" | "email", address: string): Promise<string> {
   const existing = await db.query.conversations.findFirst({
     where: and(eq(conversations.tenantId, tenantId), eq(conversations.contactId, contactId), eq(conversations.channel, channel)),
     orderBy: desc(conversations.lastMessageAt),

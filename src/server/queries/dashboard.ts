@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import {
   db, tenants, events, leads, appointments, conversations, messages, agentRuns, contacts, locations,
   type BusinessHours,
@@ -7,12 +7,60 @@ import { slaReport } from "@/server/features/sla";
 import { coachReport } from "@/server/features/scoring";
 import { isOpen } from "@/server/features/staff-alerts";
 import { jobsToClose } from "@/server/features/appointment-outcomes";
+import { quoteBoard } from "@/server/features/quotes";
+import { getResults } from "./results";
 import { sourceRoi } from "./source-roi";
 import { overdueJobs } from "./health";
+import { todaysBookings } from "./today";
 import { buildReactivationList } from "@/server/features/reactivation";
 import { findCrossSellOpportunities } from "@/server/features/referrals";
 import { measureLift, type LiftReport } from "@/server/learning/incrementality";
 import { outreachAssignments } from "@/server/db";
+
+/** A reply only counts as one once it reached them. */
+const REACHED = ["sent", "delivered", "read"] as const;
+/** Older than this, nobody is still waiting for an answer. */
+const STILL_WAITING_DAYS = 30;
+
+/**
+ * Who in this business's inbox needs a person: handed over and not answered
+ * since, or a reply held back until someone reads it. Answering them, or
+ * handing them back to the assistant, takes them off. Newest first.
+ */
+export async function whoNeedsYou(tenantId: string) {
+  const since = new Date(Date.now() - STILL_WAITING_DAYS * 86400_000);
+  const who = { conversationId: conversations.id, channel: conversations.channel, name: contacts.displayName, phone: contacts.primaryPhone, email: contacts.primaryEmail, doNotContact: contacts.doNotContact };
+  const mine = and(eq(conversations.tenantId, tenantId), eq(contacts.tenantId, tenantId));
+  const [paused, held] = await Promise.all([
+    db.select({ ...who, at: conversations.lastMessageAt }).from(conversations).innerJoin(contacts, eq(contacts.id, conversations.contactId))
+      .where(and(mine, eq(conversations.aiPaused, true), gte(conversations.lastMessageAt, since))).orderBy(desc(conversations.lastMessageAt)).limit(200),
+    db.select({ ...who, messageId: messages.id, body: messages.body, at: messages.createdAt, reason: sql<string | null>`${messages.meta}->>'holdReason'` })
+      .from(messages).innerJoin(conversations, eq(conversations.id, messages.conversationId)).innerJoin(contacts, eq(contacts.id, conversations.contactId))
+      // What was already said on a call can't be held back any more.
+      .where(and(mine, eq(messages.status, "held_for_review"), sql`coalesce(${messages.meta}->>'alreadySpoken', '') <> 'true'`)).orderBy(desc(messages.createdAt)).limit(50),
+  ]);
+  const ids = paused.map((c) => c.conversationId);
+  const [turns, handed] = ids.length ? await Promise.all([
+    db.select({
+      id: messages.conversationId,
+      theirs: sql<string | null>`max(${messages.createdAt}) filter (where ${messages.direction} = 'inbound')`,
+      ours: sql<string | null>`max(${messages.createdAt}) filter (where ${messages.direction} = 'outbound' and ${inArray(messages.status, [...REACHED])})`,
+      person: sql<string | null>`max(${messages.createdAt}) filter (where ${messages.authorType} = 'human' and ${inArray(messages.status, [...REACHED])})`,
+    }).from(messages).where(inArray(messages.conversationId, ids)).groupBy(messages.conversationId),
+    db.selectDistinctOn([events.conversationId], { id: events.conversationId, at: events.createdAt, reason: sql<string | null>`${events.payload}->>'reason'` })
+      .from(events).where(and(eq(events.tenantId, tenantId), eq(events.type, "escalated_to_human"), inArray(events.conversationId, ids)))
+      .orderBy(events.conversationId, desc(events.createdAt)),
+  ]) : [[], []];
+  const time = (v: string | null | undefined) => (v ? new Date(v).getTime() : 0);
+  const people = paused.flatMap((c) => {
+    const t = turns.find((x) => x.id === c.conversationId), h = handed.find((x) => x.id === c.conversationId);
+    const wrote = time(t?.theirs) > time(t?.ours);
+    // Someone who said STOP is owed an answer only if they write again.
+    const unanswered = wrote || (!c.doNotContact && h && h.at.getTime() > time(t?.person));
+    return unanswered ? [{ ...c, reason: h?.reason ?? null, handedOver: Boolean(h) }] : [];
+  });
+  return { people, held };
+}
 
 /**
  * Everything the owner-facing dashboard shows.
@@ -74,11 +122,19 @@ export async function getDashboard(tenantSlug: string, days = 30) {
   // for 8-5 Eastern, wrong for every other tenant).
   const tz = location?.timezone ?? tenant.timezone;
   const hours = (location?.hours ?? []) as BusinessHours[];
+  const [today, quotes, needsYou, results, calls] = await Promise.all([
+    todaysBookings(tenant.id, tz), quoteBoard(tenant, tz), whoNeedsYou(tenant.id), getResults(tenantSlug, days),
+    // Calls the assistant answered, without the owner's own tries from the voice page.
+    db.select({ n: sql<number>`count(distinct ${conversations.id})::int` }).from(conversations).innerJoin(messages, eq(messages.conversationId, conversations.id))
+      .where(and(eq(conversations.tenantId, tenant.id), eq(conversations.channel, "voice"), gte(messages.createdAt, since),
+        eq(messages.direction, "outbound"), eq(messages.authorType, "ai"), inArray(messages.status, [...REACHED]),
+        sql`coalesce(${conversations.externalThreadId}, '') not like 'browser\\_%'`)),
+  ]);
   const afterHoursConversations = hours.length
     ? convRows.filter((c) => !isOpen(c.createdAt, hours, tz)).length
     : 0;
 
-  // Which lead sources turn into jobs. A source is the form or marketplace
+  // Which lead sources turn into bookings. A source is the form or marketplace
   // when intake recorded one, otherwise the channel the person used.
   const sourceRows = new Map<string, { source: string; leads: number; booked: number }>();
   for (const l of leadRows) {
@@ -113,6 +169,7 @@ export async function getDashboard(tenantSlug: string, days = 30) {
 
   return {
     tenant,
+    timezone: tz,
     days,
     headline: {
       conversationsHandled: convRows.length,
@@ -149,10 +206,12 @@ export async function getDashboard(tenantSlug: string, days = 30) {
     overdue,
     byChannel: [...byChannel.entries()].sort((a, b) => b[1] - a[1]),
     recentLeads: leadRows.slice(0, 10),
-    upcomingAppointments: apptRows
-      .filter((a) => a.startsAt > new Date())
-      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
-      .slice(0, 6),
+    today,
+    quotes,
+    needsYou,
+    /** The same figures as /results, so the two pages never disagree. */
+    results: results!,
+    callsAnswered: calls[0].n,
     reactivation,
     crossSell,
     liftReports,
@@ -163,46 +222,45 @@ export async function getDashboard(tenantSlug: string, days = 30) {
   };
 }
 
-export async function getInbox(tenantSlug: string, focus?: string, view: "all" | "attention" = "all") {
+export type InboxView = "all" | "waiting" | "attention";
+
+/** The latest conversations as a list, and one of them in full. */
+export async function getInbox(tenantSlug: string, focus?: string, view: InboxView = "all") {
   const tenant = await db.query.tenants.findFirst({ where: eq(tenants.slug, tenantSlug) });
   if (!tenant) return null;
 
-  // "Needs attention": the threads the scorer says a lead may have slipped
+  // "Worth a look": the threads the scorer says a lead may have slipped
   // in, worst first, each with what was missed.
-  const coach = await coachReport(tenant.id, 30);
+  const [coach, { people, held }] = await Promise.all([coachReport(tenant.id, 30), whoNeedsYou(tenant.id)]);
   const missed = new Map(coach.needsAttention.map((n) => [n.conversationId, n.flags.filter((f) => f.severity === "high").map((f) => f.detail)]));
-  const latest = view === "attention"
-    ? (await Promise.all(coach.needsAttention.map((n) => db.query.conversations.findFirst({ where: eq(conversations.id, n.conversationId) }))))
-        .filter((c): c is NonNullable<typeof c> => Boolean(c))
-    : await db.query.conversations.findMany({
-        where: eq(conversations.tenantId, tenant.id),
-        orderBy: desc(conversations.lastMessageAt),
-        limit: 40,
-      });
-  // A thread linked from a staff alert or the dashboard goes first, even if
-  // it has dropped out of the latest 40.
-  const focused = focus && /^[0-9a-f-]{36}$/i.test(focus)
-    ? await db.query.conversations.findFirst({
-        where: and(eq(conversations.tenantId, tenant.id), eq(conversations.id, focus)),
-      })
-    : undefined;
-  const convos = focused ? [focused, ...latest.filter((c) => c.id !== focused.id)] : latest;
+  const waiting = new Map(people.map((p) => [p.conversationId, p])), holding = new Set(held.map((h) => h.conversationId));
+  const needs = [...new Set([...waiting.keys(), ...holding])];
 
-  const threads = await Promise.all(
-    convos.map(async (c) => {
-      const [contact, msgs] = await Promise.all([
-        db.query.contacts.findFirst({ where: eq(contacts.id, c.contactId) }),
-        db.query.messages.findMany({
-          where: eq(messages.conversationId, c.id),
-          orderBy: desc(messages.createdAt),
-          limit: 50,
-        }),
-      ]);
-      return { conversation: c, contact, messages: msgs.reverse(), missed: missed.get(c.id) ?? [] };
-    }),
-  );
+  const rows = (ids?: string[]) => db.select({ conversation: conversations, contact: contacts }).from(conversations)
+    .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+    .where(and(eq(conversations.tenantId, tenant.id), ids && inArray(conversations.id, ids)))
+    .orderBy(desc(conversations.lastMessageAt)).limit(40);
+  const only = view === "attention" ? [...missed.keys()] : view === "waiting" ? needs : undefined;
+  const list = only?.length === 0 ? [] : await rows(only);
+  if (view === "attention") list.sort((a, b) => only!.indexOf(a.conversation.id) - only!.indexOf(b.conversation.id));
 
-  return { tenant, threads, focus: focused?.id ?? null, attentionCount: coach.needsAttention.length, view };
+  // One linked from a staff alert or the dashboard opens even if it has dropped out of the latest 40.
+  const asked = focus && /^[0-9a-f-]{36}$/i.test(focus) ? list.find((r) => r.conversation.id === focus) ?? (await rows([focus]))[0] : undefined;
+  const shown = asked ?? list[0];
+  const [last, thread] = await Promise.all([
+    list.length ? db.selectDistinctOn([messages.conversationId], { id: messages.conversationId, body: messages.body, direction: messages.direction, status: messages.status }).from(messages)
+      .where(inArray(messages.conversationId, list.map((r) => r.conversation.id))).orderBy(messages.conversationId, desc(messages.createdAt)) : [],
+    shown ? db.query.messages.findMany({ where: eq(messages.conversationId, shown.conversation.id), orderBy: desc(messages.createdAt), limit: 50 }) : [],
+  ]);
+  const about = (id: string) => ({ waiting: waiting.get(id) ?? null, holding: holding.has(id), missed: missed.get(id) ?? [] });
+  return {
+    tenant, view,
+    list: list.map((r) => ({ ...r, ...about(r.conversation.id), last: last.find((m) => m.id === r.conversation.id) ?? null })),
+    open: shown ? { ...shown, ...about(shown.conversation.id), messages: thread.reverse() } : null,
+    /** False when nothing was asked for and the first is only shown beside the list. */
+    chosen: Boolean(asked),
+    waitingCount: needs.length, attentionCount: coach.needsAttention.length,
+  };
 }
 
 /** Every channel one person is reachable on — the cross-channel timeline. */

@@ -1,6 +1,6 @@
 import {
   classifyInterruption, continuesTurn, endpointDelayMs, halfSpokenDetail, holdReply, isLasting, joinTurn, keepsOpening,
-  newVoice, trackVoice, turnEndWaitMs,
+  newVoice, stripEcho, trackVoice, turnEndWaitMs,
 } from "../src/app/voice/turn-taking";
 
 /**
@@ -132,6 +132,21 @@ check("'yeah' early in the question is still a backchannel", classifyInterruptio
 check("the question's own last words are not an answer", classifyInterruption("Wednesday", asking(200)) === "ignore");
 check("Parakeet may not drop the words spoken over the agent",
   !keepsOpening("no can you do Tuesday", "can you do Tuesday") && keepsOpening("no can you do Tuesday", "No, can you do Tuesday?"));
+
+console.log("\nIts own voice through the speakers");
+const LINE = ["Thanks for getting in touch — what's the best time for us to reach you?"];
+const OFFER = ["I have Tuesday at 9 or Wednesday at 2.", "Which suits you?"];
+for (const [name, got, want] of [
+  ["its own opening is dropped", stripEcho("Thanks for getting", LINE), ""],
+  ["the caller's words after it are kept", stripEcho("Thanks for getting it can you hear me", LINE), "it can you hear me"],
+  ["a sentence arriving in pieces", stripEcho("in touch what's the", LINE, "Thanks for getting"), ""],
+  ["one misheard word", stripEcho("thanks for getting it touch what's", LINE), ""],
+  ["two sentences running on", stripEcho("which suits you", OFFER), ""],
+  ["choosing an offered time is the caller", stripEcho("Tuesday at 9", OFFER), "Tuesday at 9"],
+  ["one word may be an answer", stripEcho("yes", ["Yes, we cover that. Shall I book it?"]), "yes"],
+  ["an interruption is the caller", stripEcho("wait how much is it", LINE), "wait how much is it"],
+  ["nothing said, nothing dropped", stripEcho("hello there", []), "hello there"],
+] as const) check(name, got === want, got === want ? "" : `got "${got}"`);
 
 console.log(failures ? `\n✗ ${failures} check(s) failed` : "\n✓ all checks passed");
 process.exit(failures ? 1 : 0);

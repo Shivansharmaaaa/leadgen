@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { db, events, knowledgeChunks, knowledgeDocs, knowledgeFacts, messages, tenants, type TenantSettings } from "@/server/db";
+import { db, events, knowledgeChunks, knowledgeDocs, knowledgeFacts, locations, messages, tenants, type TenantSettings } from "@/server/db";
 import { chunkText } from "@/server/retrieval";
+import { HIDDEN, longestOpening, readMinutes, tooLong, WAYS_FACT } from "@/server/core/ways";
 import { AMOUNT, COUNTRIES, amountsIn, priceRange, readServices, squash, type Service, type SetupErrors } from "./onboarding";
 
 /**
@@ -13,6 +14,7 @@ import { AMOUNT, COUNTRIES, amountsIn, priceRange, readServices, squash, type Se
  *   knowledge_facts "pricing"          the price it quotes
  *   knowledge_facts "services/Offered" what it says the business does
  *   settings.priceFloor / priceCeiling the range Gate 2 lets a figure through in
+ *   settings.serviceMinutes            how long each one is booked for
  *   other facts, documents and chunks  prose that repeats the old price
  * Prose can't be rewritten safely, so each passage is shown to the owner and
  * taken out unless they keep it. Nothing is cached between turns, so the next
@@ -27,6 +29,8 @@ const EditSchema = z.object({
     /** The saved name this row started from. Null for a new service. */
     original: text(1000).nullable(),
     name: text(1000), price: text(2000),
+    /** How long it takes, as typed. Left out: as it was. */
+    minutes: text(20).optional(),
   })).max(60),
   /** Passages that mention an old price and are about something else. */
   keep: z.array(text(80)).max(500),
@@ -36,7 +40,9 @@ export type PriceEdit = z.infer<typeof EditSchema>;
 export type PriceRow = PriceEdit["rows"][number];
 
 export type PriceList = { version: string; symbol: string; services: Service[] };
-export type PriceChange = { kind: "added" | "changed" | "removed"; name: string; oldName?: string; was: string; now: string };
+export type PriceChange = { kind: "added" | "changed" | "removed"; name: string; oldName?: string; was: string; now: string;
+  /** Set when how long it takes changed: minutes, or "" for not set. */
+  length?: { was: string; now: string } };
 /** A passage elsewhere in what the agent knows that still gives an old price. */
 export type Mention = { id: string; where: string; text: string };
 export type PriceReview = {
@@ -51,6 +57,7 @@ type Fact = typeof knowledgeFacts.$inferSelect;
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const isPrice = (f: Fact) => f.category === "pricing";
+const isNotOffered = (f: Fact) => f.category === "services" && f.key === "Not offered";
 const isOffered = (f: Fact) => f.category === "services" && f.key === "Offered";
 
 /** "Drain cleaning, Repiping" as a list. A priced name with a comma in it stays whole. */
@@ -66,6 +73,9 @@ function splitOffered(value: string, priced: string[]): string[] {
   return items.filter((x, i) => items.findIndex((y) => same(x, y)) === i);
 }
 
+/** Saved from their own forms on the same page, and no part of a price review unless they name an amount. */
+const isSeparate = (f: Fact) => (isNotOffered(f) || (f.category === WAYS_FACT.category && f.key === WAYS_FACT.key)) && !/\d|free/i.test(f.value);
+
 async function load(tx: Tx | typeof db, tenantId: string) {
   // One after the other: a transaction is one connection.
   const facts = await tx.query.knowledgeFacts.findMany({ where: eq(knowledgeFacts.tenantId, tenantId) });
@@ -78,17 +88,28 @@ async function load(tx: Tx | typeof db, tenantId: string) {
   const offeredFact = facts.find(isOffered);
   const offered = offeredFact ? splitOffered(offeredFact.value, pricing.map((f) => f.key)) : [];
   const place = (name: string) => offered.findIndex((o) => same(o, name));
-  const services: Service[] = [
-    ...pricing.map((f) => ({ name: f.key, price: f.value })),
-    ...offered.filter((o) => !pricing.some((f) => same(f.key, o))).map((name) => ({ name, price: "" })),
+  const [tenant] = await tx.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, tenantId));
+  const serviceMinutes = tenant?.settings?.serviceMinutes ?? {};
+  // Shown as the booking code reads it, which never goes outside 15 to 480.
+  const length = (name: string) => {
+    const n = Object.entries(serviceMinutes).find(([k]) => same(k, name))?.[1];
+    return Number.isFinite(n) ? String(Math.min(480, Math.max(15, Math.round(n!)))) : "";
+  };
+  const services = [
+    ...pricing.map((f) => ({ name: f.key, price: f.value, minutes: length(f.key) })),
+    ...offered.filter((o) => !pricing.some((f) => same(f.key, o))).map((name) => ({ name, price: "", minutes: length(name) })),
   ].sort((a, b) => place(a.name) - place(b.name));
   // Everything a review is based on, so a save can't rest on a stale one.
   const version = createHash("sha256").update(JSON.stringify([
-    facts.map((f) => [f.category, f.key, f.value]).sort((a, b) => (a.join("\0") < b.join("\0") ? -1 : 1)),
+    facts.filter((f) => !isSeparate(f)).map((f) => [f.category, f.key, f.value]).sort((a, b) => (a.join("\0") < b.join("\0") ? -1 : 1)),
     docs.map((d) => [d.id, d.title, d.content]),
+    Object.entries(serviceMinutes).sort(([a], [b]) => (a < b ? -1 : 1)),
   ])).digest("hex");
   return { facts, docs, pricing, offeredFact, offered, services, version };
 }
+
+/** The services on the price list that have a length. */
+export const serviceLengths = async (tx: Tx, tenantId: string) => (await load(tx, tenantId)).services.filter((s) => s.minutes);
 
 const symbolFor = (country: string) => (Object.hasOwn(COUNTRIES, country) ? COUNTRIES[country as keyof typeof COUNTRIES].symbol : "$");
 
@@ -140,7 +161,7 @@ async function plan(tx: Tx | typeof db, tenantId: string, country: string, raw: 
   const parsed = EditSchema.safeParse(raw);
   if (!parsed.success) {
     return fail(Object.fromEntries(parsed.error.issues.map((i) => [
-      i.path[0] === "rows" && i.path.length === 3 ? `services.${i.path[1]}.${i.path[2]}` : "form",
+      i.path[0] === "rows" && i.path.length === 3 ? `services.${String(i.path[1])}.${String(i.path[2])}` : "form",
       i.path.length === 1 && i.code === "too_big" ? "60 services at most." : "That doesn't look right.",
     ])));
   }
@@ -156,21 +177,28 @@ async function plan(tx: Tx | typeof db, tenantId: string, country: string, raw: 
   const symbol = symbolFor(country);
   const untouched = (i: number) => before[i]?.name === edit.rows[i].name && before[i]?.price === edit.rows[i].price;
   const errors: SetupErrors = {};
-  const { services, amounts } = readServices(edit.rows, symbol, errors, untouched);
+  const minutesOf = (i: number) => edit.rows[i].minutes ?? before[i]?.minutes ?? "";
+  const { services, amounts } = readServices(edit.rows.map((r, i) => ({ ...r, minutes: minutesOf(i) })), symbol, errors, untouched);
+  const longest = longestOpening((await tx.query.locations.findMany({ where: eq(locations.tenantId, tenantId) })).flatMap((l) => l.hours));
+  const notOffered = now.facts.find(isNotOffered)?.value.split(/[,\n]/).map((x) => squash(x).toLowerCase()) ?? [];
   edit.rows.forEach((r, i) => {
-    // Postgres refuses NUL, and the rest would be read out or break the facts block.
-    if (/[\u0000-\u0008\u000e-\u001f\u007f]/.test(r.name + r.price)) errors[`services.${i}.name`] ??= "Remove the hidden characters and type it again.";
+    if (HIDDEN.test(r.name + r.price)) errors[`services.${i}.name`] ??= "Remove the hidden characters and type it again.";
     // Services without a price are saved as one comma-separated list.
     else if (!untouched(i) && !r.price.trim() && r.name.includes(",")) errors[`services.${i}.name`] ??= "Leave out the comma, or add a price.";
+    else if (before[i]?.name !== r.name && notOffered.includes(squash(r.name).toLowerCase())) errors[`services.${i}.name`] ??= "This is on your list of things you don't do. Take it off there first.";
+    const length = readMinutes(minutesOf(i));
+    const problem = minutesOf(i) !== before[i]?.minutes && "value" in length && tooLong(length.value, longest);
+    if (problem) errors[`services.${i}.minutes`] ??= problem;
   });
   if (Object.keys(errors).length) return fail(errors);
 
   const changes: PriceChange[] = [];
   services.forEach((s, i) => {
     const old = before[i];
-    if (!old) changes.push({ kind: "added", name: s.name, was: "", now: s.price });
-    else if (old.name !== s.name || old.price !== s.price) {
-      changes.push({ kind: "changed", name: s.name, was: old.price, now: s.price, ...(old.name !== s.name ? { oldName: old.name } : {}) });
+    const length = (old?.minutes ?? "") === s.minutes ? {} : { length: { was: old?.minutes ?? "", now: s.minutes! } };
+    if (!old) changes.push({ kind: "added", name: s.name, was: "", now: s.price, ...length });
+    else if (old.name !== s.name || old.price !== s.price || length.length) {
+      changes.push({ kind: "changed", name: s.name, was: old.price, now: s.price, ...(old.name !== s.name ? { oldName: old.name } : {}), ...length });
     }
   });
   for (const s of now.services) if (!used.includes(s.name)) changes.push({ kind: "removed", name: s.name, was: s.price, now: "" });
@@ -251,6 +279,11 @@ export async function savePrices(tenantId: string, raw: unknown): Promise<{ ok: 
     if (changes.some((c) => c.was !== c.now)) Object.assign(settings, priceRange(p.amounts));
     const names = changes.filter((c) => c.kind !== "removed" && (c.kind === "added" || c.oldName)).map((c) => c.name.toLowerCase());
     if (names.length) settings.domainTerms = [...new Set([...(settings.domainTerms ?? []), ...names])];
+    // Under the names now on the list. A length for anything that was never on it was set by hand, and stays.
+    const byHand = Object.entries(settings.serviceMinutes ?? {}).filter(([k]) =>
+      !now.services.some((s) => same(s.name, k)) && !p.services.some((s) => same(s.name, k)));
+    const lengths = Object.fromEntries([...byHand, ...p.services.filter((s) => s.minutes).map((s) => [s.name, Number(s.minutes)] as const)]);
+    settings.serviceMinutes = Object.keys(lengths).length ? lengths : undefined;
     // The reasons to call that /setup made from service names.
     if (settings.outboundReasons) {
       settings.outboundReasons = Object.fromEntries(Object.entries(settings.outboundReasons).flatMap(([key, reason]) => {

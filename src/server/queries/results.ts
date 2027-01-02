@@ -36,7 +36,7 @@ export async function getResults(tenantSlug: string, days = 30, now = new Date()
     db.select({ id: conversations.id }).from(conversations)
       .where(and(eq(conversations.tenantId, tenant.id), eq(conversations.channel, "voice"),
         like(conversations.externalThreadId, "browser\\_%"))),
-    db.select({ conversationId: leads.conversationId }).from(leads)
+    db.select({ conversationId: leads.conversationId, source: leads.source, channel: leads.sourceChannel }).from(leads)
       .where(and(eq(leads.tenantId, tenant.id), gte(leads.createdAt, since), lt(leads.createdAt, now))),
     db.select({ type: events.type, conversationId: events.conversationId, payload: events.payload }).from(events)
       .where(and(eq(events.tenantId, tenant.id), inArray(events.type, ["appointment_booked", "escalated_to_human"]),
@@ -57,6 +57,10 @@ export async function getResults(tenantSlug: string, days = 30, now = new Date()
   }
   const testCallsLeftOut = [...firstContact.keys()].filter((id) => tests.has(id)).length;
   const handled = [...firstContact].filter(([id]) => real(id));
+
+  const captured = leadRows.filter((l) => real(l.conversationId));
+  const bySource = new Map<string, number>();
+  for (const l of captured) bySource.set(l.source ?? l.channel, (bySource.get(l.source ?? l.channel) ?? 0) + 1);
 
   const hours = location?.hours ?? [];
   const tz = location?.timezone ?? tenant.timezone;
@@ -90,7 +94,8 @@ export async function getResults(tenantSlug: string, days = 30, now = new Date()
     demo: tenant.slug === "demo-hvac",
     conversationsHandled: handled.length,
     testCallsLeftOut,
-    leadsCaptured: leadRows.filter((l) => real(l.conversationId)).length,
+    leadsCaptured: captured.length,
+    leadSources: [...bySource].map(([source, leads]) => ({ source, leads })).sort((a, b) => b.leads - a.leads),
     booked: {
       standing: standing.length,
       cancelled: jobs.filter((j) => j.status === "cancelled").length,

@@ -7,7 +7,10 @@ import { normalizeEmail, normalizePhone } from "@/server/core/phone";
 import { PROMISE_PATTERNS } from "@/server/core/guardrails";
 import { emailConfigured } from "@/server/channels/email";
 import { twilioConfigured } from "@/server/channels/twilio";
-import { currentTenantSlug } from "@/server/settings";
+import {
+  WAYS_FACT, WAY_KEYS, checkHours, longestOpening, readAddress, readAtOnce, readList, readMinutes, readNotDone, sortHours, squash, tooLong, waysValue, type Way,
+} from "@/server/core/ways";
+import { listPeople } from "@/server/auth/accounts";
 
 /**
  * Setting up a new business from /setup, during a pitch.
@@ -50,16 +53,24 @@ export const TRADES: Record<string, { label: string; vertical: string; terms: st
 };
 
 // scripts/*seed*.ts delete and recreate these tenants by slug; "demo-hvac" is also labelled demo data.
-const RESERVED_SLUGS = new Set(["northside-hvac", "northside-hvac-smoke", "demo-hvac", "maple-immigration", "brightpath-admissions",
+export const RESERVED_SLUGS = new Set(["northside-hvac", "northside-hvac-smoke", "demo-hvac", "maple-immigration", "brightpath-admissions",
   "kingfisher-garage", "rowan-pike-lettings", "muddy-paws-grooming", "willow-salon"]);
 
 const text = (max: number) => z.string().max(max);
 const Person = z.object({ name: text(200), email: text(200), phone: text(60) });
 const SetupSchema = z.object({
   name: text(200), agentName: text(200), trade: text(40), country: text(2), timezone: text(60),
-  hours: z.array(z.object({ day: z.number().int().min(0).max(6), open: text(5), close: text(5) })).max(7),
+  hours: z.array(z.object({ day: z.number().int().min(0).max(6), open: text(5), close: text(5) })).max(28),
   serviceArea: text(4000),
-  services: z.array(z.object({ name: text(300), price: text(300) })).max(60),
+  /** Where the work happens. Left out by callers that don't ask, such as a demo: an area is then needed, as it always was. */
+  ways: z.array(z.enum(WAY_KEYS as [Way, ...Way[]])).max(3).optional(),
+  /** Asked only when customers come to the business. Anything typed before that was unticked is not saved. */
+  address: z.object({ street: text(400), city: text(400), region: text(400), postcode: text(100) }).optional(),
+  /** As typed. Blank is one at a time. */
+  atOnce: text(20).optional(),
+  services: z.array(z.object({ name: text(300), price: text(300), minutes: text(20).optional() })).max(60),
+  /** What the business doesn't do, separated by commas. */
+  notOffered: text(8000).optional(),
   contact: Person,
   /** Null: the contact is the one on call. */
   onCall: Person.nullable(),
@@ -73,12 +84,14 @@ export type SetupErrors = Record<string, string>;
 type Plan = {
   name: string; agentName: string; trade: string; country: Country; timezone: string;
   hours: BusinessHours[]; serviceArea: string[];
-  services: { name: string; price: string }[];
+  address: { addressLine1: string | null; city: string | null; region: string | null; postalCode: string | null } | null;
+  ways: Way[]; atOnce: number | undefined; notOffered: string[];
+  services: Service[];
   staff: { name: string; email: string; phone: string | null; role: string; onCall: boolean }[];
   priceFloor: number | undefined; priceCeiling: number;
 };
 
-export const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+export { squash };
 export const AMOUNT = String.raw`\d[\d,]*(?:\.\d{1,2})?`;
 /** A mistyped extra digit would open the range the agent may quote inside. */
 const MAX_PRICE = 1_000_000;
@@ -122,7 +135,7 @@ export function readPrice(raw: string, symbol: string): { value: string; amounts
   const amounts = amountsIn(value, symbol);
   if (amounts.some((n) => n > MAX_PRICE)) return { error: `That's over ${symbol}1,000,000. Check the number of zeros.` };
   const free = /\bfree\b/i.test(value);
-  if (!amounts.length && !free) return { error: `Include the amount, like ${symbol}89. Leave it blank if you quote on site.` };
+  if (!amounts.length && !free) return { error: `Include the amount, like ${symbol}89. Leave it blank if you quote each job.` };
   if (amounts.length && amounts.every((n) => n === 0) && !free) return { error: "If there is nothing to pay, write \"Free\"." };
   // It reads "$1500" as 150, so a correct quote would be held.
   value = value.replace(amountPattern(symbol), (m) => m.replace(new RegExp(AMOUNT, "g"), (n) =>
@@ -130,7 +143,8 @@ export function readPrice(raw: string, symbol: string): { value: string; amounts
   return { value, amounts: amounts.filter((n) => n > 0) };
 }
 
-export type Service = { name: string; price: string };
+/** `minutes` is how long it takes, as typed. Blank is not set. */
+export type Service = { name: string; price: string; minutes?: string };
 
 /**
  * The rules for a list of services, shared by /setup and /settings. Problems
@@ -148,8 +162,10 @@ export function readServices(input: Service[], symbol: string, errors: SetupErro
     seen.add(service.toLowerCase());
     const price = asIs(i) ? { value: s.price, amounts: amountsIn(s.price, symbol).filter((n) => n > 0) } : readPrice(s.price, symbol);
     if ("error" in price) { errors[`services.${i}.price`] = price.error; return; }
+    const length = readMinutes(s.minutes ?? "");
+    if ("error" in length) { errors[`services.${i}.minutes`] = length.error; return; }
     amounts.push(...price.amounts);
-    services.push({ name: service, price: price.value });
+    services.push({ name: service, price: price.value, minutes: length.value ? String(length.value) : "" });
   });
   return { services, amounts };
 }
@@ -177,27 +193,35 @@ export function validateSetup(raw: unknown): { ok: true; plan: Plan } | { ok: fa
   if (name.length < 2 || name.length > 80) errors.name = "Business name should be 2–80 characters.";
   const agentName = squash(input.agentName);
   if (agentName.length < 1 || agentName.length > 30) errors.agentName = "Agent name should be 1–30 characters.";
-  if (!Object.hasOwn(TRADES, input.trade)) errors.trade = "Choose a trade.";
+  if (!Object.hasOwn(TRADES, input.trade)) errors.trade = "Choose the kind of business.";
   const country = Object.hasOwn(COUNTRIES, input.country) ? (input.country as Country) : null;
   if (!country) errors.country = "Choose a country.";
   else if (!(COUNTRIES[country].timezones as readonly string[]).includes(input.timezone)) errors.timezone = "Choose a time zone in that country.";
 
   if (!input.hours.length) errors.hours = "Open at least one day, or the assistant has no times to offer.";
-  const minutes = (t: string) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : NaN);
-  for (const h of input.hours) {
-    const length = minutes(h.close) - minutes(h.open);
-    if (Number.isNaN(length)) errors[`hours.${h.day}`] = "Enter both times.";
-    // Visits are an hour long, so a shorter day offers nothing.
-    else if (length < 60) errors[`hours.${h.day}`] = "Closing should be at least an hour after opening, on the same day.";
-  }
-  if (new Set(input.hours.map((h) => h.day)).size !== input.hours.length) errors.hours = "Each day can only be listed once.";
+  Object.assign(errors, checkHours(input.hours));
 
-  const serviceArea = [...new Set(input.serviceArea.split(/[,\n]/).map(squash).filter(Boolean))];
-  if (!serviceArea.length) errors.serviceArea = "Add at least one town or area.";
-  else if (serviceArea.length > 60 || serviceArea.some((a) => a.length > 80)) errors.serviceArea = "Up to 60 areas, separated by commas.";
+  if (input.ways && !input.ways.length) errors.ways = "Tick at least one.";
+  // Only asked of a business that goes to its customers.
+  const travels = !input.ways || input.ways.includes("travel");
+  const area = travels ? readList(input.serviceArea, "Up to 60 areas, separated by commas.") : { items: [] };
+  if ("error" in area) errors.serviceArea = area.error;
+  else if (travels && !area.items.length) errors.serviceArea = "Add at least one town or area.";
+  const place = input.ways?.includes("visit") ? readAddress(input.address ?? { street: "", city: "", region: "", postcode: "" }, true) : null;
+  if (place && "errors" in place) for (const [k, v] of Object.entries(place.errors)) errors[`address.${k}`] = v;
+  const atOnce = readAtOnce(input.atOnce ?? "");
+  if ("error" in atOnce) errors.atOnce = atOnce.error;
 
   if (!input.services.length) errors.services = "Add at least one service.";
   const { services, amounts } = readServices(input.services, country ? COUNTRIES[country].symbol : "$", errors);
+  const longest = Object.keys(errors).some((k) => k.startsWith("hours")) ? null : longestOpening(input.hours);
+  input.services.forEach((s, i) => {
+    const length = readMinutes(s.minutes ?? "");
+    const problem = "value" in length && tooLong(length.value, longest);
+    if (problem) errors[`services.${i}.minutes`] ??= problem;
+  });
+  const notOffered = readNotDone(input.notOffered ?? "", input.services.map((s) => s.name));
+  if ("error" in notOffered) errors.notOffered = notOffered.error;
 
   const people: Plan["staff"] = [];
   const person = (key: "contact" | "onCall", p: z.infer<typeof Person>, role: string, onCall: boolean) => {
@@ -208,7 +232,7 @@ export function validateSetup(raw: unknown): { ok: true; plan: Plan } | { ok: fa
     else if (people.some((x) => x.email === email)) errors[`${key}.email`] = "Use a different email for each person.";
     const phone = p.phone.trim() ? normalizePhone(p.phone, country ?? "US") : null;
     if (p.phone.trim() && !phone) errors[`${key}.phone`] = `Couldn't read "${p.phone}" as a phone number.`;
-    else if (onCall && !phone) errors[`${key}.phone`] = "Whoever is on call needs a mobile, or emergencies reach nobody.";
+    else if (onCall && !phone) errors[`${key}.phone`] = "Whoever gets urgent messages needs a mobile, or they reach nobody.";
     people.push({ name: personName, email: email ?? "", phone, role, onCall });
   };
   person("contact", input.contact, "owner", input.onCall === null);
@@ -219,7 +243,8 @@ export function validateSetup(raw: unknown): { ok: true; plan: Plan } | { ok: fa
     ok: true,
     plan: {
       name, agentName, trade: input.trade, country: country!, timezone: input.timezone,
-      hours: [...input.hours].sort((a, b) => a.day - b.day), serviceArea, services, staff: people,
+      hours: sortHours(input.hours), serviceArea: "items" in area ? area.items : [],
+      address: place && "address" in place ? place.address : null, ways: input.ways ?? [], atOnce: "value" in atOnce ? atOnce.value : undefined, notOffered: "items" in notOffered ? notOffered.items : [], services, staff: people,
       ...priceRange(amounts),
     },
   };
@@ -237,14 +262,18 @@ export async function createBusiness(raw: unknown): Promise<{ ok: true; slug: st
   const p = v.plan;
   const trade = TRADES[p.trade];
 
+  const serviceMinutes = Object.fromEntries(p.services.filter((s) => s.minutes).map((s) => [s.name, Number(s.minutes)]));
+
   const settings: TenantSettings = {
     businessName: p.name, agentName: p.agentName, tone: "warm", currency: COUNTRIES[p.country].currency,
     priceFloor: p.priceFloor, priceCeiling: p.priceCeiling,
     // /voice lists only businesses with a booking noun and reasons to call.
-    bookingNoun: "visit",
+    bookingNoun: p.ways.length && !p.ways.includes("travel") ? "appointment" : "visit",
     outboundReasons: Object.fromEntries(p.services.slice(0, 6).map((s) => [slugify(s.name), s.name])),
     domainTerms: [...new Set([...trade.terms, ...p.services.map((s) => s.name.toLowerCase())])],
     ...(p.trade.startsWith("other") ? {} : { asrContext: `this is a ${trade.label.toLowerCase()} business` }),
+    ...(Object.keys(serviceMinutes).length ? { serviceMinutes } : {}),
+    ...(p.atOnce ? { bookingsAtOnce: p.atOnce } : {}),
   };
 
   const slug = await db.transaction(async (tx) => {
@@ -261,12 +290,15 @@ export async function createBusiness(raw: unknown): Promise<{ ok: true; slug: st
     }
     const tenantId = tenant.id;
     await tx.insert(locations).values({
-      tenantId, name: p.name, country: p.country, timezone: p.timezone, hours: p.hours, serviceArea: p.serviceArea,
+      tenantId, name: p.name, country: p.country, timezone: p.timezone, hours: p.hours, serviceArea: p.serviceArea, ...p.address,
     });
     await tx.insert(staff).values(p.staff.map((m) => ({ tenantId, ...m })));
     await tx.insert(knowledgeFacts).values([
       { tenantId, category: "services", key: "Offered", value: p.services.map((s) => s.name).join(", ") },
       ...p.services.filter((s) => s.price).map((s) => ({ tenantId, category: "pricing", key: s.name, value: s.price })),
+      // The same fact the seeded businesses have, which the call agent reads to turn that work down.
+      ...(p.notOffered.length ? [{ tenantId, category: "services", key: "Not offered", value: p.notOffered.join(", ") }] : []),
+      ...(p.ways.length ? [{ tenantId, ...WAYS_FACT, value: waysValue(p.ways) }] : []),
     ]);
     return tenant.slug;
   });
@@ -339,7 +371,7 @@ export async function goLiveStatus(slug: string) {
     db.query.knowledgeFacts.findMany({ where: eq(knowledgeFacts.tenantId, tenant.id) }),
   ]);
   const s = tenant.settings ?? {};
-  const isDashboard = currentTenantSlug() === slug;
+  const owners = (await listPeople(tenant.id)).people.filter((p) => p.role === "owner").length;
 
   // The same routing as tenantForNumber: a registered number wins, then the
   // deployment's own number goes to DEFAULT_TENANT.
@@ -358,10 +390,10 @@ export async function goLiveStatus(slug: string) {
   const items: ChecklistItem[] = [
     { label: "Prices the assistant can quote", done: prices > 0,
       detail: prices ? `${prices} confirmed.` : "None yet, so it will offer to check with the team instead of quoting." },
-    { label: "Someone on call for emergencies", done: Boolean(onCall),
+    { label: "Someone to get urgent messages", done: Boolean(onCall),
       detail: onCall ? `${onCall.name}. Texts need the phone number below to be working.` : "Add a mobile and tick On call in Settings." },
-    { label: "This business on the dashboard", done: isDashboard,
-      detail: isDashboard ? "Dashboard, inbox and settings show this business." : `They show "${currentTenantSlug()}" now. Set TENANT_SLUG, below.` },
+    { label: "Someone who can sign in", done: owners > 0,
+      detail: owners ? `${owners} owner${owners === 1 ? "" : "s"} can sign in and see only this business.` : "Open its dashboard, then Settings, Who can sign in, and make a link for its owner." },
     { label: "Phone number", done: Boolean(number) && twilioConfigured(),
       detail: !twilioConfigured() ? "Twilio isn't set up: TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are missing."
         : number ? `${number} is answered as this business.`
@@ -376,5 +408,5 @@ export async function goLiveStatus(slug: string) {
     { label: "CRM", done: hooks.length > 0,
       detail: hooks.length ? `${hooks.length} endpoint${hooks.length === 1 ? "" : "s"} connected.` : "Optional: add an endpoint under Send to your CRM in Settings." },
   ];
-  return { tenant, items, isDashboard };
+  return { tenant, items };
 }

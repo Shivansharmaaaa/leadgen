@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { asc, eq, inArray, like } from "drizzle-orm";
 import { NextRequest } from "next/server";
@@ -80,6 +81,9 @@ function fakes(n: number, rand: () => number, prefix: string): Fake[] {
 }
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const pct = (xs: number[]) => `${(avg(xs) * 100).toFixed(1)}%`;
+
+// Nobody is signed in here, and a password in .env would close the pages and routes these call.
+delete process.env.ADMIN_PASSWORD;
 
 async function main() {
   await clean();
@@ -331,6 +335,9 @@ async function main() {
     delete process.env.GOOGLE_PLACES_API_KEY;
 
     console.log("\nThe page");
+    // tsx can't read CSS; Next does.
+    registerHooks({ load: (url, ctx, nextLoad) => url.split("?")[0].endsWith(".css")
+      ? { format: "module", source: "export default new Proxy({}, { get: (_, k) => String(k) })", shortCircuit: true } : nextLoad(url, ctx) });
     const { default: Page } = await import("@/app/prospects/page");
     const render = async (q: Record<string, string>) => renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ city: CITY, ...q }) }));
     // The file marked these as sent, so look at them under "Contacted".

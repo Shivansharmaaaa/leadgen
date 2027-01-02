@@ -32,15 +32,21 @@
     "auth:test": "tsx scripts/auth-test.ts",
     "settings:test": "tsx --env-file=.env scripts/settings-test.ts",
     "inbox:test": "tsx --env-file=.env scripts/inbox-test.ts",
+    "billing:test": "tsx --env-file=.env scripts/billing-test.ts",
+    "admin:test": "tsx --env-file=.env scripts/admin-test.ts",
+    "accounts:test": "tsx --env-file=.env scripts/accounts-test.ts",
     "email:test": "tsx --env-file=.env scripts/email-test.ts",
     "erasure:test": "tsx --env-file=.env scripts/erasure-test.ts",
     "campaigns:test": "tsx --env-file=.env scripts/campaigns-test.ts",
     "outcomes:test": "tsx --env-file=.env scripts/outcomes-test.ts",
+    "quotes:test": "tsx --env-file=.env scripts/quotes-test.ts",
     "digest:test": "tsx --env-file=.env scripts/digest-test.ts",
     "doctor": "tsx --env-file=.env scripts/doctor.ts",
     "demo-kit:test": "tsx --env-file=.env scripts/demo-kit-test.ts",
     "demo:seed": "tsx --env-file=.env scripts/demo-seed.ts",
     "calendar:test": "tsx --env-file=.env scripts/calendar-test.ts",
+    "calendar-sync:test": "tsx --env-file=.env scripts/calendar-sync-test.ts",
+    "outlook-sync:test": "tsx --env-file=.env scripts/outlook-sync-test.ts",
     "imports:test": "tsx scripts/imports-test.ts",
     "extract:test": "tsx scripts/extract-test.ts",
     "onboarding:test": "tsx --env-file=.env scripts/onboarding-test.ts",
@@ -83,16 +89,16 @@
     "@anthropic-ai/sdk": "^0.134.0",
     "date-fns": "^4.1.0",
     "date-fns-tz": "^3.2.0",
-    "drizzle-orm": "^0.38.3",
+    "drizzle-orm": "^0.38.4",
     "nanoid": "^5.0.9",
-    "next": "15.1.12",
-    "nodemailer": "^7.0.13",
+    "next": "15.5.31",
+    "nodemailer": "^11.4.1",
     "postgres": "^3.4.5",
     "react": "19.0.9",
     "react-dom": "19.0.9",
     "twilio": "^5.4.0",
     "ws": "^8.23.4",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
@@ -100,8 +106,13 @@
     "@types/react": "^19.0.7",
     "@types/react-dom": "^19.0.3",
     "@types/ws": "^8.18.2",
-    "drizzle-kit": "^0.30.1",
+    "drizzle-kit": "^0.30.6",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.23"
+    }
   }
 }

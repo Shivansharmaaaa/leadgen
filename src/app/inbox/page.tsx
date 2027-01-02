@@ -1,139 +1,114 @@
 import Link from "next/link";
-import { getInbox } from "@/server/queries/dashboard";
-import { currentTenantSlug } from "@/server/settings";
+import { getInbox, type InboxView } from "@/server/queries/dashboard";
+import { SOURCE_LABEL } from "@/server/queries/source-roi";
+import { pageBusiness } from "@/server/auth/viewer";
+import { NoBusiness, Shell } from "../_app/Shell";
+import a from "../_app/app.module.css";
 import { TakeoverButton, ReplyBox, HeldDraft, EraseButton } from "./ThreadControls";
+import { whyHandedOver, whyHeld } from "./words";
+import s from "./inbox.module.css";
 
 export const dynamic = "force-dynamic";
 
-const CHANNEL_ICON: Record<string, string> = {
-  webchat: "💬", email: "✉️", sms: "📱", voice: "📞",
-  instagram: "📷", messenger: "💬", whatsapp: "🟢", gbp_review: "⭐",
-};
+const HOW: Record<string, string> = { ...SOURCE_LABEL, voice: "Phone call", sms: "Text", webchat: "Website chat", gbp_review: "Google review" };
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ c?: string; view?: string }> }) {
-  const { c, view } = await searchParams;
-  const data = await getInbox(currentTenantSlug(), c, view === "attention" ? "attention" : "all");
-  if (!data) {
-    return (
-      <main style={{ maxWidth: 600, margin: "0 auto", padding: 64 }}>
-        <h1>No tenant found</h1>
-        <p style={{ color: "var(--muted)" }}>Run <code>npm run seed</code> then <code>npm run smoke</code>.</p>
-      </main>
-    );
-  }
+  const { c, view: wanted } = await searchParams;
+  const view: InboxView = wanted === "attention" || wanted === "waiting" ? wanted : "all";
+  const b = await pageBusiness(c ? `/inbox?c=${encodeURIComponent(c)}` : "/inbox");
+  const data = b && await getInbox(b.tenant.slug, c, view);
+  if (!data) return <NoBusiness />;
+
+  const operator = b.viewer.kind === "operator";
+  const when = (d: Date) => d.toLocaleString("en-US", { timeZone: data.tenant.timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const name = (x: { displayName: string | null; primaryPhone: string | null; primaryEmail: string | null }) => x.displayName ?? x.primaryPhone ?? x.primaryEmail ?? "Someone new";
+  const inView = (v: InboxView, id?: string) => `/inbox?${new URLSearchParams({ ...(id ? { c: id } : {}), ...(v === "all" ? {} : { view: v }) })}`;
+  const tab = (v: InboxView, label: string) => <Link href={inView(v)} aria-current={view === v ? "true" : undefined}>{label}</Link>;
+  const { open } = data;
 
   return (
-    <main style={{ maxWidth: 1000, margin: "0 auto", padding: "40px 24px 100px" }}>
-      <Link href="/" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← home</Link>
-      <h1 style={{ fontSize: 26, margin: "8px 0 2px" }}>Inbox</h1>
-      <p style={{ color: "var(--muted)", marginTop: 0, fontSize: 14 }}>
-        Every channel, one thread per person. {data.threads.length} conversations.
-      </p>
-      <nav style={{ display: "flex", gap: 14, fontSize: 13, marginTop: 10 }}>
-        <Link href="/inbox" style={{ color: data.view === "all" ? "var(--text)" : "var(--accent)", fontWeight: data.view === "all" ? 600 : 400 }}>All</Link>
-        <Link href="/inbox?view=attention" style={{ color: data.view === "attention" ? "var(--text)" : "var(--accent)", fontWeight: data.view === "attention" ? 600 : 400 }}>
-          Needs attention ({data.attentionCount})
-        </Link>
+    <Shell b={b} at="/inbox" title="Inbox" sub="Every call, text, email and chat, one conversation per person.">
+      <nav aria-label="Which conversations" className={s.views}>
+        {tab("all", "All")}{tab("waiting", `Waiting for you (${data.waitingCount})`)}{tab("attention", `Worth a look (${data.attentionCount})`)}
       </nav>
+      {data.list.length === 0 && !open ? (
+        <p className={a.clear}>{view === "all" ? "No conversations yet. The first call, text or chat will show up here."
+          : view === "waiting" ? "Nobody is waiting for you." : "Nothing looks missed in the last 30 days."}</p>
+      ) : (
+        <div className={s.both} data-chosen={data.chosen}>
+          <ul className={`${s.list} ${s.side}`} aria-label="Conversations">
+            {data.list.map(({ conversation, contact, waiting, holding, last }) => (
+              <li key={conversation.id}>
+                <Link href={inView(view, conversation.id)} aria-current={open?.conversation.id === conversation.id ? "true" : undefined}
+                  data-needs={waiting ? "" : undefined} data-held={holding ? "" : undefined}>
+                  <span className={s.top}><strong>{name(contact)}</strong><small>{when(conversation.lastMessageAt)}</small></span>
+                  <span className={s.last}>{last?.direction !== "outbound" ? "" : last.status === "held_for_review" || last.status === "failed" ? "Not sent: " : "Replied: "}{last?.body || "No messages"}</span>
+                  {(waiting || holding) && <span className={s.tag}>{holding ? "A reply to check" : "Waiting for you"}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
 
-      {data.threads.length === 0 && (
-        <p style={{ color: "var(--muted)", marginTop: 40 }}>
-          Nothing yet. Run <code>npm run smoke</code> or talk to it at <Link href="/voice">/voice</Link>.
-        </p>
-      )}
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 28 }}>
-        {data.threads.map(({ conversation, contact, messages, missed }) => (
-          <article key={conversation.id} id={conversation.id} style={{
-            border: `1px solid ${conversation.id === data.focus ? "var(--accent)" : "var(--border)"}`,
-            borderRadius: "var(--radius)",
-            background: "var(--panel)", overflow: "hidden",
-          }}>
-            <header style={{
-              display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
-              padding: "12px 16px", borderBottom: "1px solid var(--border)",
-              background: "var(--panel-2)",
-            }}>
-              <span style={{ fontSize: 16 }}>{CHANNEL_ICON[conversation.channel] ?? "•"}</span>
-              <strong style={{ fontSize: 15 }}>
-                {contact?.displayName ?? contact?.primaryPhone ?? "Unknown contact"}
-              </strong>
-              <span style={{ fontSize: 12, color: "var(--muted)" }}>{conversation.channel}</span>
-
-              {conversation.aiPaused && <Badge tone="warn">human has this thread</Badge>}
-              <TakeoverButton conversationId={conversation.id} aiPaused={conversation.aiPaused} />
-              {contact?.primaryPhone && !contact.doNotContact && (
-                // A lead that couldn't be texted (no written consent) can still be phoned by a person.
-                <a href={`tel:${contact.primaryPhone}`} style={{ fontSize: 12, color: "var(--accent)" }}>call {contact.primaryPhone}</a>
+          {open && (
+            <section className={s.thread} aria-label={`Conversation with ${name(open.contact)}`}>
+              <Link href={inView(view)} className={s.back}>Back to all conversations</Link>
+              <header className={s.who}>
+                <h2 className={/^\+/.test(name(open.contact)) ? a.digits : undefined}>{name(open.contact)}</h2>
+                <p>
+                  {HOW[open.conversation.channel] ?? open.conversation.channel}.{" "}
+                  {open.conversation.aiPaused ? "You have this conversation, so the assistant is staying quiet." : "The assistant is answering."}
+                  {open.contact.smsConsent && " Agreed to get texts."}
+                </p>
+                <div className={s.controls}>
+                  {open.contact.primaryPhone && !open.contact.doNotContact && (
+                    // A lead that couldn't be texted (no written consent) can still be phoned by a person.
+                    <a className={a.button} href={`tel:${open.contact.primaryPhone}`}>Call {open.contact.primaryPhone}</a>
+                  )}
+                  <TakeoverButton conversationId={open.conversation.id} aiPaused={open.conversation.aiPaused} />
+                </div>
+              </header>
+              {open.contact.doNotContact && <p className={`${a.notice} ${a.bad}`}><strong>They asked not to be contacted.</strong> You can only answer if they write to you again.</p>}
+              {open.waiting && (
+                <p className={`${a.notice} ${a.bad}`}>
+                  <strong>Waiting for you.</strong> {open.waiting.handedOver ? whyHandedOver(open.waiting.reason ?? undefined) : "They wrote after you took over."} Answer them, or hand them back to the assistant, to clear this.
+                </p>
               )}
-              {contact?.smsConsent && <Badge tone="ok">SMS consent</Badge>}
-              {contact?.doNotContact && <Badge tone="danger">do not contact</Badge>}
-              {contact && <EraseButton contactId={contact.id} name={contact.displayName ?? contact.primaryPhone ?? contact.primaryEmail ?? "this person"} />}
+              {open.missed.length > 0 && <p className={a.notice}><strong>Worth a look.</strong> {open.missed.join(" ")}</p>}
 
-              <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--muted)" }}>
-                {conversation.lastMessageAt.toLocaleString("en-US", {
-                  timeZone: data.tenant.timezone,
-                  month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-                })}
-              </span>
-            </header>
-
-            {missed.length > 0 && (
-              <div style={{ padding: "8px 16px", fontSize: 13, color: "var(--danger)", borderBottom: "1px solid var(--border)" }}>
-                Missed: {missed.join(" ")}
-              </div>
-            )}
-            <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
-              {messages.slice(-8).map((m) => {
-                const outbound = m.direction === "outbound";
-                const held = m.status === "held_for_review";
-
-                if (held) {
+              <ul className={s.messages}>
+                {open.messages.map((m) => {
+                  const reason = typeof m.meta?.holdReason === "string" ? m.meta.holdReason : undefined;
+                  if (m.status === "held_for_review") {
+                    return (
+                      <li key={m.id} className={`${s.ours} ${s.held}`}>
+                        <HeldDraft messageId={m.id} body={m.body} why={whyHeld(reason)} detail={operator ? reason : undefined} spoken={m.meta?.alreadySpoken === true} />
+                      </li>
+                    );
+                  }
+                  const ours = m.direction === "outbound";
                   return (
-                    <div key={m.id} style={{ alignSelf: "flex-end", maxWidth: "86%" }}>
-                      <HeldDraft
-                        messageId={m.id}
-                        body={m.body}
-                        reason={typeof m.meta?.holdReason === "string" ? m.meta.holdReason : undefined}
-                      />
-                    </div>
+                    <li key={m.id} className={ours ? `${s.ours} ${m.authorType === "human" ? s.person : ""}` : undefined}>
+                      <small>
+                        {ours ? (m.authorType === "human" ? "Your team" : "Assistant") : name(open.contact)}, {when(m.createdAt)}
+                        {m.status === "failed" && !m.meta?.alreadySpoken && <strong style={{ color: "var(--danger)" }}> Not sent</strong>}
+                      </small>
+                      <p>{m.body || "(empty)"}</p>
+                    </li>
                   );
-                }
-
-                return (
-                  <div key={m.id} style={{ alignSelf: outbound ? "flex-end" : "flex-start", maxWidth: "78%" }}>
-                    <div style={{
-                      padding: "9px 13px", borderRadius: 13, fontSize: 14, lineHeight: 1.45,
-                      background: outbound ? "#1d2b22" : "var(--panel-2)",
-                      border: held ? "1px dashed var(--danger)" : "1px solid var(--border)",
-                      whiteSpace: "pre-wrap",
-                    }}>
-                      {m.body || <em style={{ color: "var(--muted)" }}>(empty)</em>}
-                    </div>
-                    <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 3, textAlign: outbound ? "right" : "left" }}>
-                      {m.authorType}
-                      {held && <span style={{ color: "var(--danger)" }}> · held for review</span>}
-                      {m.status === "failed" && <span style={{ color: "var(--danger)" }}> · failed</span>}
-                    </div>
-                  </div>
-                );
-              })}
-
-              <ReplyBox conversationId={conversation.id} />
-            </div>
-          </article>
-        ))}
-      </div>
-    </main>
-  );
-}
-
-function Badge({ tone, children }: { tone: "ok" | "warn" | "danger"; children: React.ReactNode }) {
-  const colour = tone === "ok" ? "var(--accent)" : tone === "warn" ? "var(--warn)" : "var(--danger)";
-  return (
-    <span style={{
-      fontSize: 11, padding: "2px 8px", borderRadius: 20,
-      color: colour, border: `1px solid ${colour}`,
-    }}>{children}</span>
+                })}
+              </ul>
+              <ReplyBox key={open.conversation.id} conversationId={open.conversation.id} aiPaused={open.conversation.aiPaused} />
+              {b.role === "owner" && (
+                <details className={`${a.fold} ${s.erase}`}>
+                  <summary><h3>Erase this person</h3></summary>
+                  <div><p>If they ask you to delete what you hold on them. Every message, call, lead and booking goes, and it can&apos;t be undone.</p>
+                    <EraseButton contactId={open.contact.id} name={name(open.contact)} /></div>
+                </details>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+    </Shell>
   );
 }

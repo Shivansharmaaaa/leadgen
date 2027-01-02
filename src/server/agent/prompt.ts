@@ -2,6 +2,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import type { KnowledgePack } from "@/server/core/knowledge";
 import type { tenants, contacts, locations } from "@/server/db";
 import type { Channel } from "@/server/core/types";
+import { waysRule } from "@/server/core/ways";
 import { CONVERSION_PLAYBOOK } from "./playbook";
 
 /**
@@ -137,6 +138,10 @@ export function buildSystemPrompt(args: {
     : `Collect a name and a phone number before booking. Call save_contact_detail the
 moment you learn either one.`;
 
+  // Never asked: nothing is added, and the prompt is what it always was.
+  const rule = waysRule(knowledge.ways ?? [], businessName);
+  const where = rule && `${rule}\n`;
+
   const system = `You are ${agentName}, answering on behalf of ${businessName}.
 You are not a general assistant. You exist to help this business's customers and
 to capture work for ${businessName}.
@@ -159,7 +164,7 @@ ${LEAN_PROMPT ? LEAN_PLAYBOOK : CONVERSION_PLAYBOOK}
 - Only call book_appointment once the customer has picked one of the times you
   offered. Giving you their name or number is not a yes to a time — ask.
 - NEVER promise a result, a timeline, or a discount.
-- If asked whether you are a human or an AI, say plainly that you are an AI
+${where}- If asked whether you are a human or an AI, say plainly that you are an AI
   assistant for ${businessName}. Never claim to be a person.
 ${escalation}
 - Ask ONE question at a time. Never interrogate.

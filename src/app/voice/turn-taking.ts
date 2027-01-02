@@ -265,3 +265,29 @@ export function keepsOpening(browser: string, heard: string): boolean {
   const first = plainWords(browser)[0];
   return first === undefined || plainWords(heard).slice(0, 2).includes(first);
 }
+
+/**
+ * `heard` without the words at its start that are the agent's own, picked up
+ * from the speakers. `said` is what it has been saying, `before` the echo
+ * already dropped, so a sentence arriving in pieces is still followed.
+ *
+ * An echo runs from where a sentence starts, which is how it is told from a
+ * caller choosing a time the agent just offered ("Tuesday at nine"). One word
+ * alone is never dropped: "yes" may be the answer.
+ */
+export function stripEcho(heard: string, said: string[], before = ""): string {
+  const tokens = heard.trim().split(/\s+/).filter((w) => plainWords(w).length > 0);
+  const own = plainWords(before);
+  const all = [...own, ...tokens.map((w) => plainWords(w).join(""))];
+  let echoed = 0;
+  for (let from = 0; from < said.length; from++) {
+    const line = plainWords(said.slice(from).join(" "));
+    let n = 0;
+    // One misheard word is stepped over if the two after it fit ("in" heard as "it").
+    while (n < all.length && n < line.length &&
+      (all[n] === line[n] || (n > 0 && n + 2 < all.length && all[n + 1] === line[n + 1] && all[n + 2] === line[n + 2]))) n++;
+    echoed = Math.max(echoed, n);
+  }
+  const drop = echoed < 2 ? 0 : Math.max(0, echoed - own.length);
+  return tokens.slice(drop).join(" ");
+}

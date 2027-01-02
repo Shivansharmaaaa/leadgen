@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, tenants, contacts, leads, appointments, jobs } from "@/server/db";
 import { jobsToClose, recordAppointmentOutcome } from "@/server/features/appointment-outcomes";
+import { findCrossSellOpportunities } from "@/server/features/referrals";
 import { testSlug } from "./test-tenant";
 
 /**
@@ -80,6 +81,23 @@ async function main() {
     check("…nor from another tenant", !(await setLeadOutcome(other.id, open.id, "won", "test")).ok);
     const lostHook = await db.query.jobs.findMany({ where: and(eq(jobs.tenantId, tenant.id), eq(jobs.type, "webhook_delivery")) });
     check("the CRM hears lead.lost", lostHook.some((j) => (j.payload.event as { type: string }).type === "lead.lost"));
+
+    console.log("\nWhat to suggest next");
+    const suggestedFor = async (service: string) => {
+      const [who] = await db.insert(contacts).values({ tenantId: other.id, displayName: service }).returning();
+      const at = new Date(Date.now() - 24 * H);
+      await db.insert(appointments).values({ tenantId: other.id, contactId: who.id, service, status: "completed", startsAt: at, endsAt: at });
+      return (await findCrossSellOpportunities(other.id, 100)).filter((o) => o.contactId === who.id).map((o) => o.had);
+    };
+    for (const [service, had] of [["AC repair", "cooling"], ["HVAC service", "cooling"], ["Air conditioning service", "cooling"], ["Furnace repair", "heating"], ["Boiler service", "heating"],
+      ["Water heater", "heating"], ["System install", "install"], ["Leak repair", "repair"], ["Drain cleaning", "repair"], ["Burst pipe", "repair"]]) {
+      const got = await suggestedFor(service);
+      check(`${service} is ${had}`, got.length > 0 && got.every((h) => h === had), got.join() || "nothing");
+    }
+    for (const service of ["Acupuncture", "Facial", "Back massage", "Tooth extraction", "Study permit consultation", "First appointment", "Theatre tickets", "Haircut"]) {
+      const got = await suggestedFor(service);
+      check(`${service}: nothing is guessed`, got.length === 0, got.join());
+    }
   } finally {
     await db.delete(tenants).where(eq(tenants.id, tenant.id));
     await db.delete(tenants).where(eq(tenants.id, other.id));

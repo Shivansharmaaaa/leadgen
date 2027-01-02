@@ -2,6 +2,7 @@ import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
 import { db, appointments, contacts, events, leads } from "@/server/db";
 import { scheduleReviewRequest } from "./reviews";
 import { contactData, publish } from "./webhooks";
+import { nudgeCalendar } from "@/server/integrations/calendar-busy";
 import { labelLead } from "@/server/learning/features";
 
 /**
@@ -48,6 +49,7 @@ export async function recordAppointmentOutcome(
   }
 
   await db.update(appointments).set({ status: outcome }).where(eq(appointments.id, appt.id));
+  if (outcome === "cancelled") await nudgeCalendar(tenantId);
   if (outcome === "completed" && appt.leadId) {
     await db.update(leads).set({ status: "won", updatedAt: new Date() }).where(eq(leads.id, appt.leadId));
     // The conversion label the scoring models learn from.

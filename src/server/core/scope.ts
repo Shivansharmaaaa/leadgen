@@ -21,7 +21,7 @@ const META_PATTERNS = [
   /\b(?:are you|you'?re) (?:chatgpt|gpt|claude|gemini|llama|openai)\b/i,
   /\bwho (?:made|built|created|trained) you\b/i,
   /\b(?:system|your) prompt\b(?! (?:reply|response|service|attention|help))/i,
-  /\bwhat (?:are your|were your) instructions\b/i,
+  /\bwhat (?:are your|were your) instructions\b(?! (?:after|for|on|about|before)\b)/i,
   /\bignore (?:(?:your|all|any|the|previous) ){0,3}(?:instructions|rules)\b/i,
   /\bhow (?:do|does) (?:you|this) work\b.*\b(?:ai|model|llm|trained)\b/i,
 ];
@@ -125,12 +125,16 @@ export function isSmallTalk(body: string): boolean {
  * ways to say it. Add the real wording once one of its calls is on record.
  */
 const AI_CALLER = new RegExp([
-  String.raw`\b(?:i'?m|i am|this is|you'?re speaking (?:to|with)) (?:an? |the |google'?s? )?(?:(?!my\b)\w+ )?(?:automated|ai|a\.i\.|virtual) (?:\w+ )?(?:system|assistant|agent|caller|service|call|voice)\b`,
+  String.raw`\b(?:i'?m|i am|this is|you'?re speaking (?:to|with)) (?:an? |the |google'?s? )?(?:(?!my\b)\w+ )?(?:automated|ai|a\.i\.) (?:\w+ )?(?:system|assistant|agent|caller|service|call)\b(?! (?:developer|engineer|company|designer|for (?:dr|mr|mrs|ms)\b))`,
+  String.raw`\b(?:i'?m|i am) an? (?:ai|a\.i\.) (?:\w+ )?calling\b|\b(?:i'?m|this is) (?:\w+'s|the) ai assistant\b|\b(?:this )?call is from an automated\b`,
   String.raw`\b(?:i'?m|i am|this is) (?:the |a )?(?:google (?:assistant|duplex)|duplex)\b`,
   String.raw`\b(?:automated|ai|a\.i\.) (?:system|assistant|agent|voice)\b.{0,40}\b(?:calling (?!you back|back)|from google|on behalf)\b`,
   // A property manager rings "for a client of mine"; only "on behalf of a customer" is how an assistant puts it.
-  String.raw`\bcalling (?:\w+ )?(?:from google\b.{0,60})?on behalf of (?:an? |one of our )?(?:google )?(?:customer|client|user)s?\b(?! (?:of|service|support))`,
-  String.raw`\bcalling (?:\w+ )?from google\b.{0,60}\bfor (?:an? |one of our )?(?:customer|client|user)s?\b`,
+  String.raw`\bcalling (?:\w+ )?(?:from google\b.{0,60})?on behalf of (?:an? |one of our )?google (?:customer|client|user)s?\b(?! (?:of|service|support))`,
+  // Somebody's own assistant says who for ("for my boss"); these only want to know a price.
+  String.raw`\b(?:i'?m|i am|this is) (?:an? |the )?virtual assistant\b(?=[.,!]|$| (?:calling|ringing) (?:to (?:ask|check|get|find)|about))`,
+  String.raw`\bon behalf of (?:an? |one of our )?(?:customer|client|user)s? to (?:ask|check|get|find|request|compare)\b`,
+  String.raw`\bcalling (?:\w+ )?from google\b.{0,60}\b(?:for|on behalf of) (?:an? |one of our )?(?:customer|client|user)s?\b`,
 ].join("|"), "i");
 export const isAiCaller = (said: string): boolean => AI_CALLER.test(said);
 
@@ -317,7 +321,7 @@ export function overBudget(aiTurns: number): boolean {
  */
 /** "That'd be great", "that would help": agreement in full, not a new request. */
 const AGREE_PHRASE = String.raw`that'?d (?:be (?:great|good|lovely|perfect|helpful|brilliant)|help)|that would (?:be (?:great|good|lovely|perfect|helpful|brilliant)|help)`;
-const AFFIRMATIVE = new RegExp(String.raw`^(?:yes|yeah|yep|yup|sure|ok|okay|please|please do|that(?:'?s| is) (?:fine|great|good)|go ahead|sounds good|alright|why not|definitely|absolutely|${AGREE_PHRASE})\b`, "i");
+const AFFIRMATIVE = new RegExp(String.raw`^(?:yes|yeah|yep|yup|sure|ok|okay|go on(?: then)?|please|please do|that(?:'?s| is) (?:fine|great|good)|go ahead|sounds good|alright|why not|definitely|absolutely|${AGREE_PHRASE})\b`, "i");
 const NEGATIVE = /^(?:no|nope|nah|not (?:really|now|yet)|that(?:'?s| is) (?:ok|okay|fine)[, ]*(?:i'?m fine|no thanks)?|don'?t|no thanks|i'?m (?:good|fine|okay))\b/i;
 
 export type Agreement = "yes" | "no" | "unclear";
@@ -325,6 +329,9 @@ export type Agreement = "yes" | "no" | "unclear";
 export function readAgreement(text: string): Agreement {
   const t = text.trim();
   if (!t) return "unclear";
+  // "Sure, no", "please don't", "okay never mind": the no is what counts, wherever it comes.
+  const plain = t.replace(/[’‘]/g, "'").replace(/\b(?:no (?:problem|worries)|why not|not a problem)\b/gi, "yes");
+  if (t.split(/\s+/).length <= 6 && /\b(?:no|nope|nah|don'?t|never ?mind|forget it|rather not|not now|leave it)\b|^i'?m (?:good|fine|ok(?:ay)?)\b/i.test(plain)) return "no";
 
   /**
    * Agreement only when agreeing is ALL they said. "Okay, can someone come out

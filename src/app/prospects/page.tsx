@@ -1,10 +1,12 @@
-import Link from "next/link";
+import { AdminNav } from "@/app/admin/AdminNav";
+import s from "@/app/admin/admin.module.css";
 import { allowedPlays, contactRoute } from "@/server/marketing/contact";
 import { ENOUGH, LOST_REASONS, pickBatch, predict, recommendPlay, seeded, WAIT_DAYS, whatItLearned, type BatchPick, type LostReason, type Model, type PlayModel } from "@/server/marketing/learn";
 import { PLAYS } from "@/server/marketing/plays";
 import { SIGNAL_KIND_KEYS, SIGNAL_KINDS, TRADES, TRADE_KEYS } from "@/server/marketing/signals";
 import { httpUrl } from "@/server/marketing/sources";
 import { loadProspects, playSignals, type Prospect } from "@/server/marketing/store";
+import { pageOperator } from "@/server/auth/owner";
 import { saveOutcome } from "./actions";
 import { PlayPanel } from "./PlayPanel";
 import { SignalForm } from "./SignalForm";
@@ -17,6 +19,7 @@ const STATUS: Record<string, string> = {
 };
 
 export default async function ProspectsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await pageOperator("/prospects");
   const q = await searchParams;
   const param = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : "");
   const [trade, city, status] = [param("trade"), param("city"), param("status")];
@@ -33,9 +36,8 @@ export default async function ProspectsPage({ searchParams }: { searchParams: Pr
     .filter(([, n]) => n > 0);
 
   return (
-    <main style={{ maxWidth: 900, margin: "0 auto", padding: "40px 20px 100px" }}>
-      <Link href="/dashboard" style={{ color: "var(--muted)", fontSize: 13, textDecoration: "none" }}>← dashboard</Link>
-      <h1 style={{ fontSize: 26, margin: "8px 0 2px" }}>Prospects</h1>
+    <div className={s.page}><AdminNav current="/prospects" /><main className={s.narrow}>
+      <h1>Prospects</h1>
       <p style={{ color: "var(--muted)", margin: "0 0 24px", fontSize: 14 }}>
         Businesses that could become Leadgen customers. {all.length} researched, {open.length} not contacted yet. This page never contacts anyone.
       </p>
@@ -93,7 +95,7 @@ export default async function ProspectsPage({ searchParams }: { searchParams: Pr
           {lost.length > 0 && <p style={note}>Why they said no: {lost.map(([label, n]) => `${label.toLowerCase()} ${n}`).join(", ")}.</p>}
         </div>
       </Section>
-    </main>
+    </main></div>
   );
 }
 
@@ -211,16 +213,16 @@ const card: React.CSSProperties = {
 const note: React.CSSProperties = { color: "var(--muted)", fontSize: 13, margin: "8px 0 0" };
 const row: React.CSSProperties = { display: "flex", flexWrap: "wrap", gap: 8 };
 const summary: React.CSSProperties = { cursor: "pointer", color: "var(--muted)", fontSize: 13, padding: "8px 0" };
-/** 40px tall, so it can be hit with a thumb. */
+/** 44px tall, so it can be hit with a thumb. */
 const button = (colour: string): React.CSSProperties => ({
-  fontSize: 13, minHeight: 40, padding: "0 14px", borderRadius: 20, background: "transparent", color: colour, border: `1px solid ${colour}`,
+  fontSize: 13, minHeight: 44, padding: "0 14px", borderRadius: "var(--radius)", background: "transparent", color: colour, border: `1px solid ${colour}`,
 });
 
 function Select({ name, label, value, all, options }: { name: string; label: string; value: string; all: string; options: (readonly [string, string])[] }) {
   return (
     <label style={{ display: "grid", gap: 4, fontSize: 12, color: "var(--muted)", flex: "1 1 150px" }}>
       {label}
-      <select name={name} defaultValue={value} style={{ minHeight: 40, padding: "0 10px", fontSize: 16, color: "var(--text)", background: "var(--panel-2)", border: "1px solid var(--border)", borderRadius: 8 }}>
+      <select name={name} defaultValue={value} style={{ minHeight: 44, padding: "0 10px", fontSize: 16, color: "var(--text)", background: "var(--panel-2)", border: "1px solid var(--border)", borderRadius: 8 }}>
         <option value="">{all}</option>
         {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
       </select>

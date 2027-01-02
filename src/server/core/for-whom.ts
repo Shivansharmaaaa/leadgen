@@ -15,7 +15,9 @@ export type Person = { /** Empty for the customer, in a list with somebody else:
 const CHILD_OR_PET = "son|daughter|boy|girl|kid|child|baby|toddler|stepson|stepdaughter|grandson|granddaughter|grandchild|niece|nephew|dog|puppy|pup|cat|kitten|pet|rabbit|horse|pony";
 const ADULT = "wife|husband|partner|fiancée?|boyfriend|girlfriend|mum|mom|mother|dad|father|nan|gran|grandma|grandmother|grandad|grandpa|grandfather|sister|brother|aunt|uncle|cousin|friend|neighbou?r|flatmate|roommate";
 const OTHER = "(?:(?:other|older|younger|eldest|oldest|youngest|little|second|first|new)\\s+)?";
-const NAME = "([A-Z][a-z'-]+(?:\\s+[A-Z][a-z'-]+)?)";
+/** "José", "DeShawn", "O'Brien". */
+const WORD = "[A-ZÀ-Þ][a-zà-ÿ'-]+(?:[A-Z][a-z]+)?";
+const NAME = `(${WORD}(?:\\s+${WORD})?)`;
 /** What can follow a name that ends the thought. "For Express Entry", "my son Leo's room" don't pass. */
 const END = "(?![a-z-])(?!\\s*[A-Z'])";
 /** Someone mentioned for another reason: "my daughter Emma recommended you". */
@@ -27,10 +29,10 @@ const FOR_RELATION = new RegExp(`\\b(?:[Ff]or|[Bb]ook|[Gg]et|[Bb]ring|[Ff]it|[Ss
 const RELATION_NEEDS = new RegExp(`\\b(?:[Mm]y|[Oo]ur)\\s+(${OTHER}(?:${CHILD_OR_PET}))\\s+(?:needs|could do with|have|come|be seen|wants|is due|has)\\s+(?:an?|in|to be seen|his|her|their)\\b`, "g");
 const STATED = /\b(?:[Hh]is|[Hh]er|[Tt]heir|[Ii]ts|(?:[Mm]y|[Oo]ur|[Tt]he)\s+(?:[\w-]+\s+){0,2}?(?:SOMEONE)'?s)\s+(?:first\s+)?name(?:'s|\s+is)\s+([A-Z][a-z'-]+)/g;
 const STATED_NAME = new RegExp(STATED.source.replace("SOMEONE", `${CHILD_OR_PET}|${ADULT}`), "g");
-const WORK = "book(?:ed|ing)?|appointments?|slots?|visits?|sessions?|lessons?|check-?ups?|trims?|cuts?|haircuts?|grooms?|one|another|times?|spaces?|same";
-const AND = `${NAME}((?:(?:,\\s*(?:and\\s+)?|\\s+and\\s+)[A-Z][a-z'-]+)*)${END}`;
+const WORK = "[Bb]ook(?:ed|ing)?(?: in)?|[Aa]ppointments?|[Ss]lots?|visits?|sessions?|lessons?|check-?ups?|trims?|cuts?|haircuts?|grooms?|one|another|times?|spaces?|same";
+const AND = `${NAME}((?:(?:,\\s*(?:and\\s+)?|\\s+and\\s+)${WORD})*)${END}`;
 const FOR_NAME = new RegExp(`\\b(?:${WORK})\\b[^.?!]{0,25}?\\bfor\\s+${AND}`, "g");
-const BOOK_NAME = new RegExp(`\\b(?:[Bb]ook|[Gg]et|[Bb]ring|[Ff]it|[Ss]queeze)\\s+${AND}\\s+(?:in|on|for|at|booked|too|as well)\\b`, "g");
+const BOOK_NAME = new RegExp(`\\b(?:[Bb]ook(?: in)?|[Gg]et|[Bb]ring|[Ff]it|[Ss]queeze)\\s+${AND}\\s+(?:in|on|for|at|booked|too|as well)\\b`, "g");
 /** After somebody has been named: "and Mia too", "Mia as well, please", "now Mia". */
 const AND_ALSO = new RegExp(`(?:^|[.!?,]\\s*)(?:[Oo]h,?\\s+|[Yy]es,?\\s+|[Oo]kay,?\\s+)*(?:(?:[Aa]nd|[Aa]lso|[Nn]ow|[Tt]hen|[Nn]ext)\\s+)+(?:for\\s+|book\\s+|it's\\s+)?${NAME}${END}(?=\\s*(?:$|[.,!?]|too|as well|also|please|next|at|on))`, "g");
 const TOO = new RegExp(`${NAME}\\s+(?:too|as well)\\b`, "g");
@@ -42,7 +44,7 @@ const ASKS_THEIR_NAME = new RegExp(
   `|\\bname of (?:your|the) (?:[\\w-]+ )?(?:${CHILD_OR_PET}|${ADULT})\\b[^?]*\\?|\\bwho(?:'s| is| will)\\b[^?]{0,30}\\bfor\\?`, "i");
 export const asksTheirName = (line: string): boolean => ASKS_THEIR_NAME.test(line.replace(/[’‘]/g, "'"));
 
-const A_TIME_OR_PLACE = /\b(?:Christmas|Easter|Diwali|Eid|Hanukkah|Thanksgiving|Halloween|Valentine'?s?|New Year'?s?|Road|Street|Avenue|Lane|Drive|Close|Court|House)\b/;
+const A_TIME_OR_PLACE = /\b(?:Christmas|Easter|Diwali|Eid|Hanukkah|Thanksgiving|Halloween|Valentine'?s?|New Year'?s?|Road|Street|Avenue|Lane|Drive|Close|Court|House)\b|^(?:Botox|Invisalign|Pilates|Yoga|Zumba|Ramadan|Lent|Table|Grade|Year|Level|Honda|Toyota|Ford|Nissan|Mazda|Hyundai|Kia|Volvo|Audi|Mercedes|Tesla|Vauxhall|Skoda|Renault|Peugeot|Jeep|Chevy|Chevrolet|Subaru|Lexus)\b|^(?:Dr|Mr|Mrs|Ms|Miss|Prof)\b/;
 const isName = (w: string) => !A_TIME_OR_PLACE.test(w) && !w.split(/\s+/).some((x) => NOT_A_NAME.has(x.toLowerCase()) || x.toLowerCase() === "may");
 
 /** Everyone one caller's turn says a booking is for, in the order said. `stated`: the name of somebody already spoken of. */
@@ -56,9 +58,9 @@ function inTurn(said: string, asked: string | undefined, somebody: boolean): { n
   for (const m of t.matchAll(RELATION_NEEDS)) add(m.index, m[1].toLowerCase(), { label: m[1].toLowerCase() });
   for (const m of t.matchAll(STATED_NAME)) add(m.index, m[1], { stated: true });
   for (const re of [FOR_NAME, BOOK_NAME]) for (const m of t.matchAll(re)) {
-    for (const name of [m[1], ...(m[2].match(/[A-Z][a-z'-]+/g) ?? [])]) add(m.index, name);
+    for (const name of [m[1], ...(m[2].match(new RegExp(WORD, "g")) ?? [])]) add(m.index, name);
   }
-  if (asked && asksTheirName(asked)) for (const part of t.split(/\s+and\s+|,\s*/)) add(0, bareName(part) ?? undefined, { stated: true });
+  if (asked && asksTheirName(asked)) for (const part of t.split(/\s+and\s+|,\s*/).map((x) => x.replace(/^(?:(?:it|he|she|they)'?(?:s|re)?|(?:his|her) name'?s?)\s+(?:called\s+|named\s+|is\s+)?(?=[A-ZÀ-Þ])/, "")).filter((x) => !/^(?:it|he|she|they)'?(?:s|re)?\b/i.test(x))) add(0, bareName(part) ?? undefined, { stated: true });
   if (somebody || hits.length) {
     for (const re of [AND_ALSO, TOO]) for (const m of t.matchAll(re)) add(m.index, m[1]);
     const me = t.match(AND_ME);

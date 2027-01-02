@@ -2,7 +2,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { and, desc, eq } from "drizzle-orm";
 import { TIME_PICK } from "@/server/core/extract";
 import {
-  db, agentRuns, messages as messagesTable, conversations, contacts, locations, tenants, leads, knowledgeFacts,
+  db, agentRuns, messages as messagesTable, conversations, contacts, tenants, leads, knowledgeFacts,
   type ToolCallRecord,
 } from "@/server/db";
 import { loadKnowledge } from "@/server/core/knowledge";
@@ -13,6 +13,8 @@ import { openCrisis } from "@/server/core/crisis";
 import { recall } from "@/server/memory/store";
 import { buildSystemPrompt } from "./prompt";
 import { peopleFor } from "@/server/core/for-whom";
+import { mainLocation } from "@/server/core/location";
+import { staysPut } from "@/server/core/ways";
 import { TOOL_DEFS, executeTool, availabilityChecked, type AgentContext } from "./tools";
 import { getProvider, type LlmHistory, type ToolSpec } from "./providers";
 import { qualifyFromTranscript } from "./post-turn";
@@ -447,7 +449,7 @@ export async function* runVoiceTurn(opts: {
     columns: { id: true }, where: eq(messagesTable.id, opts.inboundMessageId!),
   }));
 
-  const location = await db.query.locations.findFirst({ where: eq(locations.tenantId, tenant.id) });
+  const location = await mainLocation(tenant.id);
 
   const history = await db.query.messages.findMany({
     where: eq(messagesTable.conversationId, conversation.id),
@@ -913,7 +915,7 @@ export async function* runVoiceTurn(opts: {
   if (isUrgent(heard)) {
     notes.push(
       "# Urgent\nThis caller has an urgent problem. Say plainly that you'll treat it as urgent " +
-      "and get someone out as soon as possible, then offer the EARLIEST open slot. Do not ask " +
+      `and ${staysPut(knowledge.ways ?? []) ? "see them" : "get someone out"} as soon as possible, then offer the EARLIEST open slot. Do not ask ` +
       "who is looking after anyone; that is not your business.",
     );
   }

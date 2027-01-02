@@ -41,6 +41,29 @@
   var seen = {};
   state.messages.forEach(function (m) { if (m.id) seen[m.id] = true; });
 
+  // ── how the visitor reached this site ─────────────────────────────────
+  // Read on the first page they open and kept until the tab closes, because
+  // they may open the chat several pages later. Only the linking site's name,
+  // never its full address. The server keeps just "an AI assistant" or nothing.
+  function arrival() {
+    var key = "leadgen-from:" + tenant, from = {};
+    try {
+      var kept = JSON.parse(sessionStorage.getItem(key) || "null");
+      if (kept) return kept;
+    } catch (e) { /* blocked storage: use this page */ }
+    try {
+      var tag = new URLSearchParams(location.search).get("utm_source");
+      if (tag) from.utmSource = tag.slice(0, 100);
+      if (document.referrer) {
+        var origin = new URL(document.referrer).origin;
+        if (origin !== location.origin) from.referrer = origin;
+      }
+    } catch (e) { /* unreadable: leave it out */ }
+    try { sessionStorage.setItem(key, JSON.stringify(from)); } catch (e) { /* private mode: fine */ }
+    return from;
+  }
+  var from = arrival();
+
   // ── DOM ───────────────────────────────────────────────────────────────
   var host = document.createElement("div");
   host.setAttribute("data-leadgen-chat", "");
@@ -152,6 +175,7 @@
       body: JSON.stringify({
         tenant: tenant, sessionId: state.sessionId, text: text,
         clientMessageId: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+        referrer: from.referrer, utmSource: from.utmSource,
       }),
     }).then(function (r) {
       return r.json().then(function (data) { return { ok: r.ok, status: r.status, data: data }; });

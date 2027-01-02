@@ -1,21 +1,29 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireOwner } from "@/server/auth/owner";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { cancelInvite, invite, newPasswordLink, removeAccess } from "@/server/auth/accounts";
+import { getViewer, requireBusiness } from "@/server/auth/viewer";
 import {
-  addWebhook, disableIntake, getTenant, removeStaff, removeWebhook, rotateCalendarToken, rotateIntakeKey, setSourceSpend, setWebchatOrigins,
+  addWebhook, disableIntake, removeStaff, removeWebhook, rotateCalendarToken, rotateIntakeKey, setBookingsAtOnce, setAddress, setNotOffered, setSourceSpend, setWays, setWebchatOrigins,
   updateBusiness, upsertStaff,
 } from "@/server/settings";
+import type { BusinessHours } from "@/server/db";
+import type { Address } from "@/server/core/ways";
+import { saveHours, type HoursSaved } from "@/server/features/hours";
 import { loadPrices, reviewPrices, savePrices, type PriceEdit, type PriceFailure, type PriceList } from "@/server/features/prices";
+
+import { connectCookie } from "@/server/integrations/calendar-provider";
+import { disconnectCalendar, startConnect } from "@/server/integrations/calendar-sync";
 
 /** What a form shows after submitting: an error, or something to copy once. */
 export type ActionState = { error?: string; saved?: string; reveal?: string } | undefined;
+/** The same for a form with several fields: each error beside its own. */
+export type FormState = ActionState | { errors: Record<string, string>; saved?: undefined };
 
 async function tenantOrThrow() {
-  await requireOwner();
-  const tenant = await getTenant();
-  if (!tenant) throw new Error("tenant not found — run npm run seed");
-  return tenant;
+  return (await requireBusiness("owner")).tenant;
 }
 
 const done = (saved: string, reveal?: string): ActionState => {
@@ -31,6 +39,38 @@ export async function saveBusiness(_: ActionState, form: FormData): Promise<Acti
     asrContext: String(form.get("asrContext") ?? ""),
   });
   return r.ok ? done("Saved.") : { error: r.error };
+}
+
+export async function saveNotOffered(text: string): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const r = await setNotOffered(t.id, String(text));
+  return r.ok ? done(r.value ? "Saved." : "Saved. Nothing is listed.") : { error: r.error };
+}
+
+export async function saveAtOnce(text: string): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const r = await setBookingsAtOnce(t.id, String(text));
+  return r.ok ? done("Saved.") : { error: r.error };
+}
+
+export async function saveWays(ways: string[], areas: Record<string, string>, share: boolean): Promise<FormState> {
+  const t = await tenantOrThrow();
+  const clean = Object.fromEntries(Object.entries(areas ?? {}).map(([k, v]) => [k, String(v)]));
+  const r = await setWays(t.id, Array.isArray(ways) ? ways : [], clean, share === true);
+  return r.ok ? done("Saved.") : { errors: { [r.field ?? "ways"]: r.error } };
+}
+
+export async function saveAddress(locationId: string, a: Address, share: boolean): Promise<FormState> {
+  const t = await tenantOrThrow();
+  const r = await setAddress(t.id, String(locationId), { street: String(a?.street), city: String(a?.city), region: String(a?.region), postcode: String(a?.postcode) }, share === true);
+  return r.ok ? done("Saved. The assistant uses this from its next reply.") : { errors: r.errors };
+}
+
+export async function saveOpeningHours(locationId: string, hours: BusinessHours[], was: BusinessHours[]): Promise<HoursSaved> {
+  const t = await tenantOrThrow();
+  const r = await saveHours(t.id, locationId, hours, was);
+  if (r.ok) revalidatePath("/settings");
+  return r;
 }
 
 export async function saveStaff(_: ActionState, form: FormData): Promise<ActionState> {
@@ -97,6 +137,21 @@ export async function newCalendarLink(_: ActionState): Promise<ActionState> {
   return done("New calendar link created. Any old subscription stops updating.");
 }
 
+export async function connectCalendar(form: FormData): Promise<void> {
+  const t = await tenantOrThrow();
+  const id = form.get("provider") === "outlook" ? "outlook" : "google";
+  const start = startConnect(id, t.id);
+  if (!start) redirect("/settings?calendar=not_set_up#calendar");
+  (await cookies()).set(connectCookie(id), start.cookie, start.cookieOptions);
+  redirect(start.url);
+}
+
+export async function disconnectOwnCalendar(): Promise<void> {
+  const t = await tenantOrThrow();
+  const { left } = await disconnectCalendar(t.id);
+  redirect(`/settings${left ? `?calendar=left_${left}` : ""}#calendar`);
+}
+
 /** What a save would change, without saving it. */
 export async function checkPriceEdit(edit: PriceEdit) {
   const t = await tenantOrThrow();
@@ -114,4 +169,37 @@ export async function savePriceEdit(edit: PriceEdit): Promise<{ ok: true; list: 
 export async function latestPrices(): Promise<PriceList> {
   const t = await tenantOrThrow();
   return (await loadPrices(t.id))!;
+}
+
+/* ── Who can sign in ────────────────────────────────────────────────────── */
+
+const joinLink = (token: string) => `${(process.env.APP_URL ?? "http://localhost:3100").replace(/\/$/, "")}/join/${token}`;
+
+export async function invitePerson(_: ActionState, form: FormData): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const viewer = await getViewer();
+  if (!viewer) return { error: "Sign in again." };
+  const r = await invite(t.id, String(form.get("email") ?? ""), String(form.get("role") ?? ""), viewer.kind === "account" ? viewer.id : null);
+  return r.ok ? done(`Send this link to ${r.email} yourself. It works once, for 7 days, and isn't shown again. Anyone who has it can use it.`, joinLink(r.token)) : { error: r.error };
+}
+
+export async function cancelInvitation(form: FormData): Promise<void> {
+  const t = await tenantOrThrow();
+  await cancelInvite(t.id, String(form.get("id")));
+  revalidatePath("/settings");
+}
+
+export async function removePerson(_: ActionState, form: FormData): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  const viewer = await getViewer();
+  const r = await removeAccess(t.id, String(form.get("id")), viewer?.kind === "operator");
+  return r.ok ? done("Removed.") : { error: r.error };
+}
+
+/** The operator's alone: the person making the link could use it, and that account may open other businesses too. */
+export async function newPassword(_: ActionState, form: FormData): Promise<ActionState> {
+  const t = await tenantOrThrow();
+  if ((await getViewer())?.kind !== "operator") return { error: "Only the operator can do this." };
+  const r = await newPasswordLink(t.id, String(form.get("id")));
+  return r.ok ? { saved: `Check it really is ${r.email} asking, then send them this. It works once, for a day.`, reveal: joinLink(r.token) } : { error: r.error };
 }

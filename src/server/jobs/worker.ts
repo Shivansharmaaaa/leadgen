@@ -1,6 +1,7 @@
 import { and, asc, eq, lte, or, isNull, lt, sql } from "drizzle-orm";
 import { ensureRecurringJobs } from "./schedule";
 import { db, jobs } from "@/server/db";
+import { syncDueCalendars } from "@/server/integrations/calendar-sync";
 import { HANDLERS } from "./handlers";
 
 /**
@@ -74,11 +75,18 @@ export async function runOnce(): Promise<{ ran: boolean; type?: string; result?:
   }
 }
 
+/** On its own timer: a slow calendar must not hold up the queue, nor a long job the calendar. */
+export function keepCalendarsSynced(pollMs: number, tenantId?: string): () => void {
+  const timer = setInterval(() => void syncDueCalendars(tenantId).catch((err) => console.error("[worker] calendar sync failed", (err as Error).message)), pollMs);
+  return () => clearInterval(timer);
+}
+
 /** Long-running loop. `npm run worker`. */
 export async function runWorker(opts: { pollMs?: number; signal?: AbortSignal } = {}) {
   const pollMs = opts.pollMs ?? 2000;
   console.log(`[worker] started — polling every ${pollMs}ms`);
   let lastScheduled = 0;
+  const stopCalendars = keepCalendarsSynced(pollMs);
 
   while (!opts.signal?.aborted) {
     // Recurring jobs (morning digest, nightly retrain): idempotent per day.
@@ -102,5 +110,6 @@ export async function runWorker(opts: { pollMs?: number; signal?: AbortSignal } 
     }
     await new Promise((r) => setTimeout(r, pollMs));
   }
+  stopCalendars();
   console.log("[worker] stopped");
 }

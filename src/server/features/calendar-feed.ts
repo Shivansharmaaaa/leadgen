@@ -1,5 +1,6 @@
 import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db, appointments, contacts, tenants } from "@/server/db";
+import { whoIsComing } from "./booked-for";
 
 /**
  * FEATURE 17 — booked jobs in the owner's own calendar.
@@ -39,7 +40,7 @@ export async function calendarFeed(tenantId: string, now = new Date()): Promise<
     `X-WR-CALNAME:${text(`${business} jobs`)}`, "X-PUBLISHED-TTL:PT15M", "REFRESH-INTERVAL;VALUE=DURATION:PT15M",
   ];
   for (const { a, name, phone } of rows) {
-    const who = name ?? phone ?? "Customer";
+    const who = whoIsComing(a.notes, name ?? phone ?? "Customer");
     const notes = [
       phone ? `Phone: ${phone}` : null,
       a.notes ? `Notes: ${a.notes}` : null,

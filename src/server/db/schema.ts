@@ -1,6 +1,6 @@
 import {
   pgTable, pgEnum, uuid, text, timestamp, jsonb, integer, boolean,
-  numeric, index, uniqueIndex, primaryKey, vector, serial,
+  numeric, index, uniqueIndex, primaryKey, vector, serial, date,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -293,6 +293,30 @@ export const appointments = pgTable("appointments", {
   rescheduleRequestedAt: timestamp("reschedule_requested_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("appointments_tenant_idx").on(t.tenantId, t.startsAt)]);
+
+/**
+ * A quote the owner sent, entered and edited by a person, never by the AI.
+ * "Expired" is not a status: it is valid_until compared with today.
+ */
+export const quotes = pgTable("quotes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  contactId: uuid("contact_id").notNull().references(() => contacts.id, { onDelete: "cascade" }),
+  leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  service: text("service").notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  currency: text("currency").notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+  /** The last day it holds, on the business's calendar. Null = no end date. */
+  validUntil: date("valid_until"),
+  status: text("status").$type<"sent" | "accepted" | "declined">().notNull().default("sent"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("quotes_tenant_idx").on(t.tenantId, t.status, t.sentAt),
+  index("quotes_contact_idx").on(t.contactId),
+]);
 
 export const calls = pgTable("calls", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -731,4 +755,129 @@ export const prospectOutcomes = pgTable("prospect_outcomes", {
 export const prospectPlaces = pgTable("prospect_places", {
   placeId: text("place_id").primaryKey(),
   foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The owner's own calendar (server/integrations/calendar-sync.ts)
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const calendarConnections = pgTable("calendar_connections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().unique().references(() => tenants.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull().default("google"),
+  /** connected | reconnect (access was withdrawn; the owner has to connect again) */
+  status: text("status").notNull().default("connected"),
+  /** Both sealed with TOKEN_ENCRYPTION_KEY for this tenant. Never log, return or render them. */
+  refreshToken: text("refresh_token").notNull(),
+  accessToken: text("access_token"),
+  accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }),
+  /** Which Outlook calendar, so connecting another account is noticed. Null for Google, where an id of ours can't be in two. */
+  accountId: text("account_id"),
+  /** What the calendar is called, usually the account's address, so the owner can see which one it is. */
+  calendarName: text("calendar_name"),
+  /** When the owner is busy, as [start, end] in epoch ms. Times only: no titles, guests or ids. */
+  busy: jsonb("busy").$type<[start: number, end: number][]>().notNull().default(sql`'[]'::jsonb`),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+  nextSyncAt: timestamp("next_sync_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Held by the worker syncing it; a crashed worker's hold runs out. */
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  failures: integer("failures").notNull().default(0),
+  /** A short code, never Google's own words. */
+  lastError: text("last_error"),
+}, (t) => [index("calendar_connections_due_idx").on(t.status, t.nextSyncAt)]);
+
+/** One booking's event in that calendar, and what both sides said when they last agreed. */
+export const calendarLinks = pgTable("calendar_links", {
+  /** Derived from the appointment's id, so a retry can't create a second event. */
+  eventId: text("event_id").primaryKey(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  connectionId: uuid("connection_id").notNull().references(() => calendarConnections.id, { onDelete: "cascade" }),
+  /** Null once the appointment is gone (its customer was erased): the event must go too. */
+  appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+  /** What Outlook calls the event. Null for Google, which uses our id. */
+  remoteId: text("remote_id"),
+  /** "start/end/status" as last written to Google, or "cancelled". Null until the first write is known to have worked. */
+  pushed: text("pushed"),
+  /** "start/end" Google had when we last agreed. Anything else there now is the owner's change. */
+  googleTime: text("google_time"),
+  /** moved | deleted | all_day | clash: something the owner should tell the customer or sort out. */
+  flag: text("flag"),
+  flagDetail: jsonb("flag_detail").$type<{ from?: string; to?: string; overlaps?: boolean }>(),
+  flaggedAt: timestamp("flagged_at", { withTimezone: true }),
+}, (t) => [index("calendar_links_tenant_idx").on(t.tenantId), index("calendar_links_appointment_idx").on(t.appointmentId)]);
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Sign-in accounts. Unlike everything above, a person is not inside one
+ * tenant: what they may see is their rows in account_access, and nothing else.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const accounts = pgTable("accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Lower case. */
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  /** Tries since the last success; see checkPassword. */
+  failedLogins: integer("failed_logins").notNull().default(0),
+  failedAt: timestamp("failed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const accountAccess = pgTable("account_access", {
+  accountId: uuid("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  role: text("role").$type<"owner" | "staff">().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.accountId, t.tenantId] }), index("account_access_tenant_idx").on(t.tenantId)]);
+
+/** Only a hash of the cookie is kept, so reading this table signs nobody in. */
+export const accountSessions = pgTable("account_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  accountId: uuid("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (t) => [index("account_sessions_account_idx").on(t.accountId)]);
+
+/** A one-use link: an invitation to a business, or (accountId set, no tenant) a new password. */
+export const accountInvites = pgTable("account_invites", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tokenHash: text("token_hash").notNull().unique(),
+  email: text("email").notNull(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  role: text("role").$type<"owner" | "staff">(),
+  accountId: uuid("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+  /** The owner who made it, or null for the operator. It goes when they do. */
+  invitedBy: uuid("invited_by").references(() => accounts.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (t) => [uniqueIndex("account_invites_tenant_email_idx").on(t.tenantId, t.email), index("account_invites_account_idx").on(t.accountId)]);
+
+/** Guesses at the operator's password. The key holds a hash, never an address. See auth/throttle.ts. */
+export const loginTries = pgTable("login_tries", {
+  key: text("key").primaryKey(),
+  tries: integer("tries").notNull(),
+  since: timestamp("since", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Billing. A copy of what Stripe says, never the other way round: no card
+ * details, and nothing here turns the assistant on or off.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const billing = pgTable("billing", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  /** Made with a live key. A customer from Stripe's test mode doesn't exist in live mode, or the reverse. */
+  live: boolean("live").notNull(),
+  customerId: text("customer_id").unique(),
+  subscriptionId: text("subscription_id"),
+  /** Stripe's own word: active, trialing, past_due, unpaid, paused, incomplete, canceled. Null before the first. */
+  status: text("status"),
+  quantity: integer("quantity"),
+  unitAmount: integer("unit_amount"),
+  currency: text("currency"),
+  /** When the period, or the free trial, ends. */
+  periodEnd: timestamp("period_end", { withTimezone: true }),
+  /** Set once the owner has cancelled: it runs until then. */
+  endsAt: timestamp("ends_at", { withTimezone: true }),
+  /** More than one means they are paying twice, and a person has to sort it out. */
+  liveSubscriptions: integer("live_subscriptions").notNull().default(0),
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
 });

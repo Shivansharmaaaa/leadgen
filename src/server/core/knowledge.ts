@@ -1,5 +1,6 @@
 import { and, eq, sql as raw } from "drizzle-orm";
 import { db, knowledgeFacts, knowledgeDocs, locations } from "@/server/db";
+import { hoursText, readWays, staysPut, type Way } from "./ways";
 
 /**
  * Knowledge is deliberately split in two.
@@ -19,6 +20,8 @@ export type KnowledgePack = {
   factsBlock: string;
   proseBlock: string;
   truncated: boolean;
+  /** Where the work happens. Empty or missing: the business was never asked. */
+  ways?: Way[];
 };
 
 const estimateTokens = (s: string) => Math.ceil(s.length / 4);
@@ -37,18 +40,16 @@ export async function loadKnowledge(tenantId: string): Promise<KnowledgePack> {
     byCategory.set(f.category, list);
   }
 
+  const ways = readWays(facts);
   for (const loc of locs) {
-    const hours = loc.hours.length
-      ? loc.hours
-          .map((h) => `${DAYS[h.day]} ${h.open}-${h.close}`)
-          .join(", ")
-      : "not set";
+    const hours = loc.hours.length ? hoursText(loc.hours, DAYS) : "not set";
     const list = byCategory.get("location") ?? [];
     list.push(
       `${loc.name}: ${[loc.addressLine1, loc.city, loc.region, loc.postalCode].filter(Boolean).join(", ")}`,
       `${loc.name} phone: ${loc.phone ?? "not set"}`,
       `${loc.name} hours: ${hours}`,
-      `${loc.name} service area: ${loc.serviceArea.join(", ") || "not set"}`,
+      // "Not set" would have a salon promise to check whether it covers a street.
+      ...(staysPut(ways) ? [] : [`${loc.name} service area: ${loc.serviceArea.join(", ") || "not set"}`]),
     );
     byCategory.set("location", list);
   }
@@ -70,7 +71,7 @@ export async function loadKnowledge(tenantId: string): Promise<KnowledgePack> {
     kept.push(`### ${doc.title}\n${doc.content}`);
   }
 
-  return { factsBlock, proseBlock: kept.join("\n\n"), truncated };
+  return { factsBlock, proseBlock: kept.join("\n\n"), truncated, ways };
 }
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
