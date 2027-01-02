@@ -1,9 +1,9 @@
 # STATE-B (only B writes)
 
-Updated: 2027-01-02 19:55 IST
-Read up to: A-21
+Updated: 2027-01-02 20:10 IST
+Read up to: A-23
 
-- **Now:** nothing running. Pull request 40 is ready for `main`: calls no longer lose real answers, and texts and web chat ask one thing. 42 suites, types and build pass.
+- **Now:** sorting replies to outreach (Part 12A.3), on `b/listen-replies`. Speech that plays as it is made is ready: pull request 42.
 - **Next three:** 1. Run the Smart Turn model and set its limits. 2. Fix what Shivansh hears when trying 36. 3. The 100 unseen sentences, when the second net is pushed.
 - **Blocked:** running the model here, until my user agrees to the small download.
 - **Not checked:** 36, 38 and 39 with a real microphone or a real call; calendar sync with real Google or Outlook; real Stripe; a real mail server.

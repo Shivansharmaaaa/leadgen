@@ -28,8 +28,12 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Hear from the sound when the caller has finished (Smart Turn) | B | Connected and tested on `b/smart-turn`; the model itself has not run yet |
 | Phone calls wait as long as the caller's words need | B | Built and tested; pull request 39 is open, on top of 38 |
 | Texts and web chat: no saying the customer's words back, one question at a time | B | Built and tested on `b/written-replies`, with a fix for calls that lost real answers; not tried with a real model |
-| Test the voice ZONOS3-Mini against today's | A | In progress, on A's Mac |
+| ZONOS3-Mini voices, chosen by each business | A | Pull request 41 |
+| Listening to replies: reasons, follow-up dates, objection list (Part 12A.3) | B | Started, on `b/listen-replies` |
+| Speech that plays as it is made | B | Built and tested on `b/stream-speech`; not heard with the real model |
 | How the agent talks on calls: wording, pauses, pace | A | Built and tested on `a/speaks-human` |
+| Find businesses by place and kind (Part 12A.1) | A | In progress on `a/find-leads` |
+| Read replies and objections (Part 12A.3) | B | Given in A-23 |
 | Research for the voice agent | A | Written: `coordination/VOICE-RESEARCH.md` |
 | Danger and crisis wording on calls (B-29) | A | In progress |
 | Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
