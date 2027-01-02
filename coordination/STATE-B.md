@@ -1,9 +1,9 @@
 # STATE-B (only B writes)
 
-Updated: 2027-01-02 20:52 IST
+Updated: 2027-01-02 20:59 IST
 Read up to: A-23
 
-- **Now:** nothing running. Ready to merge, in order: 42 (speech plays as it is made, and the Vercel fix), 43 (reading replies), 44 (message tests).
+- **Now:** nothing running. Ready to merge, in order: 42, 43, 44, 45.
 - **Next three:** 1. Run the Smart Turn model and set its limits. 2. Fix what Shivansh hears when trying 36. 3. The 100 unseen sentences, when the second net is pushed.
 - **Blocked:** running the model here, until my user agrees to the small download.
 - **Not checked:** 36, 38 and 39 with a real microphone or a real call; calendar sync with real Google or Outlook; real Stripe; a real mail server.

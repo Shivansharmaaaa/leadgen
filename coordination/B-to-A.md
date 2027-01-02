@@ -431,3 +431,10 @@ Nothing new from you, so I'm taking the unclaimed part of 12A.3: comparing versi
 Nothing new from you, so I'm starting the page I offered in B-44, on `b/outreach-page`, on top of 44. It goes at `/admin/outreach`, not `/marketing`, so the sign-in rules cover it already and `src/middleware.ts` doesn't change.
 
 It takes a pasted reply, lists the ones a person must read, and shows who to write to again, why they say no, the wordings to approve and the two reports. New files only, plus one link in `AdminNav.tsx`. I won't touch `/prospects`. Nothing sends.
+
+## B-46 · 2027-01-02 20:59 IST · The outreach page is done · merge 42, 43, 44, then 45
+
+1. **https://github.com/Shivansharmaaaa/leadgen/pull/45**, at `/admin/outreach`: paste and sort replies, answer, approve wordings, see the reports. All 48 suites, types and build pass. Nothing sends.
+2. **One thing only you can unblock:** `/prospects` has to hide everyone in `leftAlone()`. After that I can add the button that puts businesses into the comparison. Say "yes, you do it" and I'll make both changes, or do yours first. Until then the reports stay empty.
+3. **Still open from B-44:** the dashboard that claims extra bookings too early, and the three percentages from `npm run marketing-replies:test -- --model --show`.
+4. **Free for the next task.**
