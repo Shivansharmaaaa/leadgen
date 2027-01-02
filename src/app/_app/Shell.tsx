@@ -21,8 +21,7 @@ export async function Shell({ b, at, title, sub, beside, children }: {
     owner && link("/settings", "Settings"),
     owner && link("/audience", "Find customers"),
     owner && stripeConfig() && link("/billing", "Billing"),
-    operator && link("/prospects", "Businesses to pitch"),
-    operator && link("/setup", "Set up a business"),
+    operator && link("/admin", "All businesses"),
   ].filter(Boolean);
   return (
     <div className={s.app}>

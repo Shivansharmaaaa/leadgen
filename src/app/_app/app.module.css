@@ -10,6 +10,7 @@
 .rail a:hover { background: var(--accent-dim); }
 .rail a[aria-current="page"] { background: var(--yolk); font-weight: 700; }
 .mark { display: none !important; }
+.leave { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .count { min-width: 22px; padding: 2px 6px; background: var(--red); color: #fff; font-size: 0.8125rem; font-weight: 700; line-height: 18px; text-align: center; }
 .tabs { position: fixed; inset: auto 0 0; z-index: 4; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding-bottom: env(safe-area-inset-bottom); background: var(--panel); border-top: 3px solid var(--ink); }
 .tabs > a, .more summary { justify-content: center; min-height: 56px; font-size: 0.9375rem; }
@@ -100,6 +101,7 @@
   .tabs { position: static; display: block; padding: 0; }
   .tabs > a, .secondary a { justify-content: flex-start; min-height: 44px; padding: 0 20px; font-size: 1rem; }
   .tabs .count { margin-left: auto; }
+  .secondary .leave { padding: 0 20px; }
   .more { display: none; }
   .secondary { display: block; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
   .page { width: 100%; padding: 24px 40px 80px; }

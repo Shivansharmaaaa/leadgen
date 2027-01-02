@@ -1,17 +1,24 @@
 import Link from "next/link";
-import s from "./admin.module.css";
+import app from "@/app/_app/app.module.css";
 
-const LINKS = [["/admin", "Businesses"], ["/prospects", "To pitch"], ["/demos", "Demos"], ["/setup", "Set up"], ["/voice", "Try a call"]] as const;
+const MAIN = [["/admin", "Businesses"], ["/prospects", "To pitch"], ["/demos", "Demos"]] as const;
+const MORE = [["/setup", "Set up a business"], ["/voice", "Try a call"]] as const;
 
-/** Top of every operator page. */
+/** Beside every operator page: the same menu a business has, with the operator's own places in it. */
 export function AdminNav({ current }: { current: string }) {
+  const link = ([href, text]: readonly [string, string]) => <Link key={href} href={href} aria-current={href === current ? "page" : undefined}>{text}</Link>;
+  const more = <>
+    {MORE.map(link)}
+    {process.env.ADMIN_PASSWORD && <form action="/api/auth/logout" method="post"><button className={app.leave}>Sign out</button></form>}
+  </>;
   return (
-    <header className={s.bar}>
-      <Link href="/admin" className={s.mark}>Leadgen</Link>
-      <nav aria-label="Operator">
-        {LINKS.map(([href, text]) => <Link key={href} href={href} aria-current={href === current ? "page" : undefined}>{text}</Link>)}
+    <div className={`${app.rail} no-print`}>
+      <Link href="/admin" className={app.mark}>Leadgen</Link>
+      <nav aria-label="Operator" className={app.tabs}>
+        {MAIN.map(link)}
+        <div className={app.secondary}>{more}</div>
+        <details className={app.more}><summary>More</summary><div>{more}</div></details>
       </nav>
-      {process.env.ADMIN_PASSWORD && <form action="/api/auth/logout" method="post"><button>Sign out</button></form>}
-    </header>
+    </div>
   );
 }
