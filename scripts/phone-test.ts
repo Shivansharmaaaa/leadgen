@@ -61,16 +61,19 @@ function wav(pcm: Int16Array, rate: number): Buffer {
 /** Parakeet and Kokoro, as far as the phone server can tell. */
 const speech = {
   hears: [] as string[], heardBytes: [] as number[], spoken: [] as string[],
-  clipMs: 200, clipMsFor: {} as Record<string, number>, ttsDelayMs: 0, ttsDown: false,
+  finished: undefined as number | undefined, sttDelayMs: 0, sttFails: 0, clipMs: 200, clipMsFor: {} as Record<string, number>, ttsDelayMs: 0, ttsDown: false,
 };
 const engines = createServer((req, res) => {
   const chunks: Buffer[] = [];
   req.on("data", (c) => chunks.push(c)).on("end", async () => {
     const body = Buffer.concat(chunks);
     if (req.url === "/health") { res.end(JSON.stringify({ ok: true, speed: 0.92 })); return; }
-    if (req.url === "/transcribe") {
+    if (req.url?.startsWith("/transcribe")) {
       speech.heardBytes.push(body.length);
-      res.end(JSON.stringify({ text: speech.hears.shift() ?? "" }));
+      const ending = req.url.includes("ending=1"); // before the wait: a later test may change it
+      await sleep(speech.sttDelayMs);
+      if (speech.sttFails > 0) { speech.sttFails--; res.writeHead(500).end(); return; }
+      res.end(JSON.stringify({ text: speech.hears.shift() ?? "", ...(ending && speech.finished !== undefined ? { finished: speech.finished } : {}) }));
       return;
     }
     if (speech.ttsDown) { res.writeHead(500).end(); return; }
@@ -157,7 +160,7 @@ async function main() {
   };
   const vad = new Vad();
   check("steady line noise is not speech", run(vad, noise(3000, 900)) === "");
-  check("a voice over that noise is, and ends", run(vad, Int16Array.from([...tone(220, 8000, 600), ...noise(800, 900)])) === "start,end");
+  check("a voice over that noise is, and ends", run(vad, Int16Array.from([...tone(220, 8000, 600), ...noise(800, 900)])) === "start,pause,end");
   check("a click is not speech", run(vad, Int16Array.from([...tone(220, 8000, 60), ...noise(600, 900)])) === "");
   check("a noise that starts mid-call stops counting", (() => { const v = new Vad(); run(v, noise(2000, 50)); run(v, noise(9000, 2500)); return !v.speaking; })());
 
@@ -350,6 +353,47 @@ async function main() {
     check("there is one booking", (await db.query.appointments.findMany({ where: eq(appointments.tenantId, tenant.id) })).length === 1);
     speech.ttsDelayMs = 0;
     k.ws.close();
+
+    console.log("\nKnowing when they have finished");
+    /** Talks, then lets silence arrive in real time. The silence and the recogniser's wait, as the call logs them. */
+    const pause = async (text: string, o: { finished?: number; delay?: number; fails?: number; asked?: string } = {}) => {
+      const c = await dial();
+      if (o.asked) {
+        ScriptedProvider.enqueue(o.asked);
+        c.say("I need someone to look at my furnace.");
+        await until(() => speech.spoken.some((x) => o.asked!.includes(x)));
+        await sleep(100);
+        await until(() => c.silent);
+      }
+      Object.assign(speech, { finished: o.finished, sttDelayMs: o.delay ?? 0, sttFails: o.fails ?? 0 });
+      const log = console.log, before = speech.heardBytes.length;
+      let line = "";
+      console.log = (...a: unknown[]) => { const s = a.join(" "); if (s.includes(c.callSid) && s.includes("first audio")) line = s; log(...a); };
+      speech.hears.push(text);
+      c.talk();
+      for (let i = 0; i < 200 && !line; i++) { c.quiet(20); await sleep(20); }
+      console.log = log;
+      Object.assign(speech, { finished: undefined, sttDelayMs: 0, sttFails: 0 });
+      c.ws.close();
+      const [, endpoint, stt] = /endpoint (\d+), stt (\d+)/.exec(line) ?? [];
+      return { ms: Number(endpoint), stt: Number(stt), requests: speech.heardBytes.length - before };
+    };
+    const around = (ms: number, want: number) => ms >= want - 20 && ms <= want + 100;
+    const plain = await pause("My furnace is making a loud noise");
+    check("the words set the wait", around(plain.ms, 550), `${plain.ms} ms`);
+    check("… and are already read when it ends, in one request", plain.stt < 60 && plain.requests === 1, `${plain.stt} ms, ${plain.requests} request(s)`);
+    const question = await pause("Can you come out tomorrow");
+    check("a question is answered sooner", around(question.ms, 450), `${question.ms} ms`);
+    const done = await pause("My furnace is making a loud noise", { finished: 0.95 });
+    check("sounding finished is sooner still", around(done.ms, 300), `${done.ms} ms`);
+    const more = await pause("My furnace is making a loud noise", { finished: 0.1 });
+    check("sounding unfinished gets 1.2 s", around(more.ms, 1200), `${more.ms} ms`);
+    const number = await pause("416 555", { asked: "What's the best number to reach you?", finished: 0.99 });
+    check("half a phone number gets two seconds, as the agent asked for it", around(number.ms, 2000), `${number.ms} ms`);
+    const late = await pause("My furnace is making a loud noise", { delay: 800 });
+    check("a slow recogniser is waited for, and asked once", late.ms > 800 && late.ms < 1200 && late.requests === 1, `${late.ms} ms, ${late.requests} request(s)`);
+    const failed = await pause("My furnace is making a loud noise", { fails: 1 });
+    check("a failed look costs nothing: the usual silence, then another try", around(failed.ms, 500) && failed.requests === 2, `${failed.ms} ms, ${failed.requests} request(s)`);
 
     console.log("\nA gas leak");
     const g = await dial();

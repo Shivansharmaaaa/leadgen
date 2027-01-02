@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import { db, calls, type tenants } from "@/server/db";
 import { prepareTurn, recordInterrupted, type PlannedSentence } from "@/server/voice/turn";
 import { decodeUlaw, FRAME_BYTES, ULAW_SILENCE } from "./audio";
-import { synthesize, transcribe } from "./engines";
+import { silenceNeededMs } from "@/app/voice/turn-taking";
+import { synthesize, transcribe, type Heard } from "./engines";
 import { AGENT_HUNG_UP, openingLine, SAY_AGAIN } from "./link";
 import { Vad } from "./vad";
 
@@ -10,6 +11,8 @@ import { Vad } from "./vad";
 const START_MS = 140;
 /** Over the agent's voice it takes more, so a cough or a click does not cut a reply off. */
 const BARGE_MS = 260;
+/** The caller is never kept waiting longer than this for their words to be read. */
+const MAX_TRANSCRIBE_MS = 1_500;
 /** Quiet on both sides before the agent checks the caller is there, and again before it hangs up. */
 const IDLE_MS = 8_000;
 
@@ -42,6 +45,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class PhoneCall {
   private vad = new Vad();
   private turn: Turn | null = null;
+  /** What was said up to this silence, asked for as soon as it began. Null when that failed. */
+  private early: { silence: number; heard: Promise<Heard | null> } | null = null;
+  /** The agent's last question: "416" alone doesn't say it is half a phone number. */
+  private asking = "";
   /** Everything to say goes through here, in order. */
   private playing: Promise<void> = Promise.resolve();
   /** Sent to Twilio and not yet played, oldest first: Twilio returns each line's mark as it finishes. */
@@ -72,6 +79,7 @@ export class PhoneCall {
     const pcm = decodeUlaw(ulaw);
     const event = this.vad.push(pcm, this.unplayed.length ? BARGE_MS : START_MS);
     if (event?.type === "start") this.interrupt();
+    if (event?.type === "pause") this.listenForEnd(event.pcm);
     if (event?.type === "end") this.hear(event.pcm, event.silenceMs);
 
     // Counted in audio rather than by a timer: Twilio sends frames for as long as the call is up.
@@ -133,7 +141,27 @@ export class PhoneCall {
     }).catch((err) => this.log(`could not record an interrupted reply: ${message(err)}`));
   }
 
+  /** The caller has gone quiet: read what they said, and let that decide how long to wait for more. */
+  private listenForEnd(pcm: Int16Array) {
+    const silence = this.vad.silence;
+    const heard = transcribe(pcm, true).catch(() => null);
+    this.early = { silence, heard };
+    this.vad.endAfter(MAX_TRANSCRIBE_MS);
+    void heard.then((h) => {
+      // They spoke again, or the turn has ended already.
+      if (this.closed || this.ending || this.vad.silence !== silence || !this.vad.speaking) return;
+      // Cut off before anything was said back: both parts are one turn.
+      const t = this.turn, before = t && t.abort.signal.aborted && !t.sent && !t.booked ? t.text : "";
+      // No words, or no answer, and the usual silence applies.
+      this.vad.endAfter(h?.text ? silenceNeededMs(`${before} ${h.text}`, this.asking, h.finished ?? null) : undefined);
+      const end = this.vad.due();
+      if (end) this.hear(end.pcm, end.silenceMs);
+    });
+  }
+
   private hear(pcm: Int16Array, silenceMs: number) {
+    const early = this.early?.silence === this.vad.silence ? this.early.heard : null;
+    this.early = null;
     const endpoint = Date.now();
     const turn: Turn = {
       text: "", inboundId: null, conversationId: null, prior: this.turn, abort: new AbortController(),
@@ -141,12 +169,12 @@ export class PhoneCall {
       at: { speechEnd: endpoint - silenceMs, endpoint, stt: 0, sentence: 0 },
     };
     this.turn = turn;
-    turn.settled = this.run(turn, pcm).catch((err) => this.fail(err)).finally(() => { turn.done = true; });
+    turn.settled = this.run(turn, pcm, early).catch((err) => this.fail(err)).finally(() => { turn.done = true; });
   }
 
-  private async run(turn: Turn, pcm: Int16Array) {
+  private async run(turn: Turn, pcm: Int16Array, early: Promise<Heard | null> | null) {
     // The earlier turn has to finish first: until it does, a booking may still be on its way.
-    const [heard] = await Promise.all([transcribe(pcm), turn.prior?.settled]);
+    const [{ text: heard }] = await Promise.all([Promise.resolve(early).then((h) => h ?? transcribe(pcm)), turn.prior?.settled]);
     turn.at.stt = Date.now();
     const prior = turn.prior;
     turn.prior = null;
@@ -211,6 +239,7 @@ export class PhoneCall {
   private say(text: string, opts: { turn?: Turn; planned?: PlannedSentence; hold?: boolean } = {}) {
     const { turn, hold = false } = opts;
     if (this.closed) return;
+    if (text.includes("?")) this.asking = text;
     // Openers are pre-rendered at the engine's own speed, and another speed would miss them.
     const plan = opts.planned?.opener ? undefined : opts.planned?.delivery;
     const speed = plan && Math.abs(plan.rate - 1) >= 0.03 ? Math.round(this.o.speed * plan.rate * 100) / 100 : undefined;

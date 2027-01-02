@@ -188,7 +188,7 @@ const SOUNDS_FINISHED = 0.8, SOUNDS_UNFINISHED = 0.3;
  * Real silence wanted after the voice stops, by how finished the words are
  * and, when something has judged it, how finished they sounded.
  */
-function silenceNeededMs(text: string, lastAgent: string, finished: number | null): number {
+export function silenceNeededMs(text: string, lastAgent: string, finished: number | null): number {
   const t = text.trim();
   // Each group of a phone number sounds finished, so here only the words count.
   if (halfSpokenDetail(t, lastAgent)) return 2000;
