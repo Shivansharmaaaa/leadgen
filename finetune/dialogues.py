@@ -415,7 +415,7 @@ class Maple(Pack):
                         "credited if you retain us. Would you like me to hold {a}?"]},
         ]
         self.not_offered = [
-            {"q": ["Can you help me get a visa for Australia?", "Do you do UK visas as well?"],
+            {"q": ["My cousin wants to move to New Zealand, do you handle that?", "Do you do UK visas as well?"],
              "a": "We only handle immigration to Canada, sorry. Is there anything on the Canadian side I can help with?"},
             {"q": ["I want to appeal my refusal at the Federal Court.", "Can you represent me in Federal Court?"],
              "a": "We don't handle Federal Court appeals. A licensed consultant can look at your refusal and talk through your other "
