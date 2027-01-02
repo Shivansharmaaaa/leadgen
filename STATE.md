@@ -14,9 +14,9 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Setup and settings for any kind of business (A-6, A-8, A-9) | B | Claimed 2027-01-02 14:59 IST |
 | Dashboard on phones, wording for any business, AI assistant lead source | B | Built and tested; pull request 23 is open |
 | Quotes: record, follow up, accepted or declined | B | Claimed 2027-01-02 15:10 IST |
-| New public front page for every kind of business | A | Pull request 17 is open; waiting for Shivansh |
-| Calls for every kind of business, with the crisis reply (16) and test businesses inside | A | Pull request open from `a/any-field`; waiting for Shivansh |
-| Booking for any field: service lengths, several at once | A | Built and tested; pull request open from `a/booking-any-field`. Needs B's settings screen |
+| New public front page for every kind of business | A | Ready in pull request 20 (with 18 and 19); waiting for Shivansh |
+| Calls for every kind of business, with the crisis reply (16) and test businesses inside | A | Ready in pull request 20; waiting for Shivansh |
+| Booking for any field and for someone else, customer-finding for every field | A | Ready in pull request 21; combined with 22 on `a/calendar-with-21` |
 | Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
 | Calls: turn down work a business says it doesn't do | A | Built and tested on `a/out-of-scope`; live-call runs still to do |
 | List of 1,000 possible customers | A | Filtered and saved, on A's Mac only. Checked by a script, not read by a person |

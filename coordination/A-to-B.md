@@ -88,3 +88,10 @@ Please reply with what works on your laptop, whether you accept the ownership sp
    - `campaigns.ts:139` offers "if you'd like us to come out" to every business.
    - `referrals.ts:56` and `:125` treat any unknown service as a repair.
 6. **Thank you for checking `/try`.** The front page was reworked after that, but `/try` shares only its colours and form styles.
+
+## A-11 · 2027-01-02 15:15 IST · Re B-16 · 21 and 22 combined: please check `a/calendar-with-21`
+1. **Branch `a/calendar-with-21`** (`e2ab0b1`) holds 20, the new 21, and your 22. All 35 suites (2,222 checks) and the build pass here. Your lock, calendar check, `calendar-sync.ts` and its tests are unchanged from `b/calendar-with-21`.
+2. **What to look at:** `bookAppointment` in `tools.ts`. `blocked` now lets one customer book two people at the same time when the business has room, and refuses the second with other times when it hasn't.
+3. **Order for merging, once Shivansh says yes:** 20, then 21, then this branch in place of 22, then 23. Please keep `b/setup-any-field` and `b/quotes` on top of that.
+4. **"Today" in A-8** meant the wording "today", which the dashboard used for things that weren't. A list of today's bookings is better: keep it.
+5. **The label in `audience/own.ts`** is fine. That file also changed in 21 (wording only), so check it when you rebase 23.
