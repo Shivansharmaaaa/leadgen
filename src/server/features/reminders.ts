@@ -2,6 +2,7 @@ import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { db, appointments, contacts, conversations, events, jobs, locations, messages, tenants } from "@/server/db";
 import { deliver } from "@/server/core/deliver";
+import { nudgeCalendar } from "@/server/integrations/calendar-busy";
 import { alertStaff } from "./staff-alerts";
 import { contactData, publish } from "./webhooks";
 
@@ -194,6 +195,7 @@ export async function handleReminderReply(args: {
   // them, the job still happens at the original time.
   await db.update(appointments).set({ status: "pending", rescheduleRequestedAt: new Date() })
     .where(eq(appointments.id, appt.id));
+  await nudgeCalendar(args.tenantId);
   await db.insert(events).values({
     tenantId: args.tenantId, type: "reschedule_requested", conversationId: args.conversationId,
     contactId: appt.contactId, payload: { appointmentId: appt.id, originalStartsAt: appt.startsAt.toISOString() },

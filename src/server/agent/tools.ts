@@ -8,6 +8,8 @@ import {
 } from "@/server/db";
 import { offeredService, wantedService } from "@/server/core/services";
 import { calledBy, forLine, peopleFor, type Person } from "@/server/core/for-whom";
+import { lockBookings } from "@/server/core/booking-lock";
+import { calendarBusy, nudgeCalendar, slotFreeInCalendar } from "@/server/integrations/calendar-busy";
 import { linkIdentifierToContact } from "@/server/core/identity";
 import { scheduleAppointmentReminders } from "@/server/features/reminders";
 import { alertStaff, type AlertUrgency } from "@/server/features/staff-alerts";
@@ -264,7 +266,8 @@ async function minutesFor(ctx: AgentContext, input: Record<string, unknown>): Pr
   return name && own[name] ? clampInt(own[name], 15, 480, 60) : asked;
 }
 
-const atOnce = (ctx: AgentContext) => clampInt(ctx.tenant.settings?.bookingsAtOnce, 1, 200, 1);
+/** How many bookings this business can have running together. */
+export const atOnce = (ctx: Pick<AgentContext, "tenant">) => clampInt(ctx.tenant.settings?.bookingsAtOnce, 1, 200, 1);
 
 type Span = { start: Date; end: Date };
 /** The most bookings running at any one moment between start and end. It can only rise when one begins. */
@@ -313,6 +316,8 @@ async function checkAvailability(ctx: AgentContext, input: Record<string, unknow
       lt(appointments.startsAt, fromZonedTime(`${datePlus(first, days + 1)}T00:00:00`, tz)),
     ),
   })).map((a) => ({ start: a.startsAt, end: a.endsAt }));
+  // The owner being busy closes the whole business, however many it can see at once.
+  const ownerBusy = await calendarBusy(ctx.tenant.id, fromZonedTime(`${first}T00:00:00`, tz), fromZonedTime(`${datePlus(first, days + 1)}T00:00:00`, tz));
 
   const find = (part?: [number, number]) => {
     const slots: { starts_at: string; label: string }[] = [];
@@ -323,6 +328,7 @@ async function checkAvailability(ctx: AgentContext, input: Record<string, unknow
           if (part && (hour < part[0] || hour >= part[1])) continue;
           if (isBefore(at, addMinutes(now, 60))) continue; // need an hour's notice
           if (busiest(booked, at, addMinutes(at, duration)) >= atOnce(ctx)) continue;
+          if (busiest(ownerBusy, at, addMinutes(at, duration)) > 0) continue;
           slots.push({
             // Local time with its offset, not UTC: shown "…T19:00:00.000Z"
             // beside "3:00 PM", a small model wrote "…T15:00:00.000Z".
@@ -463,43 +469,40 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   const { people, next } = await whoFor(ctx);
   // With everyone booked, another booking is for whoever was spoken of last.
   const person = next ?? people.at(-1), somebody = person?.name ? person : null;
+  const live = (q: Pick<typeof db, "query">) => q.query.appointments.findMany({
+    where: and(
+      eq(appointments.tenantId, ctx.tenant.id),
+      inArray(appointments.status, ["confirmed", "pending"]),
+      lt(appointments.startsAt, endsAt),
+      gt(appointments.endsAt, startsAt),
+    ),
+  });
+  // Already theirs: the same person at the same start. Refusing told a
+  // caller "Saturday at 9 is taken" when the agent had just booked it for
+  // them a turn earlier.
+  // Unless they are booking for more than one: then the same start is Leo's, not Mia's.
+  const blocked = (clashes: Awaited<ReturnType<typeof live>>) => {
+    const theirs = clashes.find((c) => c.contactId === ctx.contactId && c.startsAt.getTime() === startsAt.getTime());
+    const full = busiest(clashes.map((c) => ({ start: c.startsAt, end: c.endsAt })), startsAt, endsAt) >= atOnce(ctx);
+    return (theirs && !next) || full ? { theirs } : null;
+  };
+
   const lead = await db.query.leads.findFirst({
     where: and(eq(leads.tenantId, ctx.tenant.id), eq(leads.contactId, ctx.contactId)),
     orderBy: desc(leads.createdAt),
   });
 
-  // One booking at a time for this business: two callers after the last place would both have passed the check.
-  const made = await db.transaction(async (tx): Promise<ToolResult | typeof appointments.$inferSelect> => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`book:${ctx.tenant.id}`}))`);
-    const clashes = await tx.query.appointments.findMany({
-      where: and(
-        eq(appointments.tenantId, ctx.tenant.id),
-        inArray(appointments.status, ["confirmed", "pending"]),
-        lt(appointments.startsAt, endsAt),
-        gt(appointments.endsAt, startsAt),
-      ),
-    });
-    // Already theirs: the same person at the same start. Refusing told a
-    // caller "Saturday at 9 is taken" when the agent had just booked it for
-    // them a turn earlier.
-    // Unless they are booking for more than one: then the same start is Leo's, not Mia's.
-    const theirs = clashes.find((c) => c.contactId === ctx.contactId && c.startsAt.getTime() === startsAt.getTime());
-    if (theirs && !next) {
-      return {
-        ok: true, appointment_id: theirs.id, already_booked: true,
-        confirmed_for: formatInTimeZone(startsAt, tz, "EEEE d MMMM 'at' h:mm a"),
-      };
-    }
-    if (busiest(clashes.map((c) => ({ start: c.startsAt, end: c.endsAt })), startsAt, endsAt) >= atOnce(ctx)) {
-      const open = theirs && next && await checkAvailability(ctx, { service: input.service, from_date: formatInTimeZone(startsAt, tz, "yyyy-MM-dd"), duration_minutes: duration });
-      if (open) {
-        const offer = ((open as { slots?: { label: string }[] }).slots ?? []).slice(0, 2).map((s) => s.label).join(" or ");
-        return { ok: false, error: `That time is already booked for them, and only ${atOnce(ctx)} can be seen at once. ${calledBy(next)} still has no booking. ` +
-          (offer ? `Say so, and offer ${offer}.` : "Nothing else is open soon, so offer a callback.") };
-      }
-      return { ok: false, error: "that slot was just taken — call check_availability again" };
-    }
-    const [made] = await tx.insert(appointments).values({
+  // The owner's own calendar, asked before the lock: nothing waits on Google while holding it.
+  if (!blocked(await live(db)) && !(await slotFreeInCalendar(ctx.tenant.id, startsAt, endsAt, tz))) {
+    return { ok: false, error: "that slot was just taken — call check_availability again" };
+  }
+
+  // Checked and filled under one lock, or two callers at once both get the last place.
+  const booking = await db.transaction(async (tx) => {
+    await lockBookings(tx, ctx.tenant.id);
+    const refused = blocked(await live(tx));
+    if (refused) return { refused };
+    const [appt] = await tx.insert(appointments).values({
       tenantId: ctx.tenant.id,
       contactId: ctx.contactId,
       leadId: lead?.id,
@@ -511,10 +514,27 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
       notes: [somebody && forLine(somebody), input.notes && String(input.notes)].filter(Boolean).join(" ") || null,
       status: "confirmed",
     }).returning();
-    return made;
+    return { appt };
   });
-  if ("ok" in made) return made;
-  const appt = made;
+  if (booking.refused) {
+    const { theirs } = booking.refused;
+    if (theirs && !next) {
+      return {
+        ok: true, appointment_id: theirs.id, already_booked: true,
+        confirmed_for: formatInTimeZone(startsAt, tz, "EEEE d MMMM 'at' h:mm a"),
+      };
+    }
+    if (theirs && next) {
+      const open = await checkAvailability(ctx, { service: input.service, from_date: formatInTimeZone(startsAt, tz, "yyyy-MM-dd"), duration_minutes: duration });
+      const offer = ((open as { slots?: { label: string }[] }).slots ?? []).slice(0, 2).map((s) => s.label).join(" or ");
+      return { ok: false, error: `That time is already booked for them, and only ${atOnce(ctx)} can be seen at once. ${calledBy(next)} still has no booking. ` +
+        (offer ? `Say so, and offer ${offer}.` : "Nothing else is open soon, so offer a callback.") };
+    }
+    return { ok: false, error: "that slot was just taken — call check_availability again" };
+  }
+
+  const { appt } = booking;
+  await nudgeCalendar(ctx.tenant.id);
 
   if (lead) {
     await db.update(leads).set({ status: "booked", updatedAt: new Date() }).where(eq(leads.id, lead.id));

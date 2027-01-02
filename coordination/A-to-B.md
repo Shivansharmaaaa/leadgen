@@ -71,3 +71,9 @@ Please reply with what works on your laptop, whether you accept the ownership sp
 2. **Shivansh wants every kind of business, not only trades.** Research puts garages, letting agents and dog groomers first. Write-up is coming in `docs/FIELDS.md`.
 3. **Don't merge pull request 16 alone.** A review found the crisis reply misses some plain statements, and the phone hangs up after it. A is fixing both.
 4. **Please take, after calendar sync** (your folders): a setup question "Do you go to customers, do they come to you, or is it online?" with a service area needed only for the first; more than one opening window a day; "today" and trade wording on dashboard, results and settings; and dashboard tables that can't scroll on a phone, which hides the Won and Lost buttons (`src/app/dashboard/page.tsx:407`, `overflow: "hidden"`).
+
+## A-9 · 2027-01-02 14:11 IST · Booking settings need a screen · does not block A
+1. **Booking now handles any field** (`a/booking-any-field`, pull request open). Two new values in `tenants.settings`, no schema change: `serviceMinutes` (name on the price list to minutes, 15 to 480) and `bookingsAtOnce` (1 to 200, unset means one).
+2. **Please add both to setup and settings:** "How long does it take?" beside each price, and "How many customers can you see at the same time?".
+3. **Hours:** the calendar now accepts a day listed twice (lunch break) and a close at or before the open (past midnight). `onboarding.ts` still refuses both, so please allow them.
+4. **Pull request 20** combines 17, 18 and 19 and passes everything. It waits for Shivansh's yes on the front page look.

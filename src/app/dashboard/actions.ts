@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/server/auth/owner";
 import { launchReactivation, type LaunchReport } from "@/server/features/campaigns";
 import { recordAppointmentOutcome, setLeadOutcome, type Outcome } from "@/server/features/appointment-outcomes";
+import { resolveCalendarFlag } from "@/server/integrations/calendar-sync";
 import { getTenant } from "@/server/settings";
 
 export type LaunchState = { error?: string; report?: LaunchReport } | undefined;
@@ -26,6 +27,14 @@ export async function closeJob(form: FormData): Promise<void> {
   const outcome = String(form.get("outcome")) as Outcome;
   if (!["completed", "no_show", "cancelled"].includes(outcome)) return;
   await recordAppointmentOutcome(tenant.id, String(form.get("appointmentId")), outcome, "owner via dashboard");
+  revalidatePath("/dashboard");
+}
+
+export async function calendarChangeDone(form: FormData): Promise<void> {
+  await requireOwner();
+  const tenant = await getTenant();
+  if (!tenant) return;
+  await resolveCalendarFlag(tenant.id, String(form.get("eventId")));
   revalidatePath("/dashboard");
 }
 

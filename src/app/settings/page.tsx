@@ -8,10 +8,13 @@ import { loadPrices } from "@/server/features/prices";
 import { deleteStaff, deleteWebhook } from "./actions";
 import { BusinessForm, CalendarPanel, IntakePanel, OriginsForm, SpendForm, StaffForm, WebhookForm } from "./forms";
 import { PricesEditor } from "./PricesEditor";
+import { GoogleCalendar } from "./GoogleCalendar";
+import { calendarStatus } from "@/server/integrations/calendar-sync";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ google?: string }> }) {
+  const { google } = await searchParams;
   const tenant = await getTenant();
   if (!tenant) {
     return <main style={{ maxWidth: 600, margin: "0 auto", padding: 64 }}><h1>No tenant found</h1>
@@ -95,7 +98,11 @@ content-type: application/json
         <OriginsForm origins={s.webchatOrigins ?? []} />
       </Section>
 
-      <Section title="Jobs in your calendar" hint="Subscribe to this link in Google Calendar (Other calendars → From URL), Apple Calendar or Outlook, and every booking appears with the customer's name and number. It carries customer details: share it only with your team.">
+      <Section id="google-calendar" title="Google Calendar" hint="Bookings go into your calendar within seconds, with the customer's name and number, and anything you mark as busy there stops being offered. Move or delete a booking in Google and it changes here too; you tell the customer. Uses your main calendar. Anyone you share that calendar with sees these details.">
+        <GoogleCalendar status={await calendarStatus(tenant.id)} result={google} tz={tenant.timezone} />
+      </Section>
+
+      <Section title="Jobs in your calendar" hint="For Apple Calendar, Outlook, or Google without connecting it above. Subscribe to this link (in Google: Other calendars → From URL) and every booking appears with the customer's name and number. It carries customer details: share it only with your team.">
         <CalendarPanel url={s.calendarToken ? `${app}/api/calendar/${s.calendarToken}.ics` : null} />
       </Section>
 
@@ -134,9 +141,9 @@ content-type: application/json
   );
 }
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function Section({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section style={{ marginBottom: 36, padding: 20, background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "var(--radius)" }}>
+    <section id={id} style={{ marginBottom: 36, padding: 20, background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "var(--radius)" }}>
       <h2 style={{ fontSize: 15, textTransform: "uppercase", letterSpacing: 0.6, color: "var(--muted)", margin: "0 0 4px" }}>{title}</h2>
       {hint && <p style={{ color: "var(--muted)", fontSize: 13, margin: "0 0 14px" }}>{hint}</p>}
       {children}

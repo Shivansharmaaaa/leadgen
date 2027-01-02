@@ -178,6 +178,41 @@ async function main() {
     check("back-to-back slots are not a clash", backToBack.ok === true, String(backToBack.error ?? ""));
     const tunedJobs = await jobsFor(String(backToBack.appointment_id));
     check("booking through the tool schedules its reminders", tunedJobs.length >= 1, `${tunedJobs.length} job(s)`);
+
+    const callers = await db.insert(contacts).values(Array.from({ length: 6 }, (_, i) => ({
+      tenantId: tenant.id, displayName: `Caller ${i}`, primaryPhone: `+1617555021${i}`,
+    }))).returning();
+    const rush = local(10, "15:00");
+    const answers = await Promise.all(callers.map((c) =>
+      executeTool({ ...ctx, contactId: c.id }, "book_appointment", { service: "Tune-up", starts_at: offered(rush) })));
+    const held = await db.query.appointments.findMany({ where: and(eq(appointments.tenantId, tenant.id), eq(appointments.startsAt, rush)) });
+    check("six callers want one slot at once: one gets it, five are told it's taken",
+      held.length === 1 && answers.filter((a) => a.ok).length === 1 && answers.filter((a) => /just taken/.test(String(a.error))).length === 5,
+      `${held.length} booked`);
+
+    console.log("\nDays when the clocks change");
+    const year = new Date().getUTCFullYear() + 1;
+    const sunday = (month: number, nth: number) => { // month 1-12
+      const first = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+      return new Date(Date.UTC(year, month - 1, 1 + ((7 - first) % 7) + (nth - 1) * 7));
+    };
+    const oneSlotADay = { ...location, hours: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: "09:00", close: "11:00" })) };
+    const startsOn = async (from_date: string, days: number) => {
+      const r = await executeTool({ ...ctx, location: oneSlotADay }, "check_availability", { service: "Tune-up", from_date, days, duration_minutes: 120 });
+      return ((r as { slots?: { starts_at: string }[] }).slots ?? []).map((s) => s.starts_at).join(" ");
+    };
+    const back = sunday(11, 1).toISOString().slice(0, 10), forward = sunday(3, 2).toISOString().slice(0, 10), plain = `${year}-06-14`;
+    check("asking for one named day gives that day", (await startsOn(plain, 1)) === `${plain}T09:00:00-04:00`, await startsOn(plain, 1));
+    check("…also when the clocks go back that day", (await startsOn(back, 1)) === `${back}T09:00:00-05:00`, await startsOn(back, 1));
+    check("…and when they go forward", (await startsOn(forward, 1)) === `${forward}T09:00:00-04:00`, await startsOn(forward, 1));
+    for (const [what, change] of [["back", sunday(11, 1)], ["forward", sunday(3, 2)]] as const) {
+      const days = [-1, 0, 1].map((n) => addDays(change, n).toISOString().slice(0, 10));
+      const open = await executeTool({ ...ctx, location: oneSlotADay }, "check_availability",
+        { service: "Tune-up", from_date: days[0], days: 3, duration_minutes: 120 }) as { slots?: { starts_at: string }[] };
+      check(`clocks go ${what}: each day is offered once, at 9am`,
+        open.slots?.map((s) => s.starts_at.slice(0, 16)).join() === days.map((d) => `${d}T09:00`).join(),
+        open.slots?.map((s) => s.starts_at.slice(0, 16)).join(" "));
+    }
   } finally {
     await db.delete(tenants).where(eq(tenants.id, tenant.id));
   }

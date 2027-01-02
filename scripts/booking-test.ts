@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { appointments, contacts, conversations, db, events, jobs, knowledgeFacts, messages, locations, tenants, type BusinessHours, type TenantSettings } from "@/server/db";
+import { appointments, calendarConnections, contacts, conversations, db, events, jobs, knowledgeFacts, messages, locations, tenants, type BusinessHours, type TenantSettings } from "@/server/db";
 import { busiest, executeTool, type AgentContext } from "@/server/agent/tools";
 import { openSlotsNote, partOfDay } from "@/server/agent/scheduling";
 import { peopleFor } from "@/server/core/for-whom";
@@ -73,6 +73,13 @@ async function main() {
     check("one at a time unless told otherwise", await book(await one(), at("10:00")) && !(await book(await one(), at("10:30"))));
     const mine = await one();
     check("booking the same time twice for one person is one booking", await book(mine, at("13:00")) && await book(mine, at("13:00")) && (await db.select().from(appointments).where(eq(appointments.contactId, mine.contactId))).length === 1);
+    const pair = await business(every("09:00", "17:00"), { bookingsAtOnce: 2 });
+    const callers = [await pair(), await pair(), await pair(), await pair(), await pair(), await pair()];
+    const rush = await Promise.all(callers.map((c) => book(c, at("11:00"))));
+    check("six callers want two places at the same moment: two get them", rush.filter(Boolean).length === 2, String(rush));
+    await db.insert(calendarConnections).values({ tenantId: callers[0].tenant.id, refreshToken: "test", busy: [[Date.parse(at("14:00")), Date.parse(at("15:00"))]] });
+    const offered = await open(await pair(), { part_of_day: "afternoon" });
+    check("the owner being busy closes both places", !offered.includes("14:00") && offered.includes("15:00") && !(await book(await pair(), at("14:00"))), String(offered));
     const d = (h: number) => new Date(Date.UTC(2030, 0, 1, h));
     check("two that only follow each other count as one", busiest([{ start: d(9), end: d(10) }, { start: d(10), end: d(11) }], d(9), d(11)) === 1);
 
@@ -164,9 +171,9 @@ async function main() {
     await book(both, at("09:00")); await book(both, at("10:00"));
     check("the parent's own has nobody else's name", (await diary(both)).map((a) => a.notes).join() === "For Leo.,", JSON.stringify((await diary(both)).map((a) => a.notes)));
 
-    const offered = [{ label: "Friday 8 Jan, 9:00 AM", starts_at: "x" }, { label: "Friday 8 Jan, 10:00 AM", starts_at: "y" }];
+    const friday = [{ label: "Friday 8 Jan, 9:00 AM", starts_at: "x" }, { label: "Friday 8 Jan, 10:00 AM", starts_at: "y" }];
     const call = [["outbound", "I have Friday at 9 AM or Friday at 10 AM. Which suits you?"], ["inbound", "Nine AM please"], ["outbound", "You're booked for Friday at 9 AM."], ["inbound", "And Mia too"]].map(([direction, body]) => ({ direction, body }));
-    check("Leo's chosen time isn't taken as Mia's", pickedSlot(offered, [{ direction: "inbound", body: "Can I book my son Leo in?" }, ...call]) === null);
+    check("Leo's chosen time isn't taken as Mia's", pickedSlot(friday, [{ direction: "inbound", body: "Can I book my son Leo in?" }, ...call]) === null);
   } finally {
     for (const id of made) await db.delete(tenants).where(eq(tenants.id, id));
   }

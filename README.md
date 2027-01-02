@@ -103,6 +103,7 @@ sign-in), and each piece has its own test suite that runs without a model
 | **Closing jobs** | `/dashboard` → How did these jobs go? | Done / No-show / Cancelled on past jobs. Done wins the lead and asks for a review three hours later. |
 | **Morning summary** | email, 8am local | What happened in the last day and what needs the owner, with links. |
 | **Calendar feed** | `/settings` → Jobs in your calendar | A private iCalendar link: every booking, with the customer's name and number, in Google, Apple or Outlook calendar. |
+| **Google Calendar** | `/settings` → Google Calendar | Two-way. Bookings, reschedules and cancellations appear in the owner's main calendar within seconds; anything marked busy there stops being offered, and is checked again as a slot is booked. If the owner moves or deletes a booking in Google, it changes here too and the team is told which customer to ring; the customer is never told automatically. Needs Google keys (below) and `npm run worker`. |
 | **Erasure** | `/inbox` → erase | Deletes everything about a person on request (UK GDPR Art. 17, CCPA, PIPEDA), and keeps a hashed do-not-contact entry so they're never contacted again. |
 | **Set up a business** | `/setup` | Name, hours, services, prices, area and who is on call, in a few minutes. Prices are saved only after the owner confirms them. Ends with what is still missing before going live. |
 | **Change prices** | `/settings` → Services and prices | View, add, change and remove prices after setup. Shows old and new, and any other text that still gives the old price, then saves once the owner confirms. The agent uses it from its next reply. |
@@ -112,6 +113,30 @@ sign-in), and each piece has its own test suite that runs without a model
 | **Private demos** | `/demos` | Makes a private link (`/try/…`) where one business can chat with the AI set up as their own, from facts they publish. Labelled as a demo; prices, hours and phone numbers they never published are taken out by rule; nothing is booked, sent or alerted. Links last 14 days and 150 questions, and can be turned off or deleted. |
 | **Public site** | `/`, `/privacy` | What Leadgen does, for a business owner, with a demo request form. Requests are saved first, then emailed to you if SMTP is set. Nothing automatic contacts the person. |
 | **Owner sign-in** | `/login` | `/dashboard`, `/inbox`, `/settings`, `/setup`, `/results`, `/audience`, `/prospects`, `/demos`, the `/voice` demo and their APIs need `ADMIN_PASSWORD`. Open in development; refused in production until it is set. |
+
+### Connecting Google Calendar
+
+Someone with a Google account does this once per deployment, in
+[Google Cloud Console](https://console.cloud.google.com/):
+
+1. Create a project and enable the **Google Calendar API**.
+2. Set up the OAuth consent screen: External, app name, support email, and a
+   privacy policy on your own domain. Add one scope:
+   `https://www.googleapis.com/auth/calendar.events.owned`.
+3. Create an OAuth client of type **Web application** with the redirect address
+   `<APP_URL>/settings/google/callback`, exactly, with https outside localhost.
+4. Put `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a new
+   `TOKEN_ENCRYPTION_KEY` (`openssl rand -base64 32`) in `.env`, run
+   `npm run db:push`, and restart the app and the worker.
+5. While the app is in "Testing", add each owner as a test user; Google then
+   ends their access after 7 days. Publish it and pass Google's verification
+   before real customers use it.
+
+How it behaves: the worker reads each calendar every minute, 120 days ahead,
+and keeps only busy times, never titles. Offering times reads that copy. Booking
+asks Google directly for at most 0.8 seconds; if Google is slow or down, the
+booking goes ahead on the last known busy times, and a clash found later is
+flagged on the dashboard and texted to the team. Only the main calendar is used.
 
 ### Setting them up
 
@@ -163,6 +188,7 @@ the morning summary and the nightly retrain go out.
 | `npm run webhooks:test` | Signing, the private-network guard, delivery to a real receiver |
 | `npm run email:test` | Email in and out through a real SMTP conversation |
 | `npm run auth:test` / `settings:test` | Sign-in, middleware, and every settings rule |
+| `npm run calendar-sync:test` | Google Calendar both ways against a mock Google: connecting, busy times, retries, outages, lost access |
 | `npm run erasure:test` / `campaigns:test` / `outcomes:test` / `digest:test` | Erasure, campaigns with holdouts, closing jobs, the morning summary |
 | `npm test` | Typecheck plus every suite below; non-zero exit on any failure |
 | `npm run imports:test` | Loads every entry point first, each in a fresh process (catches import cycles) |
@@ -193,8 +219,8 @@ holdout is also the client's ROI proof, reported with a 95% confidence
 interval that says "not yet proven" when it crosses zero.
 
 **Not built yet:** per-user accounts across several businesses (one owner
-password per deployment for now), calendar sync with ServiceTitan / Jobber /
-Google Calendar (the webhooks and the read-only calendar feed bridge it until then), and billing.
+password per deployment for now), calendar sync with Outlook, ServiceTitan and
+Jobber (the webhooks and the read-only calendar feed bridge it until then), and billing.
 
 ## Things deliberately NOT built
 
