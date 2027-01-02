@@ -20,6 +20,7 @@ export function Call() {
             <button key={t.id} type="button" aria-pressed={t === trade} className={`${f[t.id]} ${signs[t.id]}`} onClick={() => pick(t.id)}>{t.sign}</button>
           ))}
         </div>
+        <p role="status" className={f.unseen}>{rings > 0 ? `Showing a call to Example ${trade.sign}.` : ""}</p>
         <p>We wrote these examples. The businesses and callers aren’t real. Real calls vary, and there’s a short pause before each reply.</p>
       </div>
       <ol key={trade.id} className={f.talk}>

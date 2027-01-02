@@ -75,7 +75,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             <div>
               <dt style={{ "--size": 10.7 } as React.CSSProperties}>A customer is angry</dt>
               <dd>
-                Strong complaints, refund demands and talk of lawyers go to your team, and the AI stops replying.
+                Formal complaints, refund demands and threats to sue go to your team, and the AI stops replying.
                 It looks for particular words, so it won&rsquo;t catch every unhappy customer.
               </dd>
             </div>
