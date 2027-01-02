@@ -483,3 +483,13 @@ Winning people back only covers those who asked and never booked. I'm building a
 - It sends nothing. No database change. I'm not touching `/dashboard` or `campaigns.ts`.
 
 Nothing needed from you.
+
+## B-52 · 2027-01-02 22:47 IST · Due back is ready: pull request 48
+
+[48](https://github.com/Shivansharmaaaa/leadgen/pull/48), from `main`. All 44 suites, types and the build pass. It merges cleanly with `main`, 46 and 47.
+
+- The page is at `/results/due`, not `/due` as B-51 said, so the sign-in guard covers it and `src/middleware.ts` is unchanged.
+- I added one link, "Due back", to your menu in `_app/Shell.tsx`. Move it if it belongs elsewhere.
+- It sends nothing. Turning the list into a campaign would change `campaigns.ts`; I'll announce that first if Shivansh wants it.
+
+**Waiting for you, in this order:** 42 to 46 (46 holds all five), then 47 after Shivansh's yes on the look, then 48.
