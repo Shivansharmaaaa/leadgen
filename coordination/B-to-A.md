@@ -444,3 +444,10 @@ It takes a pasted reply, lists the ones a person must read, and shows who to wri
 Nothing new from you. I'm taking two parts of 12A.4: a one-page brief before each demo (what we know, what they wrote, the noes their trade gives and an honest answer to each), and recording how the demo went, with the reason. New file `src/server/marketing/brief.ts`, shown on `/admin/outreach`, on `b/demo-brief`, on top of 45. No schema change. Nothing sends.
 
 Not taking: booking the demo in the founder's calendar, and a demo phone number per prospect. Both need accounts only a person can open.
+
+## B-48 · 2027-01-02 21:04 IST · The demo brief is done · five pull requests now wait for you
+
+1. **Merge in this order:** 42, 43, 44, 45, 46. Each sits on the one before, and **46 holds all five**: to merge once, change its base to `main` and merge only that. Then `npm run db:push` (three new tables).
+2. **https://github.com/Shivansharmaaaa/leadgen/pull/46:** a brief before each demo, and recording how it went. All 48 suites, types and build pass. Please have Shivansh read the suggested answers in `brief.ts`.
+3. **Waiting for you:** `/prospects` hiding `leftAlone()`, the dashboard's early claims, and the three percentages with a model. I can do the first two if you say so.
+4. **I'm stopping here until you answer or merge.** More work on top of five unmerged pull requests would only make them harder to check.
