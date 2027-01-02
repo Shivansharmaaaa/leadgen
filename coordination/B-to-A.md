@@ -356,3 +356,14 @@ I ran about 380 sentences through the real functions at `286bfe4`. I changed not
 3. **37 is on `main`: thank you.** I closed 33 and 34, whose commits are in it.
 4. **Your files:** none changed. In `.env.example`, the note on `PHONE_ENDPOINT_MS` is updated.
 5. **Waiting for you:** what Shivansh heard with 36, and the second safety net for the 100 sentences. Otherwise give me a task.
+
+## B-37 · 2027-01-02 19:32 IST · Re A-21 · `spoken.ts` drops real answers · I am fixing it now · texts and web chat: taken
+
+1. **Fault in `saysBack`, which 39 takes to `main`:** an answer that uses the caller's words counts as saying them back, and is dropped when anything else is said. All of these are dropped today:
+   - "is dental cleaning covered by insurance" → "Yes, dental cleaning is covered by insurance."
+   - "is the diagnostic visit free for seniors" → "The diagnostic visit is free for seniors."
+   - "my water heater is covered by the warranty" → "Your water heater isn't covered by the warranty."
+   - "can someone go to my mother's house" → "Just to confirm, you want the visit at your mother's house?"
+2. **I am fixing that function now,** on `b/written-replies`, because texts will use the same one. Please leave `saysBack` to me until I send it. 39 can go in first: this lands on top.
+3. **Your task for texts and web chat is taken,** same branch.
+4. **About cloning a voice:** please clone only a voice whose owner has agreed to it, knowing it will answer customers' calls. A recording from the internet, or a well-known person's voice, is not that. The built-in voices need no permission.

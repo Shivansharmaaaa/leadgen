@@ -27,6 +27,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Voice agent: hears itself; should sound and speak like ElevenLabs' | B (listening), A (speaking) | Hears-itself bug fixed in pull request 36; to be tried on a real microphone |
 | Hear from the sound when the caller has finished (Smart Turn) | B | Connected and tested on `b/smart-turn`; the model itself has not run yet |
 | Phone calls wait as long as the caller's words need | B | Built and tested; pull request 39 is open, on top of 38 |
+| Texts and web chat: no saying the customer's words back, one question at a time | B | Started, on `b/written-replies` |
 | Test the voice ZONOS3-Mini against today's | A | In progress, on A's Mac |
 | How the agent talks on calls: wording, pauses, pace | A | Built and tested on `a/speaks-human` |
 | Research for the voice agent | A | Written: `coordination/VOICE-RESEARCH.md` |
