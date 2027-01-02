@@ -50,7 +50,10 @@ async function main() {
   // Every tenant the dialogue generator writes for: its facts, so a reply that
   // quotes a price can be checked against what is actually seeded.
   const verticals: Record<string, unknown> = {};
-  for (const slug of ["northside-hvac", "maple-immigration", "brightpath-admissions"]) {
+  for (const slug of [
+    "northside-hvac", "maple-immigration", "brightpath-admissions",
+    "kingfisher-garage", "rowan-pike-lettings", "muddy-paws-grooming", "willow-salon",
+  ]) {
     const t = await db.query.tenants.findFirst({ where: eq(tenants.slug, slug) });
     if (!t) throw new Error(`tenant ${slug} not found — run npm run seed and scripts/seed-verticals.ts`);
     const loc = await db.query.locations.findFirst({ where: eq(locations.tenantId, t.id) });

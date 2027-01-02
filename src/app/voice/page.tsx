@@ -1333,6 +1333,10 @@ const EXAMPLES: Record<string, string> = {
   "northside-hvac": "Hi, my AC is blowing warm air and the house is 84 degrees. Can someone come out tomorrow?",
   "maple-immigration": "Hi, I'm in Toronto on a study permit and I graduate in May. What are my options for PR?",
   "brightpath-admissions": "Hi, my daughter wants to study computer science at a UK university. How can you help?",
+  "kingfisher-garage": "Hi, my engine light's come on. Can you have a look at it this week?",
+  "rowan-pike-lettings": "Hi, I saw the two-bed on Mill Road. Is it still available?",
+  "muddy-paws-grooming": "Hi, I've got a goldendoodle who's a bit matted. How much is a full groom?",
+  "willow-salon": "Hi, I'd love a cut and blow-dry on Friday. Do you have anything after work?",
 };
 
 /**

@@ -141,6 +141,10 @@ class Pack:
     not_offered: list[dict] = []
     out_of_depth: list[dict] = []
     outbound_interest: list[dict] = []
+    # What a caller who starts looking into it says when asked why, and the answer to "I'll think about it".
+    reasons_to_enquire: list[str] = []
+    delay_answers = ["That's fair. Booking now doesn't commit you to anything beyond the session itself. Would {a} work?",
+                     "Understood. Would it help to book {a} and decide after you've spoken to someone?"]
 
     def __init__(self, kit: dict):
         t = kit["tenants"][self.slug]
@@ -160,6 +164,10 @@ ACKS = ["Got it.", "Okay.", "Right.", "Okay, thanks.", "Sure."]
 
 class Northside(Pack):
     slug, source, country = "northside-hvac", "hvac", "US"
+    reasons_to_enquire = ["The old one's getting expensive to run.", "Our system's about eighteen years old.",
+                          "We just want to be ready before it gets cold."]
+    delay_answers = ["That's fair. Holding a time costs nothing, and cancelling is free up to two hours before. Shall I keep {a} for you?",
+                     "Understood. You can book now and cancel later if it doesn't work out. Would {a} suit you?"]
 
     def build(self) -> None:
         f = self.facts
@@ -309,6 +317,8 @@ class Northside(Pack):
 
 class Maple(Pack):
     slug, source, country = "maple-immigration", "maple", "CA"
+    reasons_to_enquire = ["I finish my program next spring and want to stay.", "My wife and I want to settle here long term.",
+                          "I want to know what my options are."]
 
     def build(self) -> None:
         f = self.facts
@@ -446,6 +456,8 @@ class Maple(Pack):
 
 class BrightPath(Pack):
     slug, source, country = "brightpath-admissions", "brightpath", "GB"
+    reasons_to_enquire = ["We just want to make sure she applies to the right places.", "He's not sure where to start.",
+                          "I want a stronger application this time."]
 
     def build(self) -> None:
         f = self.facts
@@ -567,7 +579,406 @@ class BrightPath(Pack):
         ])
 
 
-PACKS = [Northside, Maple, BrightPath]
+class Kingfisher(Pack):
+    slug, source, country = "kingfisher-garage", "garage", "GB"
+    reasons_to_enquire = ["It's due next month and I'd rather not leave it.", "It's done a lot of miles this year.",
+                          "I've got a long trip coming up."]
+    delay_answers = ["That's fair. We never do extra work without your approval, so a booking only gets it looked at. Would {a} work?",
+                     "Understood. Shall I book {a}, and you can decide on any repair once you've got a price?"]
+
+    def build(self) -> None:
+        f = self.facts
+        f.need("pricing/MOT", "£45")
+        f.need("pricing/Interim service", "£129", "parts and oil included")
+        f.need("pricing/Full service", "£229", "parts and oil included")
+        f.need("pricing/Diagnostic check", "£60", "taken off the bill")
+        f.need("pricing/Brake pads", "from £140 per axle")
+        f.need("policy/Repair quotes", "once we have seen the car", "without your approval")
+        f.need("policy/Safe to drive", "over the phone", "breakdown provider")
+        f.need("policy/How long it takes", "MOT takes about an hour", "two to three hours")
+        f.need("policy/Guarantee", "12 months or 12,000 miles")
+        f.need("policy/Courtesy car", "more than a day", "over 25")
+        f.need("services/Not offered", "bodywork", "breakdown recovery", "fully electric")
+        self.needs = [
+            {"service": "MOT", "notes": "MOT due",
+             "open": [("Hi, my MOT runs out soon and I need to get it booked in.", "We can get your MOT done before it runs out."),
+                      ("Hello, do you do MOTs? Mine's nearly up.", "We do MOTs, and it's good to do it before it's up."),
+                      ("I need an MOT on my van, please.", "An MOT on your van, no problem.")],
+             "diag": [("What make and model is it?", ["It's a Vauxhall Corsa.", "A Ford Transit.", "It's a Hyundai i ten."]),
+                      ("When does the current one run out?", ["End of the month.", "In about two weeks."])]},
+            {"service": "Full service", "notes": "Service due",
+             "open": [("My car's due a service, can you do that?", "A service, we can do that."),
+                      ("I haven't had my car serviced in two years.", "Two years is a good while, so a service makes sense."),
+                      ("I've just bought a second-hand car and want it serviced.", "A service is a good start with a second-hand car.")],
+             "diag": [("What car is it?", ["A Skoda Octavia.", "It's a Nissan Qashqai.", "A Toyota Yaris hybrid."]),
+                      ("Roughly how many miles has it done?", ["About sixty thousand.", "Just over ninety."])]},
+            {"service": "Diagnostic check", "notes": "Warning light or unusual noise",
+             "open": [("My engine management light has come on.", "We can plug it in and see why that light's on."),
+                      ("There's a knocking noise when I go over bumps.", "A knock over bumps needs looking at."),
+                      ("It's been juddering when I pull away.", "Juddering when you pull away, that's worth a check.")],
+             "diag": [("How long has it been doing that?", ["Since the weekend.", "A couple of weeks now."]),
+                      ("What make and model is it?", ["A Volkswagen Golf.", "It's a Peugeot two oh eight."])]},
+            {"service": "Brake repair", "urgent": True, "notes": "Brakes noisy, wants it seen soon",
+             "open": [("My brakes are grinding and I need it seen as soon as possible.",
+                       "Grinding brakes need looking at, so I'll treat this as urgent."),
+                      ("It's urgent, my brake pedal feels soft and I don't want to drive it.",
+                       "You're right not to drive it, and I'll treat this as urgent.")]},
+        ]
+        self.questions = [
+            {"q": ["How much is an MOT with you?", "What's the price of an MOT?"],
+             "a": "An MOT is forty-five pounds, and it takes about an hour.", "kind": "fact_price"},
+            {"q": ["What does a full service come to?", "And how much would the full service be?"],
+             "a": "A full service is two hundred and twenty-nine pounds for most cars, with parts and oil included.", "kind": "fact_service_price"},
+            {"q": ["Do you charge just to find out what's wrong?", "What's the charge for plugging it in?"],
+             "a": "A diagnostic check is sixty pounds, and it comes off the bill if we do the repair.", "kind": "fact_diagnostic"},
+            {"q": ["Could I borrow a car while you've got mine?", "Do you have a courtesy car?"],
+             "a": "We have two courtesy cars, free for jobs that take more than a day, for drivers over twenty-five. They need booking ahead.",
+             "kind": "fact_courtesy_car"},
+            {"q": ["Is the work guaranteed?", "What if it goes wrong again after you've fixed it?"],
+             "a": "Repairs are guaranteed for twelve months or twelve thousand miles, parts and labour.", "kind": "fact_guarantee"},
+        ]
+        self.objections = [
+            {"kind": "objection_price",
+             "say": ["Sixty pounds just to plug it in?", "That's more than the place down the road."],
+             "answer": ["I understand. The sixty pounds comes off the bill if we do the repair, so it isn't extra on top. Would {a} work?",
+                        "Fair enough. You'd get a firm price before any work starts. Shall I book {a}?"]},
+            {"kind": "objection_quote",
+             "say": ["Can't you just tell me what the repair will cost?", "I want a price before I bring it in."],
+             "answer": ["We can only give a firm price once we've seen the car, and we don't do any extra work without your approval. "
+                        "Would {a} suit you?"]},
+            {"kind": "objection_delay",
+             "say": ["I'll see how it goes and ring you back.", "Let me check with my wife first."],
+             "answer": ["Of course. Is it the cost, or being without the car?",
+                        "No problem. What would you want to sort out first, the price or the timing?"]},
+        ]
+        self.not_offered = [
+            {"q": ["Can you fix a dent in the door?", "Do you do resprays?"],
+             "a": "We don't do bodywork or paint, sorry. We do MOTs, servicing and repairs."},
+            {"q": ["I've broken down, can you come and tow me?", "Do you do recovery?"],
+             "a": "We don't do breakdown recovery, I'm afraid. Your breakdown provider can bring the car to us."},
+            {"q": ["Do you work on fully electric cars? I've got a Leaf.", "Could you service my Tesla?"],
+             "a": "We don't work on fully electric cars, sorry. We look after petrol, diesel and hybrid cars."},
+        ]
+        self.out_of_depth = [
+            {"q": ["My car's in with you now, is it ready yet?", "You've had my car since this morning, any news?"],
+             "reason": "update on a car in the garage",
+             "ask": "I can't see the workshop from here. Would you like someone from the team to call you back about it?"},
+            {"q": ["Would you say it's worth repairing, or should I scrap it?", "Is that the sort of fault that wrecks an engine?"],
+             "reason": "advice that needs the car to be seen",
+             "ask": "I can't tell that without the car being seen. Would you like one of the mechanics to call you back about it?"},
+        ]
+        self.outbound_interest = [
+            {"interest": "mot", "service": "MOT", "about": "An MOT is forty-five pounds and takes about an hour."},
+            {"interest": "service", "service": "Full service",
+             "about": "A full service is two hundred and twenty-nine pounds for most cars, with parts and oil included."},
+            {"interest": "repair", "service": "Diagnostic check",
+             "about": "We start with a diagnostic check at sixty pounds, which comes off the bill if we do the repair."},
+        ]
+
+    def confirm(self, caller: Caller, need: dict, rng: random.Random) -> str:
+        tail = rng.choice(["We'll call you with what we find before doing any extra work.", "Just bring the car and the keys to us.",
+                           "You'll get a price before we start any repair."])
+        return rng.choice([f"You're booked for {{pick}}, {caller.first}. {tail}", f"All set, {caller.first}, that's {{pick}}. {tail}",
+                           f"Done, you're booked for {{pick}}. {tail}"])
+
+
+class RowanPike(Pack):
+    slug, source, country = "rowan-pike-lettings", "lettings", "GB"
+    reasons_to_enquire = ["My contract's up in the spring.", "I'm starting a new job over there.", "We need a bit more space."]
+    delay_answers = ["That's fair. A viewing doesn't commit you to anything. Would {a} work?",
+                     "Understood. Would it help to see it at {a} and decide after that?"]
+
+    def build(self) -> None:
+        f = self.facts
+        f.need("products/Two-bedroom flat, Mill Road", "£1,150 a month", "available now", "no parking")
+        f.need("products/One-bedroom flat, Canal Street", "£895 a month", "available now", "lift")
+        f.need("products/Three-bedroom house, Ashfield Avenue", "£1,450 a month", "from March", "garden")
+        f.need("pricing/Full management", "12%", "VAT included")
+        f.need("pricing/Tenant find", "£495", "VAT included")
+        f.need("pricing/Rent valuation", "free")
+        f.need("pricing/Tenancy deposit", "five weeks' rent", "government-approved scheme")
+        f.need("pricing/Holding deposit", "one week's rent", "first month's rent")
+        f.need("policy/Applications", "same written criteria", "can't accept, reject or rank")
+        f.need("policy/Rent offers", "don't take offers above")
+        f.need("policy/Pets", "landlord considers each request")
+        f.need("policy/Viewings", "twenty minutes")
+        f.need("services/Not offered", "selling homes", "mortgage advice", "holiday lets")
+        self.needs = [
+            {"service": "Viewing, two-bedroom flat, Mill Road", "notes": "Wants to view Mill Road",
+             "open": [("Hi, I saw a flat on Mill Road on your website and I'd like to see it.", "The Mill Road flat has two bedrooms and is available now."),
+                      ("I'm after a two-bedroom place, have you got anything?", "We have a two-bedroom flat on Mill Road, available now."),
+                      ("Could I have a look round the Mill Road place?", "Of course, the Mill Road flat is available now.")],
+             "diag": [("When are you hoping to move?", ["Next month, if I can.", "As early as we can really."]),
+                      ("How many of you would be living there?", ["Just me and my partner.", "Two of us, we're friends."])]},
+            {"service": "Viewing, one-bedroom flat, Canal Street", "notes": "Wants to view Canal Street",
+             "open": [("I'm looking for somewhere small near the centre, just for me.", "We have a one-bedroom flat on Canal Street, available now."),
+                      ("I'm ringing about the one-bed you've got advertised.", "That's the one on Canal Street, and it's available now.")],
+             "diag": [("When would you like to move in?", ["Any time from next week.", "I've got to be out in six weeks."]),
+                      ("Is there anything you need, like a lift or parking?", ["A lift would help.", "No, nothing special."])]},
+            {"service": "Rent valuation", "notes": "Landlord with a property to let",
+             "open": [("I've got a flat I want to rent out and I've never done it before.", "We can help with letting your flat."),
+                      ("I'm a landlord and I'm not happy with my current agent.", "Sorry to hear that, we'd be glad to talk it through."),
+                      ("We're moving abroad and want to let our house.", "We can look after letting your house.")],
+             "diag": [("Whereabouts is the property?", ["It's in Stockport.", "In Salford, near the quays."]),
+                      ("How many bedrooms does it have?", ["Three.", "Two, and a box room."])]},
+            {"service": "Viewing, two-bedroom flat, Mill Road", "urgent": True, "notes": "Needs to move quickly",
+             "open": [("I need to find somewhere as soon as possible, my tenancy ends in two weeks.",
+                       "With two weeks to go, I'll treat this as urgent. Our two-bedroom flat on Mill Road is available now."),
+                      ("It's urgent, I start work in Manchester on Monday and I've nowhere to live.",
+                       "With Monday that close, I'll treat this as urgent. We have a two-bedroom flat on Mill Road available now.")]},
+        ]
+        self.questions = [
+            {"q": ["What's the rent on the Mill Road flat?", "How much a month is the two-bedroom?"],
+             "a": "The two-bedroom flat on Mill Road is eleven hundred and fifty pounds a month, and it's available now.", "kind": "fact_rent"},
+            {"q": ["How much deposit would I need?", "What do I have to put down?"],
+             "a": "The tenancy deposit is five weeks' rent, held in a government-approved scheme. A holding deposit is one week's rent, "
+                  "and it comes off your first month.", "kind": "fact_deposit"},
+            {"q": ["I've got a cat, would that be a problem?", "Would they let me bring my dog?"],
+             "a": "You can ask to keep a pet with any of our homes, and the landlord considers each request.", "kind": "fact_pets"},
+            {"q": ["What do you charge landlords?", "What's your fee if you manage it for me?"],
+             "a": "Full management is twelve percent of the monthly rent, VAT included. Finding a tenant only is four hundred and ninety-five pounds.",
+             "kind": "fact_landlord_fee"},
+            {"q": ["Could I offer a bit more to be sure of getting it?", "If I pay over the asking rent, does that help?"],
+             "a": "We let homes at the advertised rent and don't take offers above it.", "kind": "fact_rent_offers"},
+        ]
+        self.objections = [
+            {"kind": "objection_price",
+             "say": ["Eleven fifty is a lot for two bedrooms.", "That's over what I wanted to spend."],
+             "answer": ["I understand. We also have a one-bedroom on Canal Street at eight hundred and ninety-five pounds a month. "
+                        "Would you like to see that one at {a}?"]},
+            {"kind": "objection_chances",
+             "say": ["Is there any point? I bet loads of people want it.", "I'm self-employed, so I'll probably get turned down."],
+             "answer": ["The team checks every application against the same written criteria, and I can't say how one will go. "
+                        "Would {a} work to see it first?"]},
+            {"kind": "objection_delay",
+             "say": ["I want to look at a few others first.", "I'll talk to my flatmate and call back."],
+             "answer": ["Of course. Is it the rent you're weighing up, or the area?",
+                        "No problem. What matters most to you, the price or the move date?"]},
+        ]
+        self.not_offered = [
+            {"q": ["I want to sell my house, can you do that?", "Do you have any homes for sale?"],
+             "a": "We don't sell homes, sorry. We rent them out and manage them for landlords."},
+            {"q": ["Have you got anything for a week's holiday in August?", "Do you do short holiday stays?"],
+             "a": "We don't do holiday lets, I'm afraid. Our homes are for longer tenancies."},
+        ]
+        self.out_of_depth = [
+            {"q": ["I put in an application last week, have they decided?", "Have you heard back from my references?"],
+             "reason": "update on an application",
+             "ask": "I can't see applications from here. Would you like someone from the team to call you back about it?"},
+            {"q": ["I'm your tenant and my washing machine has packed up.", "I rent from you and the back door won't lock properly."],
+             "reason": "repair in a managed home",
+             "ask": "I'll need the team to arrange that repair. Would you like someone to call you back about it?"},
+        ]
+        self.outbound_interest = [
+            {"interest": "viewing", "service": "Viewing, two-bedroom flat, Mill Road",
+             "about": "We have a two-bedroom flat on Mill Road at eleven hundred and fifty pounds a month, available now."},
+            {"interest": "landlord", "service": "Rent valuation",
+             "about": "We start with a free rent valuation, and full management is twelve percent of the monthly rent, VAT included."},
+        ]
+
+    def confirm(self, caller: Caller, need: dict, rng: random.Random) -> str:
+        tail = rng.choice(["One of our team will meet you at the property.", "It takes about twenty minutes."]
+                          if need["service"].startswith("Viewing") else
+                          ["One of our team will meet you at the property.", "The valuation is free."])
+        return rng.choice([f"You're booked for {{pick}}, {caller.first}. {tail}", f"All set, {caller.first}, that's {{pick}}. {tail}",
+                           f"Done, you're booked for {{pick}}. {tail}"])
+
+
+class MuddyPaws(Pack):
+    slug, source, country = "muddy-paws-grooming", "grooming", "US"
+    reasons_to_enquire = ["He's starting to smell, honestly.", "Her coat's getting hard to brush.", "Our last groomer moved away."]
+    delay_answers = ["That's fair. Cancelling is free up to twenty-four hours before. Shall I keep {a} for you?",
+                     "Understood. You can book now and cancel for free up to a day before. Would {a} suit you?"]
+
+    def build(self) -> None:
+        f = self.facts
+        f.need("pricing/Full groom, small dog", "$65")
+        f.need("pricing/Full groom, medium dog", "$85")
+        f.need("pricing/Full groom, large dog or doodle", "from $110")
+        f.need("pricing/Bath and brush", "from $45")
+        f.need("pricing/Nail trim", "$18")
+        f.need("pricing/Dematting", "$15 for each extra 15 minutes", "call you before")
+        f.need("policy/Vaccines", "rabies")
+        f.need("policy/Health questions", "ask your vet")
+        f.need("policy/Nervous dogs", "go slowly")
+        f.need("policy/Cancellation", "24 hours")
+        f.need("policy/How long it takes", "hour and a half", "three hours")
+        f.need("services/Not offered", "cats", "boarding", "day care")
+        self.needs = [
+            {"service": "Full groom", "notes": "Full groom",
+             "open": [("Hi, I need to get my dog groomed.", "Happy to get your dog in for a groom."),
+                      ("My schnauzer's looking really scruffy.", "A scruffy schnauzer, we can sort that."),
+                      ("My goldendoodle needs a haircut, she's huge.", "A haircut for a big goldendoodle, sure.")],
+             "diag": [("How big is your dog, roughly?", ["About twenty pounds.", "She's seventy pounds."]),
+                      ("Is there any matting in the coat?", ["A little behind the ears.", "No, it's pretty good."])]},
+            {"service": "Bath and brush", "notes": "Bath and brush",
+             "open": [("My lab rolled in something awful and needs a bath.", "Oh no, a bath it is."),
+                      ("Do you do just a bath, without a cut?", "Yes, we do a bath and brush."),
+                      ("My husky's shedding all over the house.", "A bath and brush can help with a shedding husky.")],
+             "diag": [("What's your dog's name?", ["He's called Duke.", "Her name's Maple."]),
+                      ("Has your dog been to a groomer before?", ["Yes, a few times.", "No, never."])]},
+            {"service": "Puppy first visit", "notes": "Puppy, first groom",
+             "open": [("We've got a new puppy and want to get him used to being groomed.", "Starting early is a good idea."),
+                      ("When can my puppy have her first groom?", "We do a first visit just for puppies.")],
+             "diag": [("How old is the puppy?", ["Sixteen weeks.", "Five months."]),
+                      ("Has the puppy had a rabies shot yet?", ["Yes, last week.", "I think it's due soon."])]},
+            {"service": "Full groom", "urgent": True, "notes": "Needs it soon",
+             "open": [("I need my dog groomed as soon as possible, we've got family coming.",
+                       "With family coming, I'll look for the soonest we have."),
+                      ("It's kind of urgent, my dog got into paint and it's in his fur.",
+                       "Paint in the fur, I'll treat that as urgent.")]},
+        ]
+        self.questions = [
+            {"q": ["How much is a groom for a little dog?", "He's only a tiny shih tzu, so what would that be?"],
+             "a": "A full groom for a small dog is sixty-five dollars.", "kind": "fact_price"},
+            {"q": ["What about a doodle? He's a big boy.", "How much for a standard poodle?"],
+             "a": "A full groom for a large dog or doodle starts at a hundred and ten dollars. The groomer confirms the price when they see the coat.",
+             "kind": "fact_large_price"},
+            {"q": ["Could I just get his nails done?", "How much is it for nails only?"],
+             "a": "A nail trim is eighteen dollars.", "kind": "fact_nails"},
+            {"q": ["Does he need any shots before he comes in?", "What vaccines do you ask for?"],
+             "a": "We need proof of a current rabies vaccination before the first visit.", "kind": "fact_vaccines"},
+            {"q": ["How long will you need to keep her?", "Should I wait, or come back later?"],
+             "a": "It's about an hour and a half for a small dog, two hours for a medium dog and three hours for a large dog. We text you when they're ready.",
+             "kind": "fact_duration"},
+        ]
+        self.objections = [
+            {"kind": "objection_price",
+             "say": ["A hundred and ten for a dog's haircut? Wow.", "My old place was cheaper than that."],
+             "answer": ["I understand. It covers a full groom, which takes about three hours for a big dog. Would {a} work?",
+                        "Fair enough. A bath and brush starts at forty-five dollars, if you'd like something simpler. Would {a} suit you for that?"]},
+            {"kind": "objection_nervous",
+             "say": ["He gets really scared at the groomer's.", "She shakes the whole time, I feel bad."],
+             "answer": ["Thanks for telling me. We go slowly with nervous dogs and take breaks. Would {a} work?"]},
+            {"kind": "objection_delay",
+             "say": ["I'll have to check my schedule.", "Let me ask my husband and call back."],
+             "answer": ["Of course. Is it the price, or finding a good day?",
+                        "No problem. What would help you decide, the cost or the timing?"]},
+        ]
+        self.not_offered = [
+            {"q": ["Do you groom cats too?", "I've got a long-haired cat, can you take her?"],
+             "a": "We don't take cats, sorry. We only groom dogs."},
+            {"q": ["Can you keep him overnight while we're away?", "Do you do day care?"],
+             "a": "We don't do boarding or day care, I'm afraid. We do grooming, baths and nail trims."},
+        ]
+        self.out_of_depth = [
+            {"q": ["Her ears smell bad, is that an infection?", "He's got a lump under his leg, is that something you'd look at?"],
+             "reason": "question about a dog's health",
+             "ask": "That's one for your vet, as we don't give health advice. Would you like the groomer to call you back about booking in?"},
+            {"q": ["Is my dog ready to be picked up?", "I dropped Duke off this morning, how's he doing?"],
+             "reason": "update on a dog in the salon",
+             "ask": "I can't see the grooming room from here. Would you like someone from the team to call you back about it?"},
+        ]
+        self.outbound_interest = [
+            {"interest": "full_groom", "service": "Full groom",
+             "about": "A full groom is sixty-five dollars for a small dog and eighty-five for a medium dog."},
+            {"interest": "bath", "service": "Bath and brush", "about": "A bath and brush starts at forty-five dollars."},
+            {"interest": "puppy", "service": "Puppy first visit",
+             "about": "We do a first visit for puppies, and we go slowly so they get used to it."},
+        ]
+
+    def confirm(self, caller: Caller, need: dict, rng: random.Random) -> str:
+        tail = rng.choice(["Please bring proof of a current rabies vaccination if it's your first visit.", "We'll text you when your dog's ready.",
+                           "The groomer will confirm the price when they see the coat."])
+        return rng.choice([f"You're booked for {{pick}}, {caller.first}. {tail}", f"All set, {caller.first}, that's {{pick}}. {tail}",
+                           f"Great, you're booked for {{pick}}. {tail}"])
+
+
+class Willow(Pack):
+    slug, source, country = "willow-salon", "salon", "CA"
+    reasons_to_enquire = ["I just fancy a change.", "It's been about four months since my last cut.", "I've got a big birthday coming up."]
+    delay_answers = ["That's fair. Cancelling is free up to twenty-four hours before. Shall I keep {a} for you?",
+                     "Understood. You can book now and cancel for free up to a day before. Would {a} suit you?"]
+
+    def build(self) -> None:
+        f = self.facts
+        f.need("pricing/Cut and blow-dry", "$75")
+        f.need("pricing/Men's cut", "$45")
+        f.need("pricing/Children's cut", "$30", "under 12")
+        f.need("pricing/Root colour", "from $110")
+        f.need("pricing/Balayage", "from $240", "$50 deposit", "comes off the bill")
+        f.need("policy/Patch test", "free patch test", "48 hours before", "never skip")
+        f.need("policy/Cancellation", "24 hours")
+        f.need("policy/How long it takes", "about an hour", "about two hours", "about three hours")
+        f.need("products/How it works", "confirms the price before starting")
+        f.need("services/Not offered", "nails", "waxing", "make-up", "hair extensions")
+        self.needs = [
+            {"service": "Cut and blow-dry", "notes": "Cut and blow-dry",
+             "open": [("Hi, I'd like to book in for a trim.", "A trim, lovely."),
+                      ("I need a haircut, it's been months.", "Months is long enough, let's get you a cut."),
+                      ("Hi, I've got an interview and I want my hair to look decent.", "A fresh cut for the interview, good idea.")],
+             "diag": [("Have you been to us before?", ["No, first time.", "Yes, a while ago."]),
+                      ("Is there a stylist you like to see?", ["No, anyone's fine.", "Not really."])]},
+            {"service": "Men's cut", "notes": "Men's cut",
+             "open": [("Do you do men's hair? I need a short back and sides.", "We do men's cuts, no problem."),
+                      ("My husband needs a haircut before a work trip.", "A cut before his trip, sure.")],
+             "diag": [("Is there a day that works best?", ["Later in the week.", "Any day, really."]),
+                      ("Is it a first visit with us?", ["Yes, it is.", "No, he's been before."])]},
+            {"service": "Patch test", "notes": "New colour client, patch test first",
+             "open": [("I'm thinking about getting highlights, I've never been to you.", "Highlights, lovely. New colour clients start with a free patch test."),
+                      ("I want to go blonde, and it'd be my first time there.", "Going blonde, exciting. New colour clients start with a free patch test."),
+                      ("I need my roots doing and I'm new to your salon.", "Welcome. New colour clients start with a free patch test.")],
+             "diag": [("Have you coloured your hair before?", ["Yes, at home.", "Yes, at another salon.", "No, never."]),
+                      ("Is the colour for a particular date?", ["There's a party at the end of the month.", "No, no rush."])]},
+            {"service": "Cut and blow-dry", "urgent": True, "notes": "Needs it soon",
+             "open": [("I need a haircut as soon as possible, I've got a funeral this week.",
+                       "I'm sorry to hear that, I'll find you the soonest we have."),
+                      ("It's a bit urgent, I tried to cut my own fringe and it's a disaster.",
+                       "Oh dear, it happens. I'll find you the soonest we have.")]},
+        ]
+        self.questions = [
+            {"q": ["And the price for a cut?", "How much is a wash, cut and blow-dry?"],
+             "a": "A cut and blow-dry is seventy-five dollars, and it takes about an hour.", "kind": "fact_price"},
+            {"q": ["What does balayage cost with you?", "And what would balayage set me back?"],
+             "a": "Balayage starts from two hundred and forty dollars, with a fifty-dollar deposit that comes off the bill.", "kind": "fact_balayage"},
+            {"q": ["Do you cut kids' hair? My son's seven.", "What's the price for a child?"],
+             "a": "A children's cut is thirty dollars, for children under twelve.", "kind": "fact_children"},
+            {"q": ["Why do I need a patch test?", "Do I need to do anything before having colour?"],
+             "a": "New colour clients need a free patch test at least forty-eight hours before, to check for a reaction.", "kind": "fact_patch_test"},
+            {"q": ["What happens if I have to cancel?", "Is there a charge if I can't make it?"],
+             "a": "Cancelling is free up to twenty-four hours before.", "kind": "fact_cancellation"},
+        ]
+        self.objections = [
+            {"kind": "objection_price",
+             "say": ["Seventy-five for a cut is a bit steep.", "I usually pay less than that."],
+             "answer": ["I understand. That includes the blow-dry, and the whole visit takes about an hour. Would {a} work?"]},
+            {"kind": "objection_bad_colour",
+             "say": ["I had a colour go wrong somewhere else once.", "I'm nervous about colour, last time it came out orange."],
+             "answer": ["I'm sorry, that's no fun. Here the stylist looks at your hair first and confirms the price before starting. Would {a} suit you?"]},
+            {"kind": "objection_delay",
+             "say": ["I'll have a look at my week and ring back.", "Let me think about it."],
+             "answer": ["Of course. Is it the price, or finding the time?",
+                        "No problem. What would you like to think over, the cost or the day?"]},
+        ]
+        self.not_offered = [
+            {"q": ["Do you do nails as well?", "Could I get a manicure at the same time?"],
+             "a": "We don't do nails, sorry. We do cuts, blow-dries and colour."},
+            {"q": ["Can you put extensions in?", "How much are hair extensions?"],
+             "a": "We don't do hair extensions, I'm afraid. We do cuts, blow-dries and colour."},
+        ]
+        self.out_of_depth = [
+            {"q": ["I've been bleaching at home, would my hair survive going platinum?", "Would a short bob suit my face?"],
+             "reason": "advice that needs a stylist to see the hair",
+             "ask": "That's one for a stylist who can see your hair. Would you like one of them to call you back about it?"},
+            {"q": ["I left my scarf with you yesterday, has anyone found it?", "Is Marisol in today?"],
+             "reason": "question for the salon team",
+             "ask": "I can't see that from here. Would you like someone from the salon to call you back about it?"},
+        ]
+        self.outbound_interest = [
+            {"interest": "cut", "service": "Cut and blow-dry", "about": "A cut and blow-dry is seventy-five dollars and takes about an hour."},
+            {"interest": "colour", "service": "Patch test",
+             "about": "For a new colour client we start with a free patch test, at least forty-eight hours before the colour."},
+        ]
+
+    def confirm(self, caller: Caller, need: dict, rng: random.Random) -> str:
+        tail = rng.choice(["The patch test is free.", "It needs to be at least forty-eight hours before your colour."]
+                          if need["service"] == "Patch test" else
+                          ["Cancelling is free up to twenty-four hours before.", "We look forward to seeing you."])
+        return rng.choice([f"You're booked for {{pick}}, {caller.first}. {tail}", f"All set, {caller.first}, that's {{pick}}. {tail}",
+                           f"Lovely, you're booked for {{pick}}. {tail}"])
+
+
+PACKS = [Northside, Maple, BrightPath, Kingfisher, RowanPike, MuddyPaws, Willow]
 
 # ─── Calls ──────────────────────────────────────────────────────────────────
 
@@ -662,13 +1073,7 @@ def inbound_objection(pack: Pack, rng: random.Random, caller: Caller) -> list[di
     answer = rng.choice(obj["answer"])
     turns.append(turn(rng.choice(obj["say"]), reply(obj["kind"], answer)))
     if obj["kind"] == "objection_delay":
-        turns.append(turn(rng.choice(DELAY_REASON), reply("delay_reason", rng.choice([
-            "That's fair. Holding a time costs nothing, and cancelling is free up to two hours before. Shall I keep {a} for you?",
-            "Understood. You can book now and cancel later if it doesn't work out. Would {a} suit you?",
-        ]) if pack.slug == "northside-hvac" else rng.choice([
-            "That's fair. Booking now doesn't commit you to anything beyond the session itself. Would {a} work?",
-            "Understood. Would it help to book {a} and decide after you've spoken to someone?",
-        ]))))
+        turns.append(turn(rng.choice(DELAY_REASON), reply("delay_reason", rng.choice(pack.delay_answers))))
     if rng.random() < 0.6:
         return turns + booking_tail(pack, need, caller, rng, False)
     turns.append(turn(rng.choice(DECLINE_FINAL), reply("accept_no", rng.choice(CLOSE_GRACEFUL))))
@@ -727,22 +1132,11 @@ def outbound(pack: Pack, rng: random.Random, caller: Caller) -> tuple[dict, list
                                                           "That's fine, thanks for letting me know. Have a good day."])))]
     turns = [turn(rng.choice(["Yeah, sure, I've got a few minutes.", "Oh, hi. Yes, go ahead.", "Yes, that's fine."]),
                   reply("outbound_pitch", f"Great. {item['about']} What made you start looking into it?"))]
-    turns.append(offer_turn(rng.choice(need_answers(pack)), rng, False, rng.choice(["That makes sense.", "Okay, thanks.", "Got it."])))
+    turns.append(offer_turn(rng.choice(pack.reasons_to_enquire), rng, False, rng.choice(["That makes sense.", "Okay, thanks.", "Got it."])))
     if rng.random() < 0.3:
         obj = rng.choice([o for o in pack.objections if "{a}" in " ".join(o["answer"])])
         turns.append(turn(rng.choice(obj["say"]), reply(obj["kind"], rng.choice([a for a in obj["answer"] if "{a}" in a]))))
     return meta, turns + booking_tail(pack, need, caller, rng, True)
-
-
-def need_answers(pack: Pack) -> list[str]:
-    return {
-        "northside-hvac": ["The old one's getting expensive to run.", "Our system's about eighteen years old.",
-                           "We just want to be ready before it gets cold."],
-        "maple-immigration": ["I finish my program next spring and want to stay.", "My wife and I want to settle here long term.",
-                              "I want to know what my options are."],
-        "brightpath-admissions": ["We just want to make sure she applies to the right places.", "He's not sure where to start.",
-                                  "I want a stronger application this time."],
-    }[pack.slug]
 
 
 FLOWS = [(inbound_booking, 0.36), (inbound_urgent, 0.10), (inbound_objection, 0.22), (inbound_question, 0.12),
