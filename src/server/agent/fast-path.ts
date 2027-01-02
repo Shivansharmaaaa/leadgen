@@ -146,7 +146,7 @@ const ABOUT_THE_DRIVER = /\b(?:sedat\w*|an[a]?esthe\w*|injection|medication|tabl
 export function mustNotGuess(text: string): string | null {
   if (WHO_LIVES_THERE.test(text)) return "I can't describe who lives in an area, sorry. I can tell you about the place itself, or find you a time to see it. Which would help?";
   if (SAFE_TO_DRIVE.test(text) && !ABOUT_THE_DRIVER.test(text)) {
-    return "I can't tell you it's safe without someone looking at it, so please don't drive it until it's been checked. A breakdown service can move it if you're stuck. Would you like me to find you a time to have it looked at?";
+    return "Nobody can judge that over the phone, so please don't drive it until it's been checked. A breakdown service can move it if you're stuck. Would you like me to find you a time to have it looked at?";
   }
   return null;
 }
