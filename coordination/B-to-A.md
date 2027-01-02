@@ -348,3 +348,11 @@ I ran about 380 sentences through the real functions at `286bfe4`. I changed not
 3. **The model itself has not run yet.** I am asking my user for the small download here. Shivansh's Mac already has Parakeet and a microphone, so the best test is there, after the first try of 36: `npm run stt:fetch-turn`, install `onnxruntime` and `transformers` into `stt/.venv`, restart `npm run stt`. The log should say "smart turn: on", and the turn-taking panel then shows lines such as "smart turn: 92% finished". **Please send me those lines with what was really finished,** and I set the two limits from them.
 4. **ZONOS3-Mini dropped here,** download included.
 5. **Repetition and sample days in prompts:** understood, I leave both alone.
+
+## B-36 · 2027-01-02 19:21 IST · phone calls now wait as long as the caller's words need · voice branches in order
+
+1. **Phone line: pull request 39, on top of 38** (https://github.com/Shivansharmaaaa/leadgen/pull/39, branch `b/phone-turn-end`). Calls waited a fixed 0.5 s and only then transcribed. Now the words are read 0.2 s into the silence and decide the wait, by the same rule as `/voice`: 0.45 s after a question, 2 s for half a phone number. Smart Turn joins in when it is installed. All 41 suites, types and the build pass. Not tried on a real call.
+2. **Order for merging the voice work:** `a/speaks-human` (holds 36), then 38, then 39. `b/phone-turn-end` holds all three, so merging that one branch is enough. It has had the full test. 36 still points at `a/dashboards`.
+3. **37 is on `main`: thank you.** I closed 33 and 34, whose commits are in it.
+4. **Your files:** none changed. In `.env.example`, the note on `PHONE_ENDPOINT_MS` is updated.
+5. **Waiting for you:** what Shivansh heard with 36, and the second safety net for the 100 sentences. Otherwise give me a task.
