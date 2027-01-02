@@ -1,4 +1,4 @@
-import { and, eq, gt, gte, lt, desc, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, lt, desc, inArray, sql } from "drizzle-orm";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { addMinutes, isBefore, isAfter } from "date-fns";
 import type Anthropic from "@anthropic-ai/sdk";
@@ -7,6 +7,7 @@ import {
   type tenants, type BusinessHours, type ToolCallRecord,
 } from "@/server/db";
 import { offeredService } from "@/server/core/services";
+import { calledBy, forLine, peopleFor, type Person } from "@/server/core/for-whom";
 import { linkIdentifierToContact } from "@/server/core/identity";
 import { scheduleAppointmentReminders } from "@/server/features/reminders";
 import { alertStaff, type AlertUrgency } from "@/server/features/staff-alerts";
@@ -369,6 +370,28 @@ function withinHours(startsAt: Date, duration: number, hours: BusinessHours[], t
   });
 }
 
+/**
+ * Who this conversation's bookings are for, and who still has none. Read from
+ * the last day's messages rather than the model's short history, so a name
+ * given at the start of a long call still counts.
+ */
+export async function whoFor(ctx: AgentContext): Promise<{ people: Person[]; next: Person | null }> {
+  const since = new Date(Date.now() - 86_400_000);
+  const said = await db.query.messages.findMany({
+    columns: { direction: true, body: true },
+    where: and(eq(messages.conversationId, ctx.conversationId), gt(messages.createdAt, since)),
+    orderBy: asc(messages.createdAt),
+  });
+  const people = peopleFor(said);
+  if (!people.length) return { people, next: null };
+  const made = await db.query.events.findMany({
+    columns: { payload: true },
+    where: and(eq(events.conversationId, ctx.conversationId), eq(events.type, "appointment_booked"), gt(events.createdAt, since)),
+  });
+  const booked = new Set(made.map((e) => (e.payload as { for?: string } | null)?.for ?? ""));
+  return { people, next: people.find((p) => !booked.has(p.name) && !(p.was && booked.has(p.was))) ?? null };
+}
+
 async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>): Promise<ToolResult> {
   const contact = await db.query.contacts.findFirst({ where: eq(contacts.id, ctx.contactId) });
   if (!contact) return { ok: false, error: "contact not found" };
@@ -425,16 +448,26 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   // Already theirs: the same person at the same start. Refusing told a
   // caller "Saturday at 9 is taken" when the agent had just booked it for
   // them a turn earlier.
+  // Unless they are booking for more than one: then the same start is Leo's, not Mia's.
+  const { people, next } = await whoFor(ctx);
   const theirs = clashes.find((c) => c.contactId === ctx.contactId && c.startsAt.getTime() === startsAt.getTime());
-  if (theirs) {
+  if (theirs && !next) {
     return {
       ok: true, appointment_id: theirs.id, already_booked: true,
       confirmed_for: formatInTimeZone(startsAt, tz, "EEEE d MMMM 'at' h:mm a"),
     };
   }
   if (busiest(clashes.map((c) => ({ start: c.startsAt, end: c.endsAt })), startsAt, endsAt) >= atOnce(ctx)) {
+    const open = theirs && next && await checkAvailability(ctx, { service: input.service, from_date: formatInTimeZone(startsAt, tz, "yyyy-MM-dd"), duration_minutes: duration });
+    if (open) {
+      const offer = ((open as { slots?: { label: string }[] }).slots ?? []).slice(0, 2).map((s) => s.label).join(" or ");
+      return { ok: false, error: `That time is already booked for them, and only ${atOnce(ctx)} can be seen at once. ${calledBy(next)} still has no booking. ` +
+        (offer ? `Say so, and offer ${offer}.` : "Nothing else is open soon, so offer a callback.") };
+    }
     return { ok: false, error: "that slot was just taken — call check_availability again" };
   }
+  // With everyone booked, another booking is for whoever was spoken of last.
+  const person = next ?? people.at(-1), somebody = person?.name ? person : null;
 
   const lead = await db.query.leads.findFirst({
     where: and(eq(leads.tenantId, ctx.tenant.id), eq(leads.contactId, ctx.contactId)),
@@ -449,7 +482,8 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
     service: String(input.service),
     startsAt,
     endsAt,
-    notes: input.notes ? String(input.notes) : null,
+    // In the notes because the calendar and the webhook already show them, and no column has to be added.
+    notes: [somebody && forLine(somebody), input.notes && String(input.notes)].filter(Boolean).join(" ") || null,
     status: "confirmed",
   }).returning();
 
@@ -461,7 +495,7 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
   await scheduleAppointmentReminders(appt.id, { bookedOnCall: convo?.channel === "voice" });
   await publish(ctx.tenant.id, "appointment.booked", {
     appointment_id: appt.id, service: appt.service, starts_at: appt.startsAt.toISOString(),
-    ends_at: appt.endsAt.toISOString(), notes: appt.notes, lead_id: lead?.id ?? null,
+    ends_at: appt.endsAt.toISOString(), notes: appt.notes, booked_for: somebody?.name ?? null, lead_id: lead?.id ?? null,
     conversation_id: ctx.conversationId, contact: await contactData(ctx.contactId),
   });
 
@@ -470,12 +504,13 @@ async function bookAppointment(ctx: AgentContext, input: Record<string, unknown>
     type: "appointment_booked",
     conversationId: ctx.conversationId,
     contactId: ctx.contactId,
-    payload: { appointmentId: appt.id, service: appt.service, startsAt: startsAt.toISOString() },
+    payload: { appointmentId: appt.id, service: appt.service, startsAt: startsAt.toISOString(), for: person?.name ?? "" },
   });
 
   return {
     ok: true,
     appointment_id: appt.id,
+    ...(somebody ? { booked_for: calledBy(somebody) } : {}),
     confirmed_for: formatInTimeZone(startsAt, tz, "EEEE d MMMM 'at' h:mm a"),
   };
 }

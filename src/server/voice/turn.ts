@@ -4,6 +4,7 @@ import { detectConsentKeyword, optOutConfirmation } from "@/server/core/opt-out"
 import { screenInbound } from "@/server/core/guardrails";
 import { resolveContact, linkIdentifierToContact } from "@/server/core/identity";
 import { extractIdentifiers, extractName } from "@/server/core/extract";
+import { asksTheirName } from "@/server/core/for-whom";
 import { extractMemories } from "@/server/memory/extract";
 import { outboundOpener, outboundReason } from "@/server/agent/outbound";
 import { isUrgent } from "@/server/agent/scheduling";
@@ -94,7 +95,8 @@ export async function prepareTurn(opts: {
     where: and(eq(messagesTable.conversationId, conversation.id), eq(messagesTable.direction, "outbound")),
     orderBy: desc(messagesTable.createdAt),
   }))?.body;
-  const name = extractName(text, { lastAgentLine });
+  // "What's your dog's name?" "Biscuit.": not the caller.
+  const name = extractName(text, { lastAgentLine: lastAgentLine && asksTheirName(lastAgentLine) ? null : lastAgentLine });
   if (name && (!contact.displayName || (name.startsWith(contact.displayName) && name !== contact.displayName))) {
     await db.update(contacts).set({ displayName: name }).where(eq(contacts.id, contact.id));
   }

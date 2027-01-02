@@ -1,8 +1,11 @@
 import { eq } from "drizzle-orm";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { appointments, contacts, conversations, db, locations, tenants, type BusinessHours, type TenantSettings } from "@/server/db";
+import { appointments, contacts, conversations, db, events, jobs, messages, locations, tenants, type BusinessHours, type TenantSettings } from "@/server/db";
 import { busiest, executeTool, type AgentContext } from "@/server/agent/tools";
-import { partOfDay } from "@/server/agent/scheduling";
+import { openSlotsNote, partOfDay } from "@/server/agent/scheduling";
+import { pickedSlot } from "@/server/agent/voice-turn";
+import { peopleFor } from "@/server/core/for-whom";
+import { calendarFeed } from "@/server/features/calendar-feed";
 import { testSlug } from "./test-tenant";
 
 /** Booking for any field: how long each service takes, how many at once, the part of the day asked for, and odd hours. */
@@ -78,6 +81,60 @@ async function main() {
     check("open past midnight", (await open(await late(), { part_of_day: "evening" })).includes("21:00"), String(await open(await late())));
     check("half past eleven can be booked, and midnight", await book(await late(), at("22:30")) && await book(await late(), at("00:00", NEXT)));
     check("closing time can't", !(await book(await late(), at("01:00", NEXT))));
+
+    console.log("\nWho it is for");
+    const names = (...lines: string[]) => peopleFor(lines.map((l) => ({ direction: l.startsWith("A:") ? "outbound" : "inbound", body: l.replace(/^A: ?/, "") }))).map((p) => p.name || "the caller").join(", ");
+    for (const [want, ...lines] of [
+      ["Leo", "Can I book my son Leo in for a check-up?"], ["Leo, Mia", "I need check-ups for Leo and Mia"], ["Leo, Mia", "Can I book Leo in?", "A: Booked.", "And Mia too, please"],
+      ["Leo, Mia", "Could you get Leo in on Friday?", "And now Mia."], ["Emma", "It's for my daughter", "A: What's her name?", "Emma."], ["Emma", "Can my daughter have a trial lesson?", "Her name's Emma and she's seven"],
+      ["Biscuit", "My dog needs a groom", "A: What’s your dog’s name?", "Biscuit"], ["son, daughter", "One for my son and one for my daughter"], ["dog, other dog", "A trim for my dog", "And one for my other dog"],
+      ["Leo, the caller", "Can I book my son Leo in?", "And one for me as well"], ["Grace", "An appointment for my mother Grace, please"],
+      ["", "Can I book a haircut for Saturday?"], ["", "Can you book that for me?"], ["", "My daughter Emma recommended you"], ["", "An appointment for Express Entry"], ["", "It's too cold in my son's room"], ["", "A slot for Tuesday please"],
+      ["", "My name is Dana", "A: And what name should I put it under?", "Dana Reyes"], ["", "My dog bites, is that all right?"],
+      ["Leo", "My son's name is Leo, can he come in?"], ["", "For my daughter's room, it's freezing"], ["", "Can I book in for Friday and Saturday?"], ["", "I'd like a quote for Root Colour"], ["", "Do you get Saturday bookings in January?"],
+    ] as string[][]) check(`'${lines.at(-1)}' → ${want || "the caller"}`, names(...lines) === want, names(...lines));
+
+    const says = async (ctx: AgentContext, ...lines: string[]) => {
+      for (const l of lines) {
+        const out = l.startsWith("A:");
+        await db.insert(messages).values({ tenantId: ctx.tenant.id, conversationId: ctx.conversationId, direction: out ? "outbound" : "inbound", channel: "webchat", authorType: out ? "ai" : "contact", body: l.replace(/^A: ?/, "") });
+      }
+    };
+    const diary = (ctx: AgentContext) => db.select().from(appointments).where(eq(appointments.contactId, ctx.contactId)).orderBy(appointments.startsAt);
+    const note = async (ctx: AgentContext) => (await openSlotsNote(ctx, DATE))?.note ?? "";
+
+    // Queued only: nothing here runs the worker, and the address can't exist.
+    const clinic = await (await business(every("09:00", "17:00"), { webhooks: [{ url: "https://crm.invalid/", secret: "s" }] }))();
+    await says(clinic, "Can I book my son Leo in for a check-up?");
+    check("the agent is told whose it is", /next booking is for Leo/.test(await note(clinic)), (await note(clinic)).slice(-200));
+    await executeTool(clinic, "book_appointment", { service: "Check-up", starts_at: at("09:00"), notes: "Sore tooth" });
+    await says(clinic, "A: Leo is booked for 9:00 AM.", "And Mia too please");
+    check("then that the next one is for Mia", /next booking is for Mia/.test(await note(clinic)));
+    const same = await executeTool(clinic, "book_appointment", { service: "Check-up", starts_at: at("09:00") }) as { ok: boolean; error?: string };
+    check("one at a time: Mia can't have Leo's time, and is offered the next ones", !same.ok && /Mia still has no booking/.test(same.error ?? "") && /10:00 AM or .*10:30 AM/.test(same.error ?? ""), same.error);
+    await executeTool(clinic, "book_appointment", { service: "Check-up", starts_at: at("10:00") });
+    const two = await diary(clinic);
+    check("two bookings, each saying who for", two.length === 2 && two[0].notes === "For Leo. Sore tooth" && two[1].notes === "For Mia.", JSON.stringify(two.map((a) => a.notes)));
+    check("the customer is still the parent", (await db.query.contacts.findFirst({ where: eq(contacts.id, clinic.contactId) }))?.displayName === "Sam Lee");
+    check("asked again for either time, nothing is doubled", await book(clinic, at("10:00")) && await book(clinic, at("09:00")) && (await diary(clinic)).length === 2);
+    check("the agent is told both are done", /Everyone they asked for is booked: Leo and Mia/.test(await note(clinic)));
+    const feed = (await calendarFeed(clinic.tenant.id)).replace(/\r\n /g, "");
+    check("the calendar names both", feed.includes("For Leo. Sore tooth") && feed.includes("For Mia."), feed);
+    const sent = (await db.select().from(jobs).where(eq(jobs.tenantId, clinic.tenant.id))).filter((j) => j.type === "webhook_delivery").map((j) => (j.payload.event as { data: { booked_for: string; notes: string } }).data);
+    check("the webhook says who each is for", sent.map((d) => `${d.booked_for}|${d.notes}`).sort().join() === "Leo|For Leo. Sore tooth,Mia|For Mia.", JSON.stringify(sent));
+    check("the record of each booking names them too", (await db.select().from(events).where(eq(events.conversationId, clinic.conversationId))).filter((e) => e.type === "appointment_booked").map((e) => e.payload.for).sort().join() === "Leo,Mia");
+
+    const groomer = await (await business(every("09:00", "17:00"), { bookingsAtOnce: 2 }))();
+    await says(groomer, "Can I get a groom for Biscuit and Rolo?");
+    check("two tables: both dogs at the same time", await book(groomer, at("09:00")) && await book(groomer, at("09:00")) && (await diary(groomer)).map((a) => a.notes).sort().join() === "For Biscuit.,For Rolo.");
+    const both = await (await business(every("09:00", "17:00")))();
+    await says(both, "Book my son Leo in please", "And one for me too");
+    await book(both, at("09:00")); await book(both, at("10:00"));
+    check("the parent's own has nobody else's name", (await diary(both)).map((a) => a.notes).join() === "For Leo.,", JSON.stringify((await diary(both)).map((a) => a.notes)));
+
+    const offered = [{ label: "Friday 8 Jan, 9:00 AM", starts_at: "x" }, { label: "Friday 8 Jan, 10:00 AM", starts_at: "y" }];
+    const call = [["outbound", "I have Friday at 9 AM or Friday at 10 AM. Which suits you?"], ["inbound", "Nine AM please"], ["outbound", "You're booked for Friday at 9 AM."], ["inbound", "And Mia too"]].map(([direction, body]) => ({ direction, body }));
+    check("Leo's chosen time isn't taken as Mia's", pickedSlot(offered, [{ direction: "inbound", body: "Can I book my son Leo in?" }, ...call]) === null);
   } finally {
     for (const id of made) await db.delete(tenants).where(eq(tenants.id, id));
   }

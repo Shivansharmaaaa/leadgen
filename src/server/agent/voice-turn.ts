@@ -12,6 +12,7 @@ import {
 import { openCrisis } from "@/server/core/crisis";
 import { recall } from "@/server/memory/store";
 import { buildSystemPrompt } from "./prompt";
+import { peopleFor } from "@/server/core/for-whom";
 import { TOOL_DEFS, executeTool, availabilityChecked, type AgentContext } from "./tools";
 import { getProvider, type LlmHistory, type ToolSpec } from "./providers";
 import { qualifyFromTranscript } from "./post-turn";
@@ -259,7 +260,11 @@ export function pickedSlot(slots: Slot[], ordered: { direction: string; body: st
     const said = turns[i].body.replace(/[’‘]/g, "'").replace(/\b([ap])\.\s?m\b\.?/gi, "$1m").replace(/\b(?:no|not a) (?:problem|worries|rush|bother)\b/gi, " ");
     const offer = slotsIn(turns.slice(0, i).reverse().find((m) => m.direction === "outbound")?.body ?? "", slots);
     const pick = choiceIn(said, offer, slots);
-    if (pick === "nothing said") continue;
+    if (pick === "nothing said") {
+      // "And Mia too", once Leo is booked: the time was Leo's, and hers is still to be chosen.
+      if (peopleFor(turns.slice(0, i + 1)).length > peopleFor(turns.slice(0, i)).length && turns.slice(0, i).some((m) => m.direction === "outbound" && claimsBooking(m.body))) return null;
+      continue;
+    }
     if (!pick) return null;
     const later = turns.slice(i + 1).filter((m) => m.direction === "outbound").map((m) => slotsIn(m.body, slots));
     return later.some((o) => !o.all || o.found.some((s) => s !== pick)) ? null : pick;
@@ -1103,7 +1108,8 @@ export async function* runVoiceTurn(opts: {
       const ok = (result as { ok?: boolean }).ok !== false;
       yield { type: "tool", name: "book_appointment", ok, ms };
       if (ok && !claimsBooking(fullText)) {
-        const line = `You're booked for ${slot.label}.`;
+        const who = (result as { booked_for?: string }).booked_for;
+        const line = who ? `${who[0].toUpperCase()}${who.slice(1)} is booked for ${slot.label}.` : `You're booked for ${slot.label}.`;
         said.push(line);
         fullText = said.join(" ");
         yield { type: "sentence", text: line, msSinceStart: Date.now() - started };

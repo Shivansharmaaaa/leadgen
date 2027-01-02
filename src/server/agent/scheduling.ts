@@ -1,6 +1,7 @@
 import { addDays } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
-import { executeTool, type AgentContext } from "./tools";
+import { calledBy } from "@/server/core/for-whom";
+import { executeTool, whoFor, type AgentContext } from "./tools";
 import { SPOKEN_TIME } from "@/server/voice/delivery";
 import type { ToolCallRecord } from "@/server/db";
 
@@ -127,11 +128,16 @@ export async function openSlotsNote(
     .catch((e) => ({ ok: false, error: String(e) }));
   const record: ToolCallRecord = { name: "check_availability", input, output: result, ms: Date.now() - t0 };
   if ((result as { ok?: boolean }).ok === false) return null;
+  const { people, next } = await whoFor(ctx);
   return {
     record,
     note:
       `# Open slots, checked just now\n${JSON.stringify(result)}\n` +
       "When you offer times, offer two of THESE, by day and time, and no others. If there " +
-      "are none, say so and offer a callback.",
+      "are none, say so and offer a callback." +
+      (!people.length ? "" : `\n\n# Who it is for\n${next
+        ? `${people.length > 1 ? `The bookings are for ${people.map(calledBy).join(" and ")}. ` : ""}The next booking is for ${calledBy(next)}, and each person needs a booking and a time of their own. ` +
+          "The name on file is still the customer's own."
+        : `Everyone they asked for is booked: ${people.map(calledBy).join(" and ")}.`}`),
   };
 }
