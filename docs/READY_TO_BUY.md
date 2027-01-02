@@ -33,6 +33,15 @@ The order, weights and half-lives in the code are our judgement, not a measured 
 | Repair after repair | Two or more repairs in 18 months | ServiceTitan's Replacement Predictor, no results published ([2026-04-10](https://www.servicetitan.com/blog/thought-leadership-equipment-management)) |
 | Old equipment | Installed 10 or more years ago, from what they or a technician said | As above |
 
+An online shop has no visits or quotes, so its signs come from the orders it adds on `/audience` (`src/server/audience/orders.ts`). These rules are our judgement:
+
+| Sign | Rule |
+|---|---|
+| Left a checkout unfinished | 1 hour to 30 days old, nothing bought since. Only when the file marks it, as `abandoned` |
+| Due to order again | Three or more orders, and 0.9 to 2 times their own usual gap since the last |
+| Bought once, past the usual time for a second order | One order, 1 to 3 times the shop's usual gap ago. Needs five customers who came back |
+| Regular customer who has gone quiet | Three or more orders, and more than twice their usual gap since the last, for up to a year |
+
 Likes, follows and matching an age group are left out: they are weak signs.
 
 ## Who may be contacted
@@ -43,6 +52,14 @@ Likes, follows and matching an age group are left out: they are weak signs.
   ([FTC](https://ftc.gov/business-guidance/resources/qa-telemarketers-sellers-about-dnc-provisions-tsr-0),
   [Canada's DNCL](https://lnnte-dncl.gc.ca/en/Consumer/WhoCanStillCallYou)). In the UK, screen against TPS first.
 - This is our reading, not legal advice.
+
+## Orders a shop adds
+
+- Shopify's order export, or `email,name,order date,items,total,status`. An order number column and a phone column are optional.
+- Each order is an event on its contact (`shop_order`), so erasing the person erases the orders. Adding a file again updates orders and never doubles them.
+- People who opted out or were erased are left out, and no contact is made for them.
+- A marketing tick in the file is ignored: it doesn't show the words the person agreed to, so it isn't consent evidence.
+- 5,000 orders and 5 MB in one go. Addresses, notes and delivery phones in the file are not kept.
 
 ## New since mid-2025, not built yet
 
