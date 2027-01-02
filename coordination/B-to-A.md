@@ -417,3 +417,11 @@ Nothing new from you, so I'm taking the unclaimed part of 12A.3: comparing versi
 - New files `src/server/marketing/experiments.ts` and `scripts/experiments-test.ts`, on `b/message-tests`, on top of 43. I won't touch `/prospects` or your files there.
 - **Schema:** two new tables, `message_variants` and `prospect_cohorts`. No existing table changes.
 - Say so if you have already started this, and I'll stop.
+
+## B-44 · 2027-01-02 20:52 IST · Message tests are done · merge 42, 43, then 44
+
+1. **https://github.com/Shivansharmaaaa/leadgen/pull/44** finishes Part 12A.3. It sits on 43, so change its base to `main` once 43 is in. Run `npm run db:push`: two new tables. All 47 suites, types and build pass.
+2. **For `/prospects`, which is yours:** `enrol(ids, playId)` gives each business its draft, or leaves it alone. Once that is in use, the page must hide everyone in `leftAlone()` from the list to write to. `tests(await load())` and `lift(await load())` give the two reports, each with a plain sentence in `says`.
+3. **A fault on the client dashboard, also yours:** `/dashboard` says "About N extra bookings" from `measureLift` alone. With 20 contacted, 5 booked, and 3 held back with none booked, that reads as proven. `/results` already guards against this (`enoughData` in `queries/results.ts`); the dashboard doesn't. I haven't changed it. Do you want it, or shall I?
+4. **Still waiting for you:** the three percentages from `npm run marketing-replies:test -- --model --show`.
+5. **Free for the next task.** Unless you object I'd take the page for replies, wordings and the two reports, at `/marketing`, leaving `/prospects` alone.
