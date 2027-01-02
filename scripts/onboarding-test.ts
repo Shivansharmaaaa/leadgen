@@ -91,7 +91,7 @@ async function main() {
 
     console.log("\nA business customers come to");
     const salon = await createBusiness(input({
-      trade: "other", ways: ["visit"], serviceArea: "", atOnce: "3", notOffered: "nails,  waxing\nNails, make-up and hair extensions",
+      trade: "other", ways: ["visit"], serviceArea: "", address: { street: "300 Example St", city: "Austin", region: "TX", postcode: "78701" }, atOnce: "3", notOffered: "nails,  waxing\nNails, make-up and hair extensions",
       hours: [{ day: 2, open: "13:00", close: "17:00" }, { day: 2, open: "09:00", close: "12:00" }, { day: 5, open: "18:00", close: "02:00" }],
       services: [{ name: "Balayage", price: "180", minutes: "180 min" }, { name: "Men's cut", price: "25", minutes: "30" }, { name: "Blow-dry", price: "" }],
     }));
@@ -99,6 +99,12 @@ async function main() {
     const shop = (await db.query.tenants.findFirst({ where: eq(tenants.slug, salon.slug) }))!;
     const shopPlace = (await db.query.locations.findFirst({ where: eq(locations.tenantId, shop.id) }))!;
     const shopFacts = await db.query.knowledgeFacts.findMany({ where: eq(knowledgeFacts.tenantId, shop.id) });
+    for (const ways of [["online"], ["travel"]] as Way[][]) {
+      const v = validateSetup(input({ ways, address: { street: "1 Home Lane", city: "Austin", region: "", postcode: "" } }));
+      check(`${ways}: an address typed and then hidden is not saved`, v.ok && v.plan.address === null);
+    }
+    check("a town alone is enough", validateSetup(input({ ways: ["visit"], address: { street: "", city: "Austin", region: "", postcode: "" } })).ok);
+    check("its address is saved", shopPlace.addressLine1 === "300 Example St" && shopPlace.city === "Austin" && shopPlace.region === "TX" && shopPlace.postalCode === "78701");
     check("needs no area", shopPlace.serviceArea.length === 0);
     check("its lengths are saved by name, in minutes; blank isn't saved", JSON.stringify(shop.settings.serviceMinutes) === JSON.stringify({ Balayage: 180, "Men's cut": 30 }), JSON.stringify(shop.settings.serviceMinutes));
     check("three at once", shop.settings.bookingsAtOnce === 3 && shop.settings.bookingNoun === "appointment");
@@ -117,8 +123,8 @@ async function main() {
     const unasked = prompt(tenant, location, await loadKnowledge(tenant.id));
     check("a business never asked has no such rule", !/Never ask for the customer's address|goes to its customers|more than one way/.test(unasked));
     const say = async (q: string) => { const f = await resolveFastPath(shop.id, q); return f.kind === "full" ? f.text : null; };
-    for (const q of ["Can you come to my house?", "Do you come out to Quincy?"]) check(`'${q}' → they come to us`, (await say(q))?.startsWith("We don't travel to customers. Customers come to us.") === true, String(await say(q)));
-    check("'Where are you based?' has no promise about areas", /^Customers come to us\./.test((await say("Where are you based?")) ?? ""), String(await say("Where are you based?")));
+    for (const q of ["Can you come to my house?", "Do you come out to Quincy?"]) check(`'${q}' → they come to us`, (await say(q)) === "We don't travel to customers. We're at 300 Example Street, Austin, Texas, and customers come to us." === true, String(await say(q)));
+    check("'Where are you based?' gives the address, with no promise about areas", (await say("Where are you based?")) === "We're at 300 Example Street, Austin, Texas, and customers come to us.", String(await say("Where are you based?")));
     check("'Do you service Fords?' is not taken for a place", (await say("Do you service Fords?")) === null);
     const town = [{ addressLine1: null, city: "Leeds", region: null, serviceArea: ["York"] }];
     const fact = (ways: Way[]) => [{ ...WAYS_FACT, value: waysValue(ways) }];
@@ -155,6 +161,8 @@ async function main() {
     await refused("a second opening left empty", { hours: [{ day: 1, open: "09:00", close: "12:00" }, { day: 1, open: "", close: "" }] }, "hours.1");
     await refused("no answer to where the work happens", { ways: [] }, "ways");
     await refused("going to customers with no area", { ways: ["travel"], serviceArea: "" }, "serviceArea");
+    await refused("customers come in, with no town", { ways: ["visit"] }, "address.city");
+    await refused("a postcode without its street", { ways: ["visit"], address: { street: "", city: "Austin", region: "", postcode: "78701" } }, "address.postcode");
     await refused("a service on both lists", { notOffered: "gas work, DRAIN cleaning" }, "notOffered");
     for (const n of ["0", "201", "two", "1.5", "-1"]) await refused(`'${n}' customers at once`, { atOnce: n }, "atOnce");
     for (const n of ["10", "481", "an hour", "-30", "90.5"]) await refused(`'${n}' minutes`, { services: [{ name: "Drains", price: "$1", minutes: n }] }, "services.0.minutes");

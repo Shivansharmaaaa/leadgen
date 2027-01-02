@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { SetupErrors, SetupInput } from "@/server/features/onboarding";
 import { WAYS, WAY_KEYS, pastMidnight } from "@/server/core/ways";
+import { AddressFields } from "./AddressFields";
+import { DAYS, HOURS_HINT, HoursFields, WEEK } from "./HoursFields";
 import { checkSetup, finishSetup, suggestFromText } from "./actions";
 
 const input: React.CSSProperties = {
@@ -20,15 +22,10 @@ const quiet: React.CSSProperties = { ...button, background: "transparent", color
 const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14 };
 const hint: React.CSSProperties = { color: "var(--muted)", fontSize: 13, margin: "0 0 14px" };
 
-const link: React.CSSProperties = { background: "none", border: 0, color: "var(--muted)", fontSize: 13, padding: "8px 0", textDecoration: "underline", cursor: "pointer" };
-
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const WEEK = [1, 2, 3, 4, 5, 6, 0];
-
 /** Which step each field is on, so an error opens the step it belongs to. */
 const STEPS: { title: string; fields: string[] }[] = [
   { title: "Business", fields: ["name", "agentName", "trade", "country", "timezone", "form"] },
-  { title: "Hours and where you work", fields: ["hours", "atOnce", "ways", "serviceArea"] },
+  { title: "Hours and where you work", fields: ["hours", "atOnce", "ways", "serviceArea", "address"] },
   { title: "Services and prices", fields: ["services", "notOffered"] },
   { title: "Team", fields: ["contact", "onCall"] },
   { title: "Review", fields: ["confirmed"] },
@@ -38,13 +35,6 @@ const stepOf = (key: string) => STEPS.findIndex((s) => s.fields.includes(key.spl
 
 type Service = SetupInput["services"][number];
 type Person = SetupInput["contact"];
-/** "08:00 to 17:00" becomes two openings around lunch. Anything lunch doesn't fall inside gets an empty second one to fill in. */
-function addBreak(hours: SetupInput["hours"], i: number): SetupInput["hours"] {
-  const h = hours[i];
-  const lunch = !pastMidnight(h) && h.open <= "11:00" && h.close >= "14:00";
-  const [before, after] = lunch ? [{ ...h, close: "12:00" }, { ...h, open: "13:00" }] : [h, { ...h, open: "", close: "" }];
-  return [...hours.slice(0, i), before, after, ...hours.slice(i + 1)];
-}
 const nobody: Person = { name: "", email: "", phone: "" };
 
 export function Wizard({ countries, trades }: {
@@ -60,7 +50,7 @@ export function Wizard({ countries, trades }: {
   const [form, setForm] = useState<SetupInput>({
     name: "", agentName: "Alex", trade: "", country: countries[0].code, timezone: countries[0].timezones[0],
     hours: [1, 2, 3, 4, 5].map((day) => ({ day, open: "08:00", close: "17:00" })),
-    serviceArea: "", ways: [], atOnce: "", notOffered: "", services: [{ name: "", price: "", minutes: "" }], contact: nobody, onCall: null, confirmed: false,
+    serviceArea: "", ways: [], address: { street: "", city: "", region: "", postcode: "" }, atOnce: "", notOffered: "", services: [{ name: "", price: "", minutes: "" }], contact: nobody, onCall: null, confirmed: false,
   });
   const [pasted, setPasted] = useState("");
   const [suggestions, setSuggestions] = useState<Service[] | null>(null);
@@ -157,52 +147,9 @@ export function Wizard({ countries, trades }: {
 
       {step === 1 && (
         <>
-          <p style={hint}>
-            The assistant only offers times inside these hours. Use &ldquo;Add a break&rdquo; if you close for part of the day.
-            If you close after midnight, just enter the closing time, like 18:00 to 02:00.
-          </p>
-          <div style={{ display: "grid", gap: 8, marginBottom: 22 }}>
-            {WEEK.map((day) => {
-              const open = form.hours.flatMap((h, i) => (h.day === day ? [{ ...h, i }] : []));
-              const change = (i: number, patch: Partial<{ open: string; close: string }>) =>
-                set({ hours: form.hours.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
-              const time = (h: (typeof open)[number], n: number, end: "open" | "close") => (
-                <input {...field(`hours.${day}`)} id={`hours.${day}.${n}.${end}`} type="time" style={{ ...input, padding: "9px 6px", width: 132 }}
-                  aria-label={`${DAYS[day]} ${end === "open" ? "opens" : "closes"}${open.length > 1 ? `, opening ${n + 1} of ${open.length}` : ""}`}
-                  value={h[end]} onChange={(e) => change(h.i, { [end]: e.target.value })} />
-              );
-              return (
-                <div key={day}>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-start", minHeight: 42 }}>
-                    <label style={{ display: "flex", gap: 8, alignItems: "center", width: 120, minHeight: 42, fontSize: 14 }}>
-                      <input type="checkbox" checked={open.length > 0}
-                        onChange={(e) => set({ hours: e.target.checked
-                          ? [...form.hours, { day, open: "08:00", close: "17:00" }]
-                          : form.hours.filter((x) => x.day !== day) })} />
-                      {DAYS[day]}
-                    </label>
-                    {open.length ? (
-                      <div style={{ display: "grid", gap: 6 }}>
-                        {open.map((h, n) => (
-                          <div key={h.i} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-                            {time(h, n, "open")}
-                            <span style={{ color: "var(--muted)", fontSize: 13 }}>to</span>
-                            {time(h, n, "close")}
-                            {pastMidnight(h) && <span style={{ color: "var(--warn)", fontSize: 13 }}>{h.open === h.close ? "24 hours" : "the next day"}</span>}
-                            {n > 0 && <button type="button" style={link} aria-label={`Remove ${DAYS[day]} opening ${n + 1}`}
-                              onClick={() => { setErrors({}); set({ hours: form.hours.filter((_, j) => j !== h.i) }); }}>Remove</button>}
-                          </div>
-                        ))}
-                        {open.length < 4 && <button type="button" style={{ ...link, justifySelf: "start" }} aria-label={`Add a break on ${DAYS[day]}`}
-                          onClick={() => set({ hours: addBreak(form.hours, open.at(-1)!.i) })}>Add a break</button>}
-                      </div>
-                    ) : <span style={{ color: "var(--muted)", fontSize: 13, lineHeight: "42px" }}>Closed</span>}
-                  </div>
-                  <FieldError id={`hours.${day}`} errors={errors} />
-                </div>
-              );
-            })}
-            <FieldError id="hours" errors={errors} />
+          <p style={hint}>{HOURS_HINT}</p>
+          <div style={{ marginBottom: 22 }}>
+            <HoursFields hours={form.hours} errors={errors} onChange={(hours) => set({ hours })} onRemove={() => setErrors({})} />
           </div>
 
           <div style={{ marginBottom: 22 }}>
@@ -221,6 +168,12 @@ export function Wizard({ countries, trades }: {
             ))}
             <FieldError id="ways" errors={errors} />
           </fieldset>
+          {form.ways!.includes("visit") && (
+            <fieldset style={{ border: 0, padding: 0, margin: "0 0 18px" }}>
+              <legend style={label}>Where do they come to?</legend>
+              <AddressFields id="address" value={form.address!} country={form.country} errors={errors} onChange={(address) => set({ address })} />
+            </fieldset>
+          )}
           {form.ways!.includes("travel") && (
             <>
               <label style={label} htmlFor="serviceArea">Which towns or areas do you go to? Separate them with commas.</label>
@@ -316,7 +269,8 @@ export function Wizard({ countries, trades }: {
             <Row term="Open" step={1} go={go}>{WEEK.flatMap((d) => form.hours.filter((h) => h.day === d)).map((h, n) => <div key={n}>{DAYS[h.day]} {h.open}–{h.close}{pastMidnight(h) ? (h.open === h.close ? " (24 hours)" : " the next day") : ""}</div>)}</Row>
             <Row term="At the same time" step={1} go={go}>{form.atOnce?.trim() || "1"} {(form.atOnce?.trim() || "1") === "1" ? "customer" : "customers"}</Row>
             <Row term="Where" step={1} go={go}>{WAY_KEYS.filter((w) => form.ways!.includes(w)).map((w) => WAYS[w].label).join(". ")}.
-              {form.ways!.includes("travel") && ` Areas: ${form.serviceArea}`}</Row>
+              {form.ways!.includes("travel") && ` Areas: ${form.serviceArea}.`}
+              {form.ways!.includes("visit") && ` Address: ${[form.address!.street, form.address!.city, form.address!.region, form.address!.postcode].filter((x) => x.trim()).join(", ")}${form.address!.street.trim() ? ". The assistant gives this to anyone who asks." : " (no street, so your team confirms it)."}`}</Row>
             <Row term="What the assistant will quote" step={2} go={go}>
               {form.services.map((s) => <div key={s.name}>{s.name}: {s.price ? <strong>{s.price}</strong> : <span style={{ color: "var(--muted)" }}>no price, it will check with the team</span>}
                 {s.minutes && <span style={{ color: "var(--muted)" }}>, {s.minutes} minutes</span>}</div>)}

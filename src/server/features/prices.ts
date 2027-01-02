@@ -108,6 +108,9 @@ async function load(tx: Tx | typeof db, tenantId: string) {
   return { facts, docs, pricing, offeredFact, offered, services, version };
 }
 
+/** The services on the price list that have a length. */
+export const serviceLengths = async (tx: Tx, tenantId: string) => (await load(tx, tenantId)).services.filter((s) => s.minutes);
+
 const symbolFor = (country: string) => (Object.hasOwn(COUNTRIES, country) ? COUNTRIES[country as keyof typeof COUNTRIES].symbol : "$");
 
 export async function loadPrices(tenantId: string): Promise<PriceList | null> {
@@ -176,7 +179,7 @@ async function plan(tx: Tx | typeof db, tenantId: string, country: string, raw: 
   const errors: SetupErrors = {};
   const minutesOf = (i: number) => edit.rows[i].minutes ?? before[i]?.minutes ?? "";
   const { services, amounts } = readServices(edit.rows.map((r, i) => ({ ...r, minutes: minutesOf(i) })), symbol, errors, untouched);
-  const longest = longestOpening((await tx.query.locations.findFirst({ where: eq(locations.tenantId, tenantId) }))?.hours ?? []);
+  const longest = longestOpening((await tx.query.locations.findMany({ where: eq(locations.tenantId, tenantId) })).flatMap((l) => l.hours));
   const notOffered = now.facts.find(isNotOffered)?.value.split(/[,\n]/).map((x) => squash(x).toLowerCase()) ?? [];
   edit.rows.forEach((r, i) => {
     if (HIDDEN.test(r.name + r.price)) errors[`services.${i}.name`] ??= "Remove the hidden characters and type it again.";

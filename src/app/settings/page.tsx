@@ -7,7 +7,7 @@ import { recommendedConsentWording } from "@/server/features/lead-intake";
 import { loadPrices } from "@/server/features/prices";
 import { deleteStaff, deleteWebhook } from "./actions";
 import { BusinessForm, CalendarPanel, IntakePanel, OriginsForm, SpendForm, StaffForm, WebhookForm } from "./forms";
-import { AtOnceForm, NotOfferedForm, WaysForm } from "./WorkingForms";
+import { AddressForm, AtOnceForm, HoursForm, NotOfferedForm, WaysForm } from "./WorkingForms";
 import { PricesEditor } from "./PricesEditor";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +46,22 @@ export default async function SettingsPage() {
       <Section title="How you see customers" hint="Used for every time the assistant offers and every booking it takes.">
         <AtOnceForm initial={s.bookingsAtOnce ? String(s.bookingsAtOnce) : ""} />
         <div style={{ borderTop: "1px solid var(--border)", margin: "18px 0" }} />
-        <WaysForm initial={working.ways} area={working.serviceArea} />
+        <WaysForm initial={working.ways} places={working.places} />
+      </Section>
+
+      <Section title="Opening hours" hint="A change affects only the times offered from now on. Bookings you already have stay as they are.">
+        {working.places.length === 0 && <Warn>This business has no location saved yet, so it has no hours and the assistant can&apos;t offer times.</Warn>}
+        {working.places.length > 1 && <Warn>Each location is saved on its own. The assistant can only book into one of them for now, and it doesn&apos;t let you choose which, so check the times it offers after a change.</Warn>}
+        {working.places.map((p, i) => (
+          <Location key={p.id} name={working.places.length > 1 ? p.name : null} first={i === 0}><HoursForm place={p} /></Location>
+        ))}
+      </Section>
+
+      <Section title="Address" hint="What the assistant says when someone asks where you are.">
+        {working.ways.includes("visit") && working.places.some((p) => !p.address.city) && <Warn>Customers come to you, but there is no town here, so the assistant can&apos;t say where you are.</Warn>}
+        {working.places.map((p, i) => (
+          <Location key={p.id} name={working.places.length > 1 ? p.name : null} first={i === 0}><AddressForm place={p} ways={working.ways} country={tenant.country} /></Location>
+        ))}
       </Section>
 
       <Section title="Team" hint="Who gets a text when the assistant hands a conversation over. Emergencies go to whoever is on call, at any hour; everything else waits for opening time.">
@@ -153,6 +168,16 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       {hint && <p style={{ color: "var(--muted)", fontSize: 13, margin: "0 0 14px" }}>{hint}</p>}
       {children}
     </section>
+  );
+}
+
+/** Each location is saved on its own, so its name is shown once there is more than one. */
+function Location({ name, first, children }: { name: string | null; first: boolean; children: React.ReactNode }) {
+  return (
+    <div style={first ? undefined : { borderTop: "1px solid var(--border)", marginTop: 18, paddingTop: 18 }}>
+      {name && <h3 style={{ fontSize: 15, margin: "0 0 10px", overflowWrap: "anywhere" }}>{name}</h3>}
+      {children}
+    </div>
   );
 }
 

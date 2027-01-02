@@ -8,7 +8,7 @@ import { PROMISE_PATTERNS } from "@/server/core/guardrails";
 import { emailConfigured } from "@/server/channels/email";
 import { twilioConfigured } from "@/server/channels/twilio";
 import {
-  WAYS_FACT, WAY_KEYS, checkHours, longestOpening, readAtOnce, readList, readMinutes, readNotDone, squash, tooLong, waysValue, type Way,
+  WAYS_FACT, WAY_KEYS, checkHours, longestOpening, readAddress, readAtOnce, readList, readMinutes, readNotDone, sortHours, squash, tooLong, waysValue, type Way,
 } from "@/server/core/ways";
 import { currentTenantSlug } from "@/server/settings";
 
@@ -64,6 +64,8 @@ const SetupSchema = z.object({
   serviceArea: text(4000),
   /** Where the work happens. Left out by callers that don't ask, such as a demo: an area is then needed, as it always was. */
   ways: z.array(z.enum(WAY_KEYS as [Way, ...Way[]])).max(3).optional(),
+  /** Asked only when customers come to the business. Anything typed before that was unticked is not saved. */
+  address: z.object({ street: text(400), city: text(400), region: text(400), postcode: text(100) }).optional(),
   /** As typed. Blank is one at a time. */
   atOnce: text(20).optional(),
   services: z.array(z.object({ name: text(300), price: text(300), minutes: text(20).optional() })).max(60),
@@ -82,6 +84,7 @@ export type SetupErrors = Record<string, string>;
 type Plan = {
   name: string; agentName: string; trade: string; country: Country; timezone: string;
   hours: BusinessHours[]; serviceArea: string[];
+  address: { addressLine1: string | null; city: string | null; region: string | null; postalCode: string | null } | null;
   ways: Way[]; atOnce: number | undefined; notOffered: string[];
   services: Service[];
   staff: { name: string; email: string; phone: string | null; role: string; onCall: boolean }[];
@@ -204,6 +207,8 @@ export function validateSetup(raw: unknown): { ok: true; plan: Plan } | { ok: fa
   const area = travels ? readList(input.serviceArea, "Up to 60 areas, separated by commas.") : { items: [] };
   if ("error" in area) errors.serviceArea = area.error;
   else if (travels && !area.items.length) errors.serviceArea = "Add at least one town or area.";
+  const place = input.ways?.includes("visit") ? readAddress(input.address ?? { street: "", city: "", region: "", postcode: "" }, true) : null;
+  if (place && "errors" in place) for (const [k, v] of Object.entries(place.errors)) errors[`address.${k}`] = v;
   const atOnce = readAtOnce(input.atOnce ?? "");
   if ("error" in atOnce) errors.atOnce = atOnce.error;
 
@@ -238,8 +243,8 @@ export function validateSetup(raw: unknown): { ok: true; plan: Plan } | { ok: fa
     ok: true,
     plan: {
       name, agentName, trade: input.trade, country: country!, timezone: input.timezone,
-      hours: [...input.hours].sort((a, b) => a.day - b.day || (a.open < b.open ? -1 : 1)), serviceArea: "items" in area ? area.items : [],
-      ways: input.ways ?? [], atOnce: "value" in atOnce ? atOnce.value : undefined, notOffered: "items" in notOffered ? notOffered.items : [], services, staff: people,
+      hours: sortHours(input.hours), serviceArea: "items" in area ? area.items : [],
+      address: place && "address" in place ? place.address : null, ways: input.ways ?? [], atOnce: "value" in atOnce ? atOnce.value : undefined, notOffered: "items" in notOffered ? notOffered.items : [], services, staff: people,
       ...priceRange(amounts),
     },
   };
@@ -285,7 +290,7 @@ export async function createBusiness(raw: unknown): Promise<{ ok: true; slug: st
     }
     const tenantId = tenant.id;
     await tx.insert(locations).values({
-      tenantId, name: p.name, country: p.country, timezone: p.timezone, hours: p.hours, serviceArea: p.serviceArea,
+      tenantId, name: p.name, country: p.country, timezone: p.timezone, hours: p.hours, serviceArea: p.serviceArea, ...p.address,
     });
     await tx.insert(staff).values(p.staff.map((m) => ({ tenantId, ...m })));
     await tx.insert(knowledgeFacts).values([

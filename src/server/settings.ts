@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { db, knowledgeFacts, locations, staff, tenants, type TenantSettings } from "@/server/db";
+import { db, knowledgeFacts, locations, staff, tenants, type BusinessHours, type TenantSettings } from "@/server/db";
 import { normalizePhone } from "@/server/core/phone";
-import { WAYS_FACT, WAY_KEYS, readAtOnce, readList, readNotDone, readWays, staysPut, waysValue, type Way } from "@/server/core/ways";
+import { WAYS_FACT, WAY_KEYS, readAddress, readAtOnce, readList, readNotDone, readWays, sortHours, staysPut, waysValue, type Address, type Way } from "@/server/core/ways";
 import { assertPublicHttps, WEBHOOK_EVENTS } from "@/server/features/webhooks";
 
 /**
@@ -195,15 +195,21 @@ async function putFact(tx: Tx, tenantId: string, category: string, key: string, 
     .onConflictDoUpdate({ target: [knowledgeFacts.tenantId, knowledgeFacts.category, knowledgeFacts.key], set: { value } });
 }
 
+export type Place = { id: string; name: string; address: Address; serviceArea: string; hours: BusinessHours[] };
+
 /** What the /settings forms start from. */
-export async function loadWorking(tenantId: string): Promise<{ notOffered: string; ways: Way[]; serviceArea: string }> {
-  const [facts, location] = await Promise.all([
+export async function loadWorking(tenantId: string): Promise<{ notOffered: string; ways: Way[]; places: Place[] }> {
+  const [facts, rows] = await Promise.all([
     db.query.knowledgeFacts.findMany({ where: eq(knowledgeFacts.tenantId, tenantId) }),
-    db.query.locations.findFirst({ where: eq(locations.tenantId, tenantId) }),
+    db.query.locations.findMany({ where: eq(locations.tenantId, tenantId), orderBy: (l, { asc }) => [asc(l.name), asc(l.id)] }),
   ]);
   return {
     notOffered: facts.find((f) => f.category === "services" && f.key === "Not offered")?.value ?? "",
-    ways: readWays(facts), serviceArea: location?.serviceArea.join(", ") ?? "",
+    ways: readWays(facts),
+    places: rows.map((l) => ({
+      id: l.id, name: l.name, serviceArea: l.serviceArea.join(", "), hours: sortHours(l.hours),
+      address: { street: l.addressLine1 ?? "", city: l.city ?? "", region: l.region ?? "", postcode: l.postalCode ?? "" },
+    })),
   };
 }
 
@@ -227,21 +233,36 @@ export async function setBookingsAtOnce(tenantId: string, raw: string): Promise<
   return patchSettings(tenantId, { bookingsAtOnce: n.value });
 }
 
-/** Where the work happens, and the areas covered by a business that goes to its customers. */
-export async function setWays(tenantId: string, ways: string[], rawArea: string): Promise<Result & { field?: "ways" | "serviceArea" }> {
+const waysNow = async (tx: Tx, tenantId: string) =>
+  readWays(await tx.query.knowledgeFacts.findMany({ where: and(eq(knowledgeFacts.tenantId, tenantId), eq(knowledgeFacts.category, WAYS_FACT.category)) }));
+
+/**
+ * Where the work happens, and the areas covered by a business that goes to its
+ * customers, for each location by id. Once customers no longer come in, a
+ * street address saved earlier may be a home, so it is kept only if `share` says so.
+ */
+export async function setWays(tenantId: string, ways: string[], rawAreas: Record<string, string>, share = false): Promise<Result & { field?: string }> {
   const known = WAY_KEYS.filter((w) => ways.includes(w));
   if (!known.length) return { ok: false, field: "ways", error: "Tick at least one." };
-  const area = readList(rawArea, "Up to 60 areas, separated by commas.");
-  if (known.includes("travel")) {
-    if ("error" in area) return { ok: false, field: "serviceArea", error: area.error };
-    if (!area.items.length) return { ok: false, field: "serviceArea", error: "Add at least one town or area." };
-  }
   return withTenant(tenantId, async (tx) => {
-    if (known.includes("travel") && "items" in area) {
-      const location = await tx.query.locations.findFirst({ where: eq(locations.tenantId, tenantId) });
-      if (!location) return { ok: false, field: "serviceArea", error: "This business has no location saved yet, so there is nowhere to keep its areas." };
-      await tx.update(locations).set({ serviceArea: area.items }).where(eq(locations.id, location.id));
+    const places = await tx.query.locations.findMany({ where: eq(locations.tenantId, tenantId), orderBy: (l, { asc }) => [asc(l.name), asc(l.id)] });
+    const areas: { id: string; items: string[] }[] = [];
+    if (known.includes("travel")) {
+      if (!places.length) return { ok: false, field: "ways", error: "This business has no location saved yet, so there is nowhere to keep its areas." };
+      for (const p of places) {
+        // A location the form didn't show keeps what it has.
+        if (!Object.hasOwn(rawAreas, p.id)) { areas.push({ id: p.id, items: p.serviceArea }); continue; }
+        const list = readList(rawAreas[p.id], "Up to 60 areas, separated by commas.");
+        if ("error" in list) return { ok: false, field: `serviceArea.${p.id}`, error: list.error };
+        areas.push({ id: p.id, items: list.items });
+      }
+      if (!areas.some((a) => a.items.length)) return { ok: false, field: `serviceArea.${places[0].id}`, error: "Add at least one town or area." };
     }
+    const before = await waysNow(tx, tenantId), street = places.find((p) => p.addressLine1)?.addressLine1;
+    if (street && !known.includes("visit") && (!before.length || before.includes("visit")) && !share) {
+      return { ok: false, field: "share", error: `The assistant will still give "${street}" to anyone who asks. Tick this if that's fine, or take the street off under Address first.` };
+    }
+    for (const a of areas) await tx.update(locations).set({ serviceArea: a.items }).where(and(eq(locations.id, a.id), eq(locations.tenantId, tenantId)));
     // Areas saved earlier are left alone: the agent doesn't read them unless the business travels.
     await putFact(tx, tenantId, WAYS_FACT.category, WAYS_FACT.key, waysValue(known));
     // The word /setup gives a booking. One chosen by hand ("viewing") stays.
@@ -250,5 +271,19 @@ export async function setWays(tenantId: string, ways: string[], rawArea: string)
         .where(and(eq(tenants.id, tenantId), sql`${tenants.settings}->>'bookingNoun' = 'visit'`));
     }
     return { ok: true };
+  });
+}
+
+/** One location's address. Where customers don't come in, a street is saved only once the owner says it can be given out. */
+export async function setAddress(tenantId: string, locationId: string, raw: Address, share = false): Promise<{ ok: true } | { ok: false; errors: Record<string, string> }> {
+  return withTenant(tenantId, async (tx) => {
+    const ways = await waysNow(tx, tenantId);
+    const r = readAddress(raw, ways.includes("visit"));
+    if ("errors" in r) return { ok: false, errors: r.errors as Record<string, string> };
+    if (r.address.addressLine1 && ways.length && !ways.includes("visit") && !share) {
+      return { ok: false, errors: { share: "Customers don't come to you, so check this isn't a home address. Tick the box if the assistant may give it out, or leave the street and postcode blank." } };
+    }
+    const saved = await tx.update(locations).set(r.address).where(and(eq(locations.id, locationId), eq(locations.tenantId, tenantId))).returning({ id: locations.id });
+    return saved.length ? { ok: true } : { ok: false, errors: { street: "This location isn't there any more. Load the page again." } };
   });
 }

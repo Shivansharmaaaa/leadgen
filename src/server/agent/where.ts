@@ -77,9 +77,12 @@ export function whereAnswer(text: string, places: Place[], facts: { category: st
   const towns = [...new Set(places.map((p) => [p.city, regionOf(p)].filter(Boolean).join(", ")).filter(Boolean))];
 
   const covers = areas.length ? `cover ${list(areas.length > 7 ? [...areas.slice(0, 6), `${areas.length - 6} other places`] : areas)}` : "";
+  const streets = places.filter((p) => p.addressLine1).map((p) =>
+    [p.addressLine1!.replace(/\b(St|Ave|Rd|Blvd|Dr|Ln|Hwy|Pkwy)\b\.?(?=,|$)/g, (_, s) => STREETS[s]), p.city, regionOf(p)].filter(Boolean).join(", "));
   const how = !ways.includes("visit") ? "we work online or by phone, so nobody needs to travel"
     : ways.includes("online") ? "you can come to us, or we can do it online or by phone" : "customers come to us";
-  const where = stays ? (towns.length ? `We're based in ${list(towns)}, and ${how}.`
+  const where = stays ? (ways.includes("visit") && streets.length ? `We're at ${streets.join(", and at ")}, and ${how}.`
+      : towns.length ? `We're based in ${list(towns)}, and ${how}.`
       : `${how[0].toUpperCase()}${how.slice(1)}.${ways.includes("visit") ? " I don't have our address here, so the team will confirm it with you." : ""}`)
     : towns.length && covers ? `We're based in ${list(towns)}, and we ${covers}.`
     : towns.length ? `We're based in ${list(towns)}. I don't have a list of the areas we cover, so the team will confirm that with you.`
@@ -88,8 +91,6 @@ export function whereAnswer(text: string, places: Place[], facts: { category: st
 
   if (WHERE.test(q)) return where;
   if (ADDRESS.test(q)) {
-    const streets = places.filter((p) => p.addressLine1).map((p) =>
-      [p.addressLine1!.replace(/\b(St|Ave|Rd|Blvd|Dr|Ln|Hwy|Pkwy)\b\.?(?=,|$)/g, (_, s) => STREETS[s]), p.city, regionOf(p)].filter(Boolean).join(", "));
     if (streets.length) return `We're at ${streets.join(", and at ")}.`;
     return towns.length ? `We're based in ${list(towns)}. I don't have a street address here, so the team will confirm it with you.` : where;
   }
