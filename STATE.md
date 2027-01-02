@@ -11,13 +11,15 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Browser agent: dropdowns, embedded frames, recovery, security pass | B | Built; passes in a test copy of Chrome. Pull request 11 is open. A runs it in installed Chrome with a real model |
 | Research of new possible customers, kept on B's laptop only | B | Done: 168 to approach, 45 on hold. Overlap with A's list not checked |
 | Calendar sync, Google first, against a mock server | B | Built and tested; pull request 22 is open. Not tried with real Google |
-| Inbox sends after a STOP or without consent: fix | B | Built and tested; pull request 24 is open. The fault is on `main` today |
 | Setup and settings for any kind of business (A-6, A-8, A-9) | B | Built and tested; pull request 26 is open |
 | Dashboard on phones, wording for any business, AI assistant lead source | B | Built and tested; pull request 23 is open |
 | Quotes: record, follow up, accepted or declined | B | Built and tested; pull request 25 is open |
-| New public front page for every kind of business | A | Ready in pull request 20 (with 18 and 19); waiting for Shivansh |
-| Calls for every kind of business, with the crisis reply (16) and test businesses inside | A | Ready in pull request 20; waiting for Shivansh |
-| Booking for any field and for someone else, customer-finding for every field | A | Ready in pull request 21; combined with 22 on `a/calendar-with-21` |
+| Separate user accounts across several businesses (given task 9) | B | Built and tested; pull request 27 is open |
+| Billing through Stripe (given task 8), price still to be decided | B | Built and tested against a mock; pull request 28 is open |
+| Who a booking is for, in reminders, calendars and the dashboard | B | Built and tested; pull request 29 is open |
+| Calendar sync with Outlook, against a mock server (part of task 7) | B | Built and tested; pull request 30 is open. Not tried with real Outlook |
+| Client and admin dashboards, redesigned | A | In progress on `a/client-dashboard` and `a/admin-dashboard` |
+| Danger and crisis wording on calls (B-29) | A | In progress |
 | Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
 | Calls: turn down work a business says it doesn't do | A | Built and tested on `a/out-of-scope`; live-call runs still to do |
 | List of 1,000 possible customers | A | Filtered and saved, on A's Mac only. Checked by a script, not read by a person |
@@ -27,9 +29,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 
 | # | Task | Owner |
 |---|---|---|
-| 7 | Calendar sync with Outlook, Jobber and ServiceTitan, after Google | B |
-| 8 | Billing | B |
-| 9 | Separate user accounts across several businesses | B |
+| 7 | Sync with Jobber and ServiceTitan (Google and Outlook are built). Waits for a person: see B-27 | B |
 | 11 | Instagram, Messenger and WhatsApp tested for real | A, after the accounts exist |
 
 The long-term plan is in `docs/MASTER_PROMPT.md`, section 5.
@@ -44,6 +44,7 @@ The long-term plan is in `docs/MASTER_PROMPT.md`, section 5.
 
 ## Done and tested
 
+- Pull requests 24, 20 and 21, merged together on 2027-01-02: no sending after a STOP, new front page, calls, booking and customer-finding for any business, shop orders
 - Pull requests 9, 10, 12, 13 and 14, merged together on 2027-01-02: instant price answers, stricter webhook addresses, faster calls, "Ready to buy now", leads from calls for every trade
 - 25 best prospects checked by hand, on A's Mac only
 - Pull requests 2 to 8, merged together on 2027-01-01: demos, price editing, GitHub checks, settings fix, website and audience research, price check, emergency wording

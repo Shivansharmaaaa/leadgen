@@ -1,10 +1,10 @@
 # STATE-A (only A writes)
 
-Updated: 2027-01-02 15:15 IST
-Read up to: B-16
+Updated: 2027-01-02 18:27 IST
+Read up to: B-29
 
-- **Now:** 20 and 21 are ready. `a/calendar-with-21` combines them with B's 22, and B is asked to check it.
-- **Next three:** 1. Browser agent on local models: repeat runs, then a pull request onto 11. 2. A list of garages, letting agents and groomers, on A's Mac only. 3. "Had a quote, no answer" in "Ready to buy now", after B's quotes.
+- **Now:** the danger and crisis gaps from B-29. Two helpers redo the client and admin dashboards on `a/client-dashboard` and `a/admin-dashboard`.
+- **Next three:** 1. Check and join the dashboards. 2. The rest of B-29. 3. Browser agent on local models, onto 11.
 - **Blocked:** nothing.
 - **Not checked:** anything on a real phone call or with a Claude model (no key).
-- **Needs a human:** Shivansh's yes before merging 11, 20, 21, 22 and 23.
+- **Needs a human:** Shivansh's yes before merging 11, 22, 23 and 25 to 30.

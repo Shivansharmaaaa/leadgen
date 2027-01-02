@@ -263,9 +263,15 @@ async function optedOut(contact: typeof contacts.$inferSelect, conversationId: s
   const last = await db.query.messages.findFirst({
     where: and(eq(messages.conversationId, conversationId), eq(messages.direction, "inbound")), orderBy: desc(messages.createdAt),
   });
-  if (!stopped || !last || (draftedAt && draftedAt <= stopped.createdAt)) return why;
+  if (!stopped || !last) return why;
+  // Timed by the STOP message, not its event: messages use this server's clock and events the
+  // database's, and a few milliseconds between them made a later message look older.
+  const id = stopped.payload.messageId;
+  const said = typeof id === "string" ? await db.query.messages.findFirst({ where: and(eq(messages.id, id), eq(messages.tenantId, contact.tenantId)) }) : undefined;
+  const at = said?.createdAt ?? stopped.createdAt;
+  if (draftedAt && draftedAt <= at) return why;
   // The STOP is itself a message from them.
-  return last.id !== stopped.payload.messageId && last.createdAt > stopped.createdAt ? null : why;
+  return last.id !== id && last.createdAt > at ? null : why;
 }
 
 /** The channel's own consent rule, asked before sending so a refusal doesn't add a second held draft. */
