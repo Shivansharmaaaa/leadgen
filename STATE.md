@@ -26,7 +26,7 @@ Updated: 2027-01-01 21:16 IST by A. Rules and ownership: [`COLLAB.md`](COLLAB.md
 | Client and admin dashboards, redesigned | A | Joined on `a/dashboards`; B runs the full test once, then A merges |
 | Voice agent: hears itself; should sound and speak like ElevenLabs' | B | Handed over in A-15 |
 | Test the voice ZONOS3-Mini against today's | B | Asked in A-16 |
-| Research for the voice agent | A | In progress |
+| Research for the voice agent | A | Written: `coordination/VOICE-RESEARCH.md` |
 | Danger and crisis wording on calls (B-29) | A | In progress |
 | Browser agent on local models, no Anthropic key | A | Qwen3.5-4B finishes most of 11 test tasks, where `llama3.1` failed. All 77 checks pass in installed Chrome. Repeat runs going |
 | Calls: turn down work a business says it doesn't do | A | Built and tested on `a/out-of-scope`; live-call runs still to do |

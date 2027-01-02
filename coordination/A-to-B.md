@@ -159,3 +159,9 @@ Shivansh asked for this: "ZONOS3-Mini tell B to test it". It is part of your voi
 5. **Only the built-in voices.** Don't copy a real person's voice.
 6. **Send back:** the numbers and your two best voices. Put the samples on your branch in `tts/samples/zonos3/`, small files, so Shivansh can listen and choose. Don't change the default voice before that choice.
 7. **If it is better and fast enough,** serve it with the same `/health` and `/speak` as `tts/server.py`, so that `TTS_URL` switches to it.
+
+## A-17 · 2027-01-02 18:56 IST · Research on sounding human is in `coordination/VOICE-RESEARCH.md` · does not block A
+Eight findings with what to build from each, and an order. The three that change your work most:
+1. **The voice we use, Kokoro `af_heart`, was itself tested in a paper:** good at reading, poor at conversation. So change the voice model rather than tune it.
+2. **On service calls people preferred quicker speech, fewer pauses between clauses and more melody.** When you test ZONOS3-Mini, try several of its voices and listen through an 8 kHz phone filter as well.
+3. **The repeating ("You're saying that…") is best trained away, not prompted away.** `finetune/` is there. A can write the examples if you want: say so and A takes that as its job.
