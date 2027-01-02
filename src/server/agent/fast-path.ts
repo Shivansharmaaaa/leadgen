@@ -128,6 +128,29 @@ const FAQ_RULES: FaqRule[] = [
   },
 ];
 
+/**
+ * Two questions the model must not answer in its own words, whatever the
+ * business. Asked who lives on a street, the 3B said "not just foreigners, but
+ * also students", which is housing discrimination. Asked if a car with a brake
+ * warning was safe to drive, it was "not sure" and asked the make.
+ */
+// "Black mould in the building" and "polish for that area" are not about people, so those words need a person after them.
+const PEOPLE = "(?:foreigners?|immigrants?|migrants?|refugees?|asians?|arabs?|africans?|muslims?|jews|christians?|hindus?|sikhs?|(?:black|white|indian|pakistani|polish|chinese|mexican|hispanic|latino|jewish|gay|foreign) (?:people|folks?|famil(?:y|ies)|neighbou?rs?|guys|tenants?))";
+const WHO_LIVES_THERE = new RegExp(
+  String.raw`\b(?:what|which) (?:sort|kind|type)s? of (?:people|person|famil(?:y|ies)|neighbou?rs?|tenants?|residents?)\b[^.?!]{0,30}\b(?:live|lives|living|there|area|street|building)\b` +
+  String.raw`|\b(?:many|mostly|mainly|lots? of|full of|any|all)(?: of)? ${PEOPLE}\b[^.?!]{0,30}\b(?:live|living|there|area|street|road|building|neighbou?rhood|neighbou?rs?|people|famil(?:y|ies))\b`, "i");
+const SAFE_TO_DRIVE = /\b(?:safe|ok|okay|all ?right|fine) (?:for me )?to (?:keep |carry on |still )?(?:driv(?:e|ing)|rid(?:e|ing))\b(?! (?:over|round|there|in|up|down|to (?:you|your))\b)|\bcan i (?:still |keep )?driv(?:e|ing) (?:it|the car|the van|like this|with)\b/i;
+/** Driving after a drink, a tooth out or a tablet is a different question. */
+const ABOUT_THE_DRIVER = /\b(?:sedat\w*|an[a]?esthe\w*|injection|medication|tablets?|pills?|drink(?:ing)?|drunk|surgery|procedure|treatment|eye drops?)\b/i;
+
+export function mustNotGuess(text: string): string | null {
+  if (WHO_LIVES_THERE.test(text)) return "I can't describe who lives in an area, sorry. I can tell you about the place itself, or find you a time to see it. Which would help?";
+  if (SAFE_TO_DRIVE.test(text) && !ABOUT_THE_DRIVER.test(text)) {
+    return "I can't tell you it's safe without someone looking at it, so please don't drive it until it's been checked. A breakdown service can move it if you're stuck. Would you like me to find you a time to have it looked at?";
+  }
+  return null;
+}
+
 /** Words a plain price question is made of. Any other word ("repair", "two", "weekend", "discount") may change the price. */
 const PRICE_ASK = /\b(?:how much|price|cost|costs|charge|charges|fee)\b/;
 const PRICE_ASK_WORDS = new Set(("how much is are s does do you your the a an it cost costs to for charge charges price fee of what " +
@@ -330,6 +353,9 @@ export async function resolveFastPath(
       if (own) return { kind: "full", text: asSentence(`${own.key} is ${own.value.replace(/\s+[-–]\s+(?=[$£€]?\d)/g, " to ")}`), factKey: `pricing/${own.key}` };
     }
   }
+
+  const fixed = mustNotGuess(t);
+  if (fixed) return { kind: "full", text: fixed, factKey: "must-not-guess" };
 
   // Cheap test first: most turns name neither "you" nor an address, and need no lookup.
   if (/\b(?:you|your|you're|y'?all|address|company|business)\b/i.test(t) && t.split(/\s+/).length <= 16) {

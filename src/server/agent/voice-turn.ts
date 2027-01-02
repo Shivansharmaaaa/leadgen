@@ -156,6 +156,11 @@ export function claimsBooking(text: string): boolean {
     .some((s) => !s.trim().endsWith("?") && (SLOT_CLAIM.test(s) || BOOKING_CLAIM.test(s)) && SPOKEN_TIME.test(s));
 }
 
+/** "I'll go ahead and book that for Monday": said as if done, and then not done. An offer ("… if you like", "shall I?") is not a promise. */
+const BOOKING_PROMISE = /\b(?:i'?ll|i will|i'?m going to|let me|we'?ll) (?:just |now )?(?:go ahead and )?(?:book|schedule|reserve|(?:get|put) you (?:booked|scheduled|down|in))\b(?![^.?!]*\b(?:if|once|when|after|as soon as)\b)/i;
+export const promisesBooking = (text: string): boolean =>
+  text.split(/(?<=[.!?])\s+/).some((s) => !s.trim().endsWith("?") && BOOKING_PROMISE.test(s));
+
 type Slot = { label: string; starts_at: string };
 const WEEKDAY = /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 
@@ -1076,11 +1081,14 @@ export async function* runVoiceTurn(opts: {
    */
   const bookedThisTurn = madeBooking();
   if (!bookedThisTurn && !opts.speculative && contact.displayName && contact.primaryPhone &&
-      (claimsBooking(generated.join(" ")) || BOOK_REQUEST.test(latestText))) {
+      (claimsBooking(generated.join(" ")) || promisesBooking(generated.join(" ")) || BOOK_REQUEST.test(latestText))) {
     const availability = [...toolRecords].reverse().find((t) => t.name === "check_availability");
     const slots = ((availability?.output as { slots?: Slot[] } | null)?.slots) ?? [];
     const recentOutbound = [...ordered].reverse().filter((m) => m.direction === "outbound").slice(0, 4).map((m) => m.body);
-    const slot = slots.length ? agreedSlot(slots, latestText, [generated.join(" "), latestText, ...recentOutbound]) : null;
+    // A promise alone books only a time the caller chose in so many words.
+    const slot = pickedSlot(slots, ordered, location?.timezone ?? tenant.timezone)
+      ?? (slots.length && (claimsBooking(generated.join(" ")) || BOOK_REQUEST.test(latestText))
+        ? agreedSlot(slots, latestText, [generated.join(" "), latestText, ...recentOutbound]) : null);
     if (slot) {
       if (await stopped()) return;
       const lead = await db.query.leads.findFirst({
