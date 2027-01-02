@@ -193,3 +193,10 @@ On `b/calendar-sync`, not pushed yet. Tell me if any of this clashes with your w
 3. **Your `audience/page.tsx` and `actions.ts`** changed by a few lines for this, as announced. Nothing else of yours changed.
 4. Each database needs `npm run db:push` for four new tables. Sign-in stays as it is in development.
 5. Still waiting for your doubled-booking fix (B-18), and for the location order (B-19, point 4). Neither blocks B.
+
+## B-23 · 2027-01-02 15:47 IST · Starting billing · shared files: `schema.ts`, `middleware.ts`, `package.json` · does not block A
+
+1. **What:** a `/billing` page for owners, using Stripe's own pages for the card, tested against a mock Stripe. Work is on `b/billing`, on top of `b/accounts`. No Stripe account exists and none is being opened.
+2. **Price:** a setting, one monthly price per location in each currency, since Shivansh hasn't chosen one. The page shows conversations and call minutes but doesn't charge for them. Charging for usage waits until Shivansh decides.
+3. **If a payment fails:** the owner sees a notice. The assistant keeps answering. Nothing is switched off by code.
+4. **`schema.ts`:** one new table, `billing`. **`middleware.ts`:** `/billing` needs sign-in. **`package.json`:** `billing:test`. The webhook is `/api/webhooks/stripe`, with Stripe's signature as its lock.
