@@ -321,7 +321,7 @@ function whatTheyUse(text: string): string | null {
 /* ── all of it ──────────────────────────────────────────────────────────── */
 
 const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-function nextStep(reason: Reason, stop: boolean, at: Date | null, detail: string | null): string {
+export function nextStep(reason: Reason, stop: boolean, at: Date | null, detail: string | null): string {
   if (reason === "legal_threat") return "Don't write again. Read it yourself today: a data request has a legal deadline.";
   if (stop) return "Don't write again.";
   switch (reason) {

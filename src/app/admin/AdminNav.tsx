@@ -1,7 +1,7 @@
 import Link from "next/link";
 import app from "@/app/_app/app.module.css";
 
-const MAIN = [["/admin", "Businesses"], ["/prospects", "To pitch"], ["/demos", "Demos"]] as const;
+const MAIN = [["/admin", "Businesses"], ["/prospects", "To pitch"], ["/admin/outreach", "Outreach"], ["/demos", "Demos"]] as const;
 const MORE = [["/setup", "Set up a business"], ["/voice", "Try a call"]] as const;
 
 /** Beside every operator page: the same menu a business has, with the operator's own places in it. */
