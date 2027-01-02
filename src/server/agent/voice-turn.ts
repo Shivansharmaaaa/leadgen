@@ -14,6 +14,7 @@ import { recall } from "@/server/memory/store";
 import { buildSystemPrompt } from "./prompt";
 import { peopleFor } from "@/server/core/for-whom";
 import { mainLocation } from "@/server/core/location";
+import { staysPut } from "@/server/core/ways";
 import { TOOL_DEFS, executeTool, availabilityChecked, type AgentContext } from "./tools";
 import { getProvider, type LlmHistory, type ToolSpec } from "./providers";
 import { qualifyFromTranscript } from "./post-turn";
@@ -914,7 +915,7 @@ export async function* runVoiceTurn(opts: {
   if (isUrgent(heard)) {
     notes.push(
       "# Urgent\nThis caller has an urgent problem. Say plainly that you'll treat it as urgent " +
-      "and get someone out as soon as possible, then offer the EARLIEST open slot. Do not ask " +
+      `and ${staysPut(knowledge.ways ?? []) ? "see them" : "get someone out"} as soon as possible, then offer the EARLIEST open slot. Do not ask ` +
       "who is looking after anyone; that is not your business.",
     );
   }
