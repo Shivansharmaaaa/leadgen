@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { db, prospectOutcomes, prospectReplies, prospects } from "@/server/db";
 import { foldOutcomes, type State } from "./learn";
-import { isLost, newWords, readReply, REASONS, type Ask, type Reason } from "./replies";
+import { isLost, newWords, nextStep, readReply, REASONS, type Ask, type Reason } from "./replies";
 import { readTrades, TRADES } from "./signals";
 import { recordOutcome } from "./store";
 
@@ -56,15 +56,19 @@ async function move(r: Saved, before: State) {
   if (r.stop) await recordOutcome(r.prospectId, "do_not_contact", null, SOURCE);
 }
 
-/** A person read it and knows better. A stop is never taken back here: that stays final. */
-export async function correctReply(id: number, reason: Reason): Promise<boolean> {
+/** A person read it and knows better. A stop is never taken back here: that stays final. `followUpAt`: the day they named, if the person gives one. */
+export async function correctReply(id: number, reason: Reason, followUpAt?: Date): Promise<boolean> {
   if (!Object.hasOwn(REASONS, reason)) return false;
   const old = await db.query.prospectReplies.findFirst({ where: eq(prospectReplies.id, id) });
   if (!old) return false;
   const stop = old.stop || reason === "unsubscribe" || reason === "legal_threat" || reason === "hostile";
-  const [saved] = await db.update(prospectReplies).set({ reason, stop, decidedBy: "person", followUpAt: stop ? null : old.followUpAt })
+  const [saved] = await db.update(prospectReplies).set({ reason, stop, decidedBy: "person", followUpAt: stop ? null : (followUpAt ?? old.followUpAt) })
     .where(eq(prospectReplies.id, id)).returning();
-  await move(saved, await stateOf(saved.prospectId));
+  const before = await stateOf(saved.prospectId);
+  await move(saved, before);
+  if (before.status !== "do_not_contact" || stop) {
+    await db.update(prospects).set({ nextAction: nextStep(reason, stop, saved.followUpAt, saved.detail), updatedAt: new Date() }).where(eq(prospects.id, saved.prospectId));
+  }
   return true;
 }
 

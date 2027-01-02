@@ -202,7 +202,7 @@ async function main() {
     const pages = files.filter((f) => /^(dashboard|inbox|settings|results|audience|billing)\/(.*\/)?page\.tsx$/.test(f));
     check("owner pages", pages.length >= 5 && pages.every((f) => /await pageBusiness\(/.test(read(f))), pages.filter((f) => !/await pageBusiness\(/.test(read(f))).join());
     const ours = files.filter((f) => /^(admin|prospects|demos|setup|voice)\/(.*\/)?page\.tsx$/.test(f));
-    check("the operator's own pages", ours.length === 6 && ours.every((f) => /await pageOperator\(/.test(read(f))), ours.filter((f) => !/await pageOperator\(/.test(read(f))).join());
+    check("the operator's own pages", ours.length === 7 && ours.every((f) => /await pageOperator\(/.test(read(f))), ours.filter((f) => !/await pageOperator\(/.test(read(f))).join());
     const voice = files.filter((f) => /^api\/voice\/.*route\.ts$/.test(f)).flatMap((f) => read(f).split(/(?=^export async function )/m).slice(1).filter((fn) => !/^[^\n]*\n  const refused = await refuseUnlessOperator\(\);\n  if \(refused\) return refused;/.test(fn)).map(() => f));
     check("every voice route, before anything else", voice.length === 0, voice.join());
     const open = files.filter((f) => /\.tsx?$/.test(f) && /^["']use server["']/m.test(read(f))).flatMap((f) =>
